@@ -31,7 +31,7 @@ export function PlusCheckout({ enabled, monthLabel, gifts }: PlusCheckoutProps) 
       <Button size="lg" className="w-full" disabled={pending || !enabled} onClick={() => go({ kind: "plus" })}>
         {monthLabel}
       </Button>
-      <fieldset className="rounded-[12px] bg-raised p-4">
+      <fieldset className="relative rounded-[12px] bg-raised p-4">
         <legend className="sr-only">Dāvana draugam</legend>
         <p className="mb-3 flex items-center gap-2 font-semibold">
           <Gift weight="fill" size={18} aria-hidden /> Uzdāvini draugam
@@ -51,10 +51,10 @@ export function PlusCheckout({ enabled, monthLabel, gifts }: PlusCheckoutProps) 
           ))}
         </div>
         <Button variant="secondary" className="mt-3 w-full" disabled={pending || !enabled} onClick={() => go({ kind: "gift", months })}>
-          Nopirkt dāvanas saiti
+          Uzdāvināt
         </Button>
       </fieldset>
-      {!enabled && <p className="text-sm text-muted">Maksājumi vēl nav ieslēgti. Tiklīdz būs Stripe testa atslēga, pogas strādās.</p>}
+      {!enabled && <p className="text-sm text-muted">Pirkšana šobrīd nestrādā. Dāvanas kodu vari ievadīt jau tagad.</p>}
       {error && (
         <p className="text-sm text-[var(--kirsis-ink)]" role="alert">
           {error}

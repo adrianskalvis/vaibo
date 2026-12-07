@@ -23,7 +23,9 @@ export function SeatMeter({ taken, seats, waitlist = 0, onColor = false, classNa
       ? `Pilns. Rindā ${waitlist}`
       : "Pilns"
     : free <= 3
-      ? `Palikušas ${free} ${free === 1 ? "vieta" : "vietas"}`
+      ? free === 1
+        ? "Palikusi 1 vieta"
+        : `Palikušas ${free} vietas`
       : `${free} brīvas vietas`;
 
   return (

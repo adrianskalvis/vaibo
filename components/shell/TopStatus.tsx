@@ -43,13 +43,15 @@ export function TopStatus({ xp, streak, quest, guest }: TopStatusProps) {
         <button
           onClick={() => setOpen(true)}
           className={cx(
-            "inline-flex min-h-9 items-center gap-1.5 rounded-[12px] px-2.5 text-sm font-semibold transition-colors",
+            "inline-flex min-h-11 max-w-64 items-center gap-1.5 rounded-[12px] px-2.5 text-sm font-semibold transition-colors md:min-h-9",
             quest.done ? "bg-raised text-muted" : "bg-saule text-on-color hover:brightness-105",
           )}
           aria-label={quest.done ? "Šodienas uzdevums izdarīts" : "Šodienas uzdevums"}
         >
           {quest.done ? <CheckCircle weight="fill" size={16} /> : <Target weight="fill" size={16} />}
-          <span className="hidden sm:inline">{quest.done ? "Izdarīts" : "Uzdevums"}</span>
+          <span className="hidden sm:inline md:hidden">{quest.done ? "Izdarīts" : "Uzdevums"}</span>
+          <span className="hidden truncate md:inline">{quest.done ? "Uzdevums izdarīts" : quest.title}</span>
+          {!quest.done && <span className="hidden shrink-0 md:inline">+{quest.xp}&nbsp;XP</span>}
         </button>
       )}
       {quest && <QuestSheet quest={quest} open={open} onClose={() => setOpen(false)} />}

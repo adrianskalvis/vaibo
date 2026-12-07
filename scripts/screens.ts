@@ -1,6 +1,7 @@
 // Ekrānuzņēmumi 390 un 1440 px, tumšais un gaišais, uz docs/screens/.
 // Palaišana: npm run dev (citā logā), tad npm run screens. Tikai dažas lapas: npm run screens -- / /balvas
 import { mkdirSync } from "node:fs";
+import { cleanupTestUsers } from "./test-cleanup";
 import { chromium, type Browser, type Page } from "@playwright/test";
 
 const BASE = process.env.SCREENS_BASE ?? "http://localhost:3000";
@@ -68,6 +69,7 @@ async function main() {
     await shoot(browser, pick(APP_PAGES), false);
   } finally {
     await browser.close();
+    console.log(`testa lietotāji izdzēsti: ${await cleanupTestUsers()}`);
   }
 }
 

@@ -83,12 +83,14 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
 });
 
 export const getChannels = cache(async (clubId: string): Promise<Channel[]> => {
-  const { sb } = await getSession();
-  const { data } = await sb
-    .from("channels")
+  const { sb, user } = await getSession();
+  // Viesis lasa skatu public_channels (tikai publiskas grupas). Biedrs lasa tabulu caur RLS.
+  const { data, error } = await sb
+    .from(user ? "channels" : "public_channels")
     .select("id, club_id, kind, slug, name, position")
     .eq("club_id", clubId)
     .order("position");
+  if (error) console.error("getChannels", error.message);
   return (data ?? []) as Channel[];
 });
 

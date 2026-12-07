@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { ArrowBendUpLeft, MagnifyingGlass, PaperPlaneRight, Smiley, Sticker as StickerIcon, Trash, X } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Sheet } from "@/components/ui/Sheet";
@@ -21,7 +21,7 @@ interface ChatViewProps {
   initialReactions: ChatReaction[];
   stickers: Sticker[];
   myStickerIds: string[];
-  me: { id: string; username: string; isAdmin: boolean } | null;
+  me: { id: string; username: string; isAdmin: boolean; isPlus: boolean; avatarUrl: string | null } | null;
   canWrite: boolean;
 }
 
@@ -122,7 +122,7 @@ export function ChatView(props: ChatViewProps) {
       deleted_at: null,
     };
     setMessages((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, sent]));
-    setAuthors((prev) => (prev[me.id] ? prev : { ...prev, [me.id]: { username: me.username, avatar_url: null, is_plus: false } }));
+    setAuthors((prev) => (prev[me.id] ? prev : { ...prev, [me.id]: { username: me.username, avatar_url: me.avatarUrl, is_plus: me.isPlus } }));
     setReplyTo(null);
     scrollToEnd();
   };
@@ -229,7 +229,6 @@ function countReactions(reactions: ChatReaction[], meId?: string) {
 function MessageRow(props: MessageRowProps) {
   const { message: m, author, grouped, replied, repliedAuthor, sticker, stickerById, myStickers, me, canWrite, onReply, onReact } = props;
   const [picker, setPicker] = useState(false);
-  const reduce = useReducedMotion();
   const name = author?.username ?? "kāds";
   const deleted = Boolean(m.deleted_at);
   const counts = countReactions(props.reactions, me?.id);
@@ -274,7 +273,7 @@ function MessageRow(props: MessageRowProps) {
                 <motion.button
                   key={sid}
                   onClick={() => myStickers.some((x) => x.id === sid) && onReact(sid)}
-                  whileTap={reduce ? undefined : { scale: 0.85 }}
+                  whileTap={{ scale: 0.85 }}
                   className={cx(
                     "inline-flex min-h-8 items-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold",
                     c.mine ? "bg-raised text-text ring-2 ring-accent" : "bg-raised text-muted",

@@ -249,3 +249,11 @@ update profiles set cover_bg = 'nakts' where id = '00000000-0000-0000-0000-00000
 \echo '41. Projekta demo saite javascript: jābūt kļūdai'
 insert into ships (user_id, title, repo_url, demo_url)
 values ('00000000-0000-0000-0000-000000000003', 'Slikta saite', 'https://github.com/x/y', 'javascript:alert(1)');
+
+\echo '42. public_channels: publiskās grupas kanāli ir skatā, privātās nav'
+begin;
+insert into clubs (slug, name, visibility) values ('slepena-2', 'Slepena', 'private');
+insert into channels (club_id, kind, slug, name) values ((select id from clubs where slug = 'slepena-2'), 'chat', 'cats-x', 'čats');
+select count(*) > 0 as public_ok from public_channels where club_id = (select id from clubs where slug = 'vtdt-web');
+select count(*) = 0 as private_hidden_ok from public_channels where club_id = (select id from clubs where slug = 'slepena-2');
+rollback;

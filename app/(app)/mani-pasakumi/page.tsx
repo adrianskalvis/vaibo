@@ -31,7 +31,7 @@ export default async function MyEventsPage() {
         ) : upcoming.length === 0 ? (
           <div className="rounded-[20px] bg-surface p-8 text-center">
             <p className="font-display text-xl font-bold">Tev vēl nav biļešu.</p>
-            <p className="mt-1 text-muted">Atver grupu, ej uz &quot;pasākumi&quot; un spied &quot;Iekšā&quot;.</p>
+            <p className="mt-1 text-muted">Atver grupu, ej uz „pasākumi” un spied „Iekšā”.</p>
             <ButtonLink href="/atklat" className="mt-4">
               Atrast grupu
             </ButtonLink>

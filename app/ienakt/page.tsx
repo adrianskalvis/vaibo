@@ -33,16 +33,22 @@ export default async function SignInPage({ searchParams }: PageProps<"/ienakt">)
   return (
     <main className="relative grid min-h-dvh place-items-center overflow-hidden px-5 py-10">
       <div className="pointer-events-none absolute inset-0 hidden md:block" aria-hidden>
-        <Sticker sticker={{ slug: "terminalis", name: "" }} size={120} className="absolute top-[12%] left-[10%]" />
-        <Sticker sticker={{ slug: "kafija", name: "" }} size={110} className="absolute right-[12%] bottom-[14%]" />
-        <Sticker sticker={{ slug: "blakts", name: "" }} size={90} className="absolute top-[18%] right-[16%]" />
+        <div className="absolute top-[12%] left-[10%]">
+          <Sticker sticker={{ slug: "terminalis", name: "" }} size={120} />
+        </div>
+        <div className="absolute right-[12%] bottom-[14%]">
+          <Sticker sticker={{ slug: "kafija", name: "" }} size={110} />
+        </div>
+        <div className="absolute top-[18%] right-[16%]">
+          <Sticker sticker={{ slug: "blakts", name: "" }} size={90} />
+        </div>
       </div>
       <div className="relative w-full max-w-sm">
         <Link href="/" className="font-display text-2xl font-extrabold">
-          vaibo
+          Vaibo
         </Link>
         <h1 className="mt-8 font-display text-5xl leading-[0.95] font-extrabold">
-          <span className="block text-[var(--saule-ink)]">Viena poga.</span>
+          <span className="block text-[var(--saule-ink)]">Izvēlies vienu.</span>
           <span className="block">Un tu esi iekšā.</span>
         </h1>
         <p className="mt-4 text-muted">Pēc tam izvēlies, kas tev patīk, un dabū pirmo uzlīmi. Kopā 60 sekundes.</p>

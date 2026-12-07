@@ -63,7 +63,7 @@ export default async function PlusPage({ searchParams }: PageProps<"/vaibo-plus"
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+        <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
           <PlusPreview username={me?.profile.username ?? "tavs_segvards"} cover={cover} holo={holo} />
           <section className="rounded-[20px] bg-surface p-5">
             <h2 className="font-display text-2xl font-bold">Ko dod Vaibo+</h2>

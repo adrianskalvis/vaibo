@@ -27,7 +27,7 @@ export const TOPICS_2: readonly DemoTopic[] = [
     title: "Noderīgas saites botu taisīšanai",
     body: "discord.py dokumentācija, Discord Developer Portal un discord.js guide. Pielieciet savas.",
     answers: [
-      { a: "botu_baiba", t: "Discord API dokumentācijā ir saraksts ar visiem rate limitiem. Noder, kad bots sāk saņemt 429." },
+      { a: "botu_baiba", t: "Discord API dokumentācijā ir sadaļa par rate limitiem. Noder, kad bots sāk saņemt 429." },
     ],
   },
 
@@ -130,7 +130,7 @@ export const TOPICS_2: readonly DemoTopic[] = [
     title: "Pi-hole bloķē arī vajadzīgas lapas",
     body: "Pēc Pi-hole uzstādīšanas neiet bankas lapa un viens spēļu veikals.",
     answers: [
-      { a: "homelab_hugo", t: "Query Log redzi, kurš domēns bloķēts. Ieliec to Whitelist." },
+      { a: "homelab_hugo", t: "Query Log parāda, kurš domēns bloķēts. Ieliec to atļauto sarakstā (Allowlist)." },
       { a: "servera_sargs", t: "Sāc ar vienu sarakstu. Ja ieliec 10 sarakstus uzreiz, salūzīs puse interneta." },
       { a: "raspi_rolands", t: "Bija 6 saraksti. Atstāju 2, viss strādā.", re: 1 },
     ],
@@ -152,7 +152,7 @@ export const TOPICS_2: readonly DemoTopic[] = [
       { a: "homelab_hugo", t: "Kā taisi rezerves kopijas Proxmox?" },
       { a: "servera_sargs", t: "Proxmox Backup uz ārējo disku katru nakti 3:00.", re: 0 },
       { a: "ram_ralfs", t: "Cik tas viss tērē elektrību?" },
-      { a: "servera_sargs", t: "Kopā ap 45 W. Mēnesī apmēram 4 eiro.", re: 2 },
+      { a: "servera_sargs", t: "Kopā ap 45 W. Mēnesī apmēram 6 eiro.", re: 2 },
     ],
   },
   {
@@ -161,7 +161,7 @@ export const TOPICS_2: readonly DemoTopic[] = [
     body: "Gribu no skolas atvērt savu Jellyfin. Portus atvērt rūterī negribu.",
     answers: [
       { a: "homelab_hugo", t: "Tailscale. Uzinstalē uz servera un telefona, tie redz viens otru kā vienā tīklā." },
-      { a: "ping_pongs", t: "Vai WireGuard pats. Vairāk darba, bet saproti, kas notiek." },
+      { a: "ping_pongs", t: "WireGuard pats arī der, bet tam rūterī jāatver viens UDP ports." },
       { a: "servera_sargs", t: "Skolas tīkls var bloķēt UDP. Tailscale tad strādā caur relejiem, lēnāk, bet strādā." },
     ],
   },
@@ -179,7 +179,7 @@ export const TOPICS_2: readonly DemoTopic[] = [
     title: "Komandas, ko jāzina pirmajā nedēļā",
     body: "ls, cd, pwd, cp, mv, rm, cat, less, grep, sudo, apt. Ko vēl pieliktu?",
     answers: [
-      { a: "vim_viktorija", t: "man. Jebkurai komandai `man grep` parāda visu." },
+      { a: "vim_viktorija", t: "man. Piemēram, `man grep` parāda visu par grep." },
       { a: "servera_sargs", t: "htop un df -h. Redzi, kas ēd atmiņu un vietu." },
       { a: "ping_pongs", t: "ip a un ping. Pirmais, ko daru, kad neiet internets." },
     ],
@@ -283,7 +283,7 @@ export const TOPICS_2: readonly DemoTopic[] = [
     title: "Arduino vai ESP32 laikapstākļu stacijai?",
     body: "Gribu sūtīt temperatūru uz telefonu.",
     answers: [
-      { a: "arduino_arturs", t: "ESP32. Tam ir Wi-Fi iekšā, un tas maksā tikpat cik Uno." },
+      { a: "arduino_arturs", t: "ESP32. Tam ir Wi-Fi iekšā, un tas maksā mazāk nekā Uno." },
       { a: "raspi_rolands", t: "Datus var sūtīt uz Home Assistant ar MQTT. Tad telefonā redzi grafiku." },
       { a: "lodetajs_laris", t: "Sensoram ņem BME280, nevis DHT11. Tas ir daudz precīzāks." },
     ],

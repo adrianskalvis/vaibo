@@ -8,7 +8,7 @@ type Size = "sm" | "md" | "lg" | "xl";
 const base =
   "inline-flex items-center justify-center gap-2 font-semibold rounded-[12px] select-none " +
   "transition-[transform,filter,background-color,color] duration-150 active:scale-[0.97] " +
-  "disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap";
+  "disabled:bg-raised disabled:text-muted disabled:pointer-events-none whitespace-nowrap";
 
 const variants: Record<Variant, string> = {
   primary: "bg-accent text-on-color hover:brightness-105",
@@ -18,7 +18,7 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "min-h-9 px-3 text-sm",
+  sm: "min-h-11 px-3 text-sm md:min-h-9",
   md: "min-h-11 px-4 text-[15px]",
   lg: "min-h-12 px-5 text-base",
   xl: "min-h-16 px-8 text-xl",

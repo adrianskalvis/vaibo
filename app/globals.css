@@ -51,6 +51,23 @@
   color-scheme: light;
 }
 
+/* Sākumlapas vāks ir tumšs abos režīmos. */
+.cover-dark {
+  --bg: #15172b;
+  --surface: #1f2240;
+  --raised: #2a2e55;
+  --line: #2f3360;
+  --text: #f4f5fb;
+  --muted: #a9afcf;
+  --zale-ink: #3fbf7f;
+  --kirsis-ink: #ff5a7a;
+  --saule-ink: #ffcb3d;
+  --debess-ink: #6a9ff8;
+  --plume-ink: #a08afc;
+  color: var(--text);
+  color-scheme: dark;
+}
+
 [data-color="zale"] { --accent: var(--zale); --accent-ink: var(--zale-ink); }
 [data-color="kirsis"] { --accent: var(--kirsis); --accent-ink: var(--kirsis-ink); }
 [data-color="saule"] { --accent: var(--saule); --accent-ink: var(--saule-ink); }

@@ -105,19 +105,19 @@ export default async function Home() {
           <div className="flex items-center gap-1 text-sm font-semibold">
             <Link
               href="/atklat"
-              className="rounded-[12px] px-3 py-2 hover:bg-raised"
+              className="rounded-[12px] px-3 py-3 hover:bg-raised md:py-2"
             >
               Grupas
             </Link>
             <Link
               href="/balvas"
-              className="rounded-[12px] px-3 py-2 hover:bg-raised"
+              className="rounded-[12px] px-3 py-3 hover:bg-raised md:py-2"
             >
               Balvas
             </Link>
             <Link
               href={primary.href}
-              className="rounded-[12px] bg-text px-3 py-2 text-bg"
+              className="rounded-[12px] px-3 py-3 hover:bg-raised md:py-2"
             >
               {primary.label}
             </Link>
@@ -278,8 +278,9 @@ export default async function Home() {
         </section>
 
         <section className="mx-auto max-w-6xl px-5 pt-24 pb-10 text-center">
-          <p className="font-display text-5xl leading-tight font-extrabold md:text-7xl">
-            Nāc iekšā un uztaisi kaut ko līdz piektdienai.
+          <p className="font-display text-5xl leading-tight font-extrabold text-balance md:text-7xl">
+            <span className="block">Nāc iekšā.</span>
+            <span className="block text-[var(--zale-ink)]">Uztaisi kaut ko līdz piektdienai.</span>
           </p>
           <ButtonLink href={primary.href} size="xl" className="mt-8">
             {primary.label}

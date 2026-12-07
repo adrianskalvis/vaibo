@@ -46,7 +46,7 @@ export async function ChatChannel({ club, channels, me }: { club: ClubView; chan
         initialReactions={data.reactions}
         stickers={stickers}
         myStickerIds={mine}
-        me={{ id: me.id, username: me.profile.username, isAdmin: club.isAdmin || me.profile.is_global_admin }}
+        me={{ id: me.id, username: me.profile.username, isAdmin: club.isAdmin || me.profile.is_global_admin, isPlus: me.isPlus, avatarUrl: me.profile.avatar_url }}
         canWrite={club.isMember}
       />
     </div>

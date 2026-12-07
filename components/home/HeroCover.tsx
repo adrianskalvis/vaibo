@@ -28,7 +28,7 @@ export function HeroCover({ stickers, children }: HeroCoverProps) {
   const list = stickers.slice(0, SPOTS.length);
 
   return (
-    <section ref={ref} className="relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-bg px-5" aria-label="Vaibo">
+    <section ref={ref} className="cover-dark relative isolate flex min-h-dvh items-center justify-center overflow-hidden bg-bg px-5" aria-label="Vaibo">
       <div className="relative z-10 max-w-3xl text-center">{children}</div>
       {list.map((s, i) => {
         const spot = SPOTS[i];

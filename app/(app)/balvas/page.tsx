@@ -47,7 +47,7 @@ export default async function PrizesPage() {
           <h2 id="plaukts" className="mb-4 font-display text-2xl font-bold">
             Balvu plaukts
           </h2>
-          <ul className="-mx-3 flex gap-3 overflow-x-auto px-3 pb-2 scroll-snap-x md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-4">
+          <ul className="-mx-3 flex gap-3 overflow-x-auto scroll-px-3 px-3 pb-2 scroll-snap-x md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0 lg:grid-cols-4">
             {prizes.map((p, i) => (
               <li key={p.id} data-color={CLUB_COLORS[i % CLUB_COLORS.length]} className="relative flex w-64 shrink-0 flex-col rounded-[20px] bg-accent p-5 text-on-color md:w-auto">
                 <span className="absolute top-4 right-4 rounded-full bg-white px-3 py-1 text-sm font-bold text-[#0e1020]">{p.xp_cost} XP</span>

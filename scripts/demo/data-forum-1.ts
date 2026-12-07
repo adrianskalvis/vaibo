@@ -36,7 +36,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     body: "Rakstu `const dati = fetch('/api/pasakumi').json()` un dabūju kļūdu, ka json nav funkcija. Kā pareizi?",
     answers: [
       { a: "json_jete", t: "fetch atgriež Promise. Vajag gaidīt divreiz: `const res = await fetch(url); const dati = await res.json();`. Funkcijai jābūt async." },
-      { a: "typescript_tija", t: "Un pārbaudi `res.ok`, pirms lasi json. 404 lapa arī ir atbilde, fetch par to nekļūdās." },
+      { a: "typescript_tija", t: "Un pārbaudi `res.ok`, pirms lasi json. 404 lapa arī ir atbilde, fetch par to kļūdu neizmet." },
     ],
   },
   {
@@ -45,7 +45,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     body: "Kur var bez maksas ielikt statisku lapu ar savu domēnu? Kursam jāiesniedz saite līdz piektdienai.",
     answers: [
       { a: "pikselu_paula", t: "GitHub Pages. Repozitorija iestatījumos Pages, izvēlies zaru main. Pēc minūtes lapa ir tiešsaistē." },
-      { a: "frontend_fricis", t: "Vercel vai Netlify, ja ir Next.js vai Vite. Pieslēdz GitHub, katrs push pats izvieto." },
+      { a: "frontend_fricis", t: "Vercel vai Netlify, ja ir Next.js vai Vite. Pieslēdz GitHub, un katrs push izvietojas pats." },
       { a: "cache_kristaps", t: "Savs domēns maksā apmēram 10 eiro gadā. Pats hostings visās trijās vietās ir bez maksas." },
     ],
   },
@@ -93,7 +93,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     title: "Labākā vieta, kur mācīties JavaScript latviski?",
     body: "Kursa biedri prasa materiālus latviski. Angliski ir daudz, latviski maz. Ko ieteiktu?",
     answers: [
-      { a: "stack_toms", t: "Latviski labu kursu gandrīz nav. MDN ir arī tulkojumi, bet angļu versija ir pilnāka." },
+      { a: "stack_toms", t: "Latviski labu kursu gandrīz nav. MDN latviski nav, bet angliski tas ir labākais." },
       { a: "json_jete", t: "javascript.info ir labi izskaidrots. Ar tulkotāju pārlūkā var lasīt arī latviski." },
       { a: "komits_kaspars", t: "Varam paši uzrakstīt īsu konspektu šeit forumā. Es varu sākt ar masīviem." },
     ],
@@ -104,7 +104,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     body: "Uztaisīju portfolio ar 3 projektiem. Saite profilā. Lūdzu godīgi pasakiet, ko uzlabot.",
     answers: [
       { a: "pikselu_paula", t: "Pie katra projekta pieliec saiti uz kodu un vienu teikumu, ko tieši tu darīji." },
-      { a: "frontend_fricis", t: "Bildes ir 4 MB katra. Saspied tās uz webp, lapa ielādēsies 3 reizes ātrāk." },
+      { a: "frontend_fricis", t: "Bildes ir 4 MB katra. Saspied tās webp formātā, lapa ielādēsies 3 reizes ātrāk." },
       { a: "cache_kristaps", t: "Lighthouse rāda pieejamību 72. Pieliec alt tekstus bildēm." },
       { a: "lapu_lauma", t: "Saspiedu bildes, tagad 400 KB kopā. Alt teksti arī ir.", re: 1 },
     ],
@@ -124,7 +124,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     title: "Tailwind vai parasts CSS?",
     body: "Skolotājs saka, ka jāmācās parasts CSS. Draugi visi lieto Tailwind. Ar ko sākt?",
     answers: [
-      { a: "css_cirka", t: "Sāc ar parastu CSS. Tailwind ir tās pašas īpašības ar citiem nosaukumiem, bez pamatiem tas būs grūti." },
+      { a: "css_cirka", t: "Sāc ar parastu CSS. Tailwind ir tās pašas īpašības ar citiem nosaukumiem. Bez pamatiem būs grūti." },
       { a: "frontend_fricis", t: "Es lietoju Tailwind, bet tikai tāpēc, ka zinu, kas notiek zem tā." },
       { a: "tumsais_rezims", t: "Pamati 2 mēnešus, tad Tailwind. Tā darīju es." },
     ],
@@ -134,8 +134,8 @@ export const TOPICS_1: readonly DemoTopic[] = [
     title: "Kas ir CORS kļūda un kā to salabot?",
     body: "Mana lapa uz localhost:5173 sauc API uz localhost:3000, un pārlūks raksta CORS kļūdu.",
     answers: [
-      { a: "json_jete", t: "Pārlūks bloķē pieprasījumus uz citu portu. Serverim jāatbild ar `Access-Control-Allow-Origin`. Express tam ir pakotne cors." },
-      { a: "typescript_tija", t: "Vite var izmantot proxy iestatījumos. Tad pārlūks domā, ka API ir tajā pašā adresē." },
+      { a: "json_jete", t: "Cits ports nozīmē citu izcelsmi (origin), un pārlūks neļauj lasīt atbildi, ja serveris to neatļauj. Serverim jāatbild ar `Access-Control-Allow-Origin`. Express tam ir pakotne cors." },
+      { a: "typescript_tija", t: "Vite iestatījumos var ielikt proxy. Tad pārlūks domā, ka API ir tajā pašā adresē." },
     ],
   },
 
@@ -146,7 +146,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     body: "Rakstu `vecums = input()` un `vecums + 1` dod kļūdu. Es taču ievadīju skaitli.",
     answers: [
       { a: "stack_toms", t: "Jā, input vienmēr atgriež str. Vajag `vecums = int(input())`." },
-      { a: "bugu_mednieks", t: "Un ja kāds ievada burtus, int izmetīs ValueError. Ietin to try/except." },
+      { a: "bugu_mednieks", t: "Un ja kāds ievada burtus, int izmetīs ValueError. Ieliec to try/except blokā." },
     ],
   },
   {
@@ -202,7 +202,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
   {
     club: "python-pirmie-soli", author: "linux_liene", daysAgo: 12, tags: ["projekts"],
     title: "Uztaisīju skriptu, kas sakārto lejupielādes",
-    body: "Skripts pārvieto failus no Downloads mapēm pēc paplašinājuma: bildes, PDF, zip. 40 rindas ar pathlib.",
+    body: "Skripts sakārto Downloads mapi pa apakšmapēm pēc paplašinājuma: bildes, PDF, zip. 40 rindas ar pathlib.",
     answers: [
       { a: "homelab_hugo", t: "Pieliec cron vai Task Scheduler, lai palaižas pats katru vakaru." },
       { a: "bugu_mednieks", t: "Ko tas dara, ja mērķa mapē jau ir fails ar tādu pašu nosaukumu?" },
@@ -212,10 +212,10 @@ export const TOPICS_1: readonly DemoTopic[] = [
   {
     club: "python-pirmie-soli", author: "ping_pongs", daysAgo: 15, tags: ["jautājums"],
     title: "Kā nolasīt CSV failu bez pandas?",
-    body: "Datorā nedrīkst instalēt pakotnes. Vajag nolasīt CSV ar atzīmēm un izrēķināt vidējo.",
+    body: "Skolas datorā nedrīkst instalēt pakotnes. Vajag nolasīt CSV ar atzīmēm un izrēķināt vidējo.",
     answers: [
       { a: "stack_toms", t: "Ir iebūvēts modulis csv. `csv.DictReader(f)` dod katru rindu kā vārdnīcu." },
-      { a: "sql_selga", t: "Latviešu Excel CSV bieži lieto semikolu. Tad `csv.reader(f, delimiter=';')`." },
+      { a: "sql_selga", t: "Excel ar latviešu iestatījumiem CSV saglabā ar semikolu. Tad `csv.reader(f, delimiter=';')`." },
       { a: "ping_pongs", t: "Semikols bija vainīgais. Strādā.", re: 1 },
     ],
   },
@@ -270,7 +270,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     title: "Kur turēt bota tokenu?",
     body: "Draugs ielika tokenu GitHub un pēc stundas bots sūtīja spamu. Kā pareizi?",
     answers: [
-      { a: "midnight_merge", t: ".env failā un .env ieliec .gitignore. Kodā nolasi ar `os.getenv`." },
+      { a: "midnight_merge", t: ".env failā, un pašu .env ieraksti .gitignore. Kodā nolasi ar `os.getenv`." },
       { a: "bitu_bruno", t: "Ja tokens jau bija publisks, Developer Portal spied Reset Token. Vecais vairs nestrādās." },
       { a: "json_jete", t: "GitHub pats skenē tokenus un dažreiz Discord tos atslēdz automātiski. Bet uz to nepaļaujies." },
     ],
@@ -281,7 +281,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     body: "Negribu, lai dators ir ieslēgts visu nakti.",
     answers: [
       { a: "homelab_hugo", t: "Raspberry Pi mājās. Vienreiz nopērc, tērē 3 W." },
-      { a: "bitu_bruno", t: "Oracle Cloud bezmaksas VM ir pietiekami. Reģistrācijai vajag karti, bet naudu nenoņem." },
+      { a: "bitu_bruno", t: "Oracle Cloud bezmaksas VM pietiek. Reģistrācijai vajag karti, bet naudu nenoņem." },
       { a: "midnight_merge", t: "Ja tev ir vecs klēpjdators, tas der tikpat labi. Uzliec Linux un systemd servisu." },
     ],
   },
@@ -301,7 +301,7 @@ export const TOPICS_1: readonly DemoTopic[] = [
     body: "Protu mazliet abas valodas. Ar ko vieglāk sākt botu?",
     answers: [
       { a: "bitu_bruno", t: "Ja Python zini labāk, discord.py. Bibliotēkas spēj vienu un to pašu." },
-      { a: "midnight_merge", t: "discord.js dokumentācijā ir vairāk piemēru. Un ir guide sadaļa iesācējiem." },
+      { a: "midnight_merge", t: "discord.js dokumentācijā ir vairāk piemēru. Un discordjs.guide ir pamācība iesācējiem." },
     ],
   },
   {
@@ -309,8 +309,8 @@ export const TOPICS_1: readonly DemoTopic[] = [
     title: "Slash komandas neparādās serverī",
     body: "Reģistrēju /laiks, bet serverī to neredz arī pēc stundas.",
     answers: [
-      { a: "botu_baiba", t: "Globālās komandas var atjaunoties līdz stundai. Testam reģistrē tās konkrētam serverim ar guild ID, tad uzreiz." },
-      { a: "bitu_bruno", t: "Un bota ielūgumā vajag applications.commands scope." },
+      { a: "botu_baiba", t: "discord.py komandas pašas neparādās, vajag `await bot.tree.sync()`. Testam sinhronizē tās konkrētam serverim ar guild ID, tad redzi uzreiz." },
+      { a: "bitu_bruno", t: "Un bota ielūguma saitē jābūt arī applications.commands." },
     ],
   },
 ];

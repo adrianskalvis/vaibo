@@ -13,7 +13,8 @@
     "demo:seed": "tsx scripts/demo-seed.ts",
     "demo:reset": "tsx scripts/demo-reset.ts",
     "test:e2e": "playwright test",
-    "screens": "tsx scripts/screens.ts"
+    "screens": "tsx scripts/screens.ts",
+    "test:cleanup": "tsx scripts/test-cleanup.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

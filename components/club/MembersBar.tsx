@@ -46,7 +46,14 @@ export function MembersBar({ clubId, members, meId }: { clubId: string; members:
   }, [members, online]);
 
   if (members.length === 0) {
-    return <p className="p-4 text-sm text-muted">Biedrus redz tikai biedri.</p>;
+    return (
+      <div className="space-y-3 p-4 text-sm">
+        <p className="text-muted">Biedru sarakstu redz tie, kas ir iekšā.</p>
+        <Link href="/ienakt" className="inline-flex min-h-11 items-center rounded-[12px] bg-accent px-4 font-semibold text-on-color">
+          Ienākt
+        </Link>
+      </div>
+    );
   }
 
   return (

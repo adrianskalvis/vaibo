@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { cleanupTestUsers } from "../scripts/test-cleanup";
 
 // Visa plūsma vienā testā, jo katrs solis balstās uz iepriekšējo (NAKTS_BUVE.md 8. posms).
 const username = `e2e-${Date.now().toString(36)}`;
@@ -15,6 +16,11 @@ function todaysAnswer(): string | null {
     .find((l) => l.includes(today));
   return line?.match(/`([^`]+)`/)?.[1] ?? null;
 }
+
+// Testa lietotājs un viņa ziņas nepaliek čatā.
+test.afterAll(async () => {
+  await cleanupTestUsers();
+});
 
 async function seatsTaken(page: Page) {
   return Number(await page.getByRole("meter").first().getAttribute("aria-valuenow"));

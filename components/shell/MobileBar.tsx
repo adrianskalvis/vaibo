@@ -33,7 +33,7 @@ export function MobileBar({ profileHref, groupsPanel }: MobileBarProps) {
         </button>
         <Link href="/atklat" className={cx(item, tone(pathname.startsWith("/atklat")))}>
           <Compass weight="fill" size={24} aria-hidden />
-          Atklāt
+          Atrast
         </Link>
         <Link href="/mani-pasakumi" className={cx(item, tone(pathname.startsWith("/mani-pasakumi")))}>
           <CalendarCheck weight="fill" size={24} aria-hidden />
