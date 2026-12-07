@@ -131,13 +131,13 @@ async function EventDetail({ id, me }: { id: string; me: Me | null }) {
   return (
     <article className="space-y-4">
       <div data-color={event.club_color} className="rounded-[20px] bg-accent p-6 text-on-color md:p-8">
-        <p className="flex items-center gap-1.5 font-semibold opacity-80">
+        <p className="flex items-center gap-1.5 font-semibold">
           <CalendarDots weight="fill" size={16} aria-hidden />
           {formatLongDate(event.starts_at)}, {formatTime(event.starts_at)}
         </p>
         <h1 className="mt-2 font-display text-3xl leading-tight font-extrabold md:text-5xl">{event.title}</h1>
         {event.location && (
-          <p className="mt-3 flex items-center gap-1.5 font-medium opacity-80">
+          <p className="mt-3 flex items-center gap-1.5 font-medium">
             <MapPin weight="fill" size={16} aria-hidden />
             {event.location}
           </p>

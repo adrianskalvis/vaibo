@@ -53,8 +53,8 @@ export default async function PrizesPage() {
                 <span className="absolute top-4 right-4 rounded-full bg-white px-3 py-1 text-sm font-bold text-[#0e1020]">{p.xp_cost} XP</span>
                 <PrizeArt title={p.title} className="my-4 h-28" />
                 <h3 className="font-display text-xl leading-tight font-extrabold">{p.title}</h3>
-                {p.description && <p className="mt-1 text-sm opacity-80">{p.description}</p>}
-                <p className="mt-2 text-xs font-semibold opacity-75">
+                {p.description && <p className="mt-1 text-sm">{p.description}</p>}
+                <p className="mt-2 text-xs font-semibold">
                   {p.stock > 0 ? `Palikuši ${p.stock}` : "Beigusies"}
                   {p.plus_only && ", tikai Vaibo+"}
                 </p>

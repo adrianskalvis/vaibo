@@ -14,14 +14,14 @@ export function ShipCard({ ship, className }: { ship: ShipView; className?: stri
       data-color={ship.club_color ?? "debess"}
       className={cx("flex flex-col gap-3 rounded-[20px] p-5", pending ? "bg-surface" : "bg-accent text-on-color", className)}
     >
-      <p className={cx("text-sm font-semibold", pending ? "text-muted" : "opacity-80")}>
+      <p className={cx("text-sm font-semibold", pending ? "text-muted" : "")}>
         <Link href={`/u/${ship.author}`} className="underline-offset-2 hover:underline">
           {ship.author}
         </Link>
         {ship.club_name && <>, {ship.club_name}</>}
       </p>
       <h3 className="font-display text-2xl leading-tight font-extrabold">{ship.title}</h3>
-      {ship.description && <p className={cx("text-[15px]", !pending && "opacity-90")}>{ship.description}</p>}
+      {ship.description && <p className={"text-[15px]"}>{ship.description}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-1 text-sm font-semibold">
         <a href={ship.repo_url} target="_blank" rel="noopener noreferrer" className={chip}>
           <GithubLogo weight="fill" size={16} aria-hidden /> Kods
@@ -31,7 +31,7 @@ export function ShipCard({ ship, className }: { ship: ShipView; className?: stri
             <ArrowSquareOut weight="bold" size={16} aria-hidden /> Pamēģināt
           </a>
         )}
-        <span className={cx("ml-auto text-xs", pending ? "text-muted" : "opacity-70")}>{timeAgo(ship.created_at)}</span>
+        <span className={cx("ml-auto text-xs", pending ? "text-muted" : "")}>{timeAgo(ship.created_at)}</span>
         {!pending && <ReportButton targetType="ship" targetId={ship.id} compact className="text-on-color/70 hover:bg-on-color/10 hover:text-on-color" />}
       </div>
       {pending && (

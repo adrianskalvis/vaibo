@@ -78,7 +78,7 @@ export default async function DiscoverPage() {
                   </Link>
                   {isPrivate && <LockSimple weight="fill" size={20} aria-label="Privāta grupa" className="shrink-0" />}
                 </div>
-                <p className="mt-2 text-[15px] opacity-85">{isPrivate ? "Privāta grupa. Saturu redz tikai biedri." : (c.description ?? "")}</p>
+                <p className="mt-2 text-[15px]">{isPrivate ? "Privāta grupa. Saturu redz tikai biedri." : (c.description ?? "")}</p>
                 {!isPrivate && c.interests && c.interests.length > 0 && (
                   <p className="mt-3 flex flex-wrap gap-1">
                     {c.interests.map((i) => (
@@ -89,7 +89,7 @@ export default async function DiscoverPage() {
                   </p>
                 )}
                 <div className="mt-auto flex items-center justify-between gap-2 pt-5">
-                  <span className="inline-flex items-center gap-1 text-sm font-semibold opacity-80">
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold">
                     <Users weight="fill" size={16} aria-hidden /> {c.member_count} biedri
                   </span>
                   {isMember ? (

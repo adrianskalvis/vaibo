@@ -32,7 +32,7 @@ export function SeatMeter({ taken, seats, waitlist = 0, onColor = false, classNa
         <span className="font-display text-lg font-bold tabular-nums">
           {taken}/{seats}
         </span>
-        <span className={cx("font-medium", onColor ? "text-on-color/80" : full ? "text-[var(--kirsis-ink)]" : "text-muted")}>
+        <span className={cx("font-medium", onColor ? "text-on-color" : full ? "text-[var(--kirsis-ink)]" : "text-muted")}>
           {label}
         </span>
       </div>

@@ -44,22 +44,22 @@ export default async function MyEventsPage() {
                 <li key={e.id}>
                   <Link href={`/g/${e.club_slug}/pasakumi/${e.id}`} data-color={e.club_color} className="flex overflow-hidden rounded-[20px] bg-accent text-on-color">
                     <div className="min-w-0 flex-1 p-5">
-                      <p className="text-sm font-semibold opacity-80">{e.club_name}</p>
+                      <p className="text-sm font-semibold">{e.club_name}</p>
                       <h2 className="mt-1 font-display text-2xl leading-tight font-extrabold">{e.title}</h2>
                       <p className="mt-2 text-sm font-medium">
                         {formatLongDate(e.starts_at)}, {formatTime(e.starts_at)}
                       </p>
                       {e.location && (
-                        <p className="mt-1 flex items-center gap-1 text-sm opacity-80">
+                        <p className="mt-1 flex items-center gap-1 text-sm">
                           <MapPin weight="fill" size={14} aria-hidden /> {e.location}
                         </p>
                       )}
                       <p className="mt-3 text-sm font-semibold">{me.profile.username}</p>
                     </div>
                     <div className="flex w-28 shrink-0 flex-col items-center justify-center border-l-2 border-dashed border-on-color/30 p-3 text-center">
-                      <span className="text-xs font-semibold opacity-80">{confirmed ? "Vieta" : "Rindā"}</span>
+                      <span className="text-xs font-semibold">{confirmed ? "Vieta" : "Rindā"}</span>
                       <span className="font-display text-5xl font-extrabold">{e.my_position}</span>
-                      <span className="text-xs opacity-80">no {confirmed ? e.seats : e.waitlist}</span>
+                      <span className="text-xs">no {confirmed ? e.seats : e.waitlist}</span>
                     </div>
                   </Link>
                 </li>

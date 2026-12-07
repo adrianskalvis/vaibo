@@ -19,13 +19,13 @@ export function EventCard({ event, className, showClub = false }: { event: Event
           {event.free === 0 ? "Pilns" : `Palikušas ${event.free}`}
         </span>
       )}
-      <p className="text-sm font-semibold opacity-80">
+      <p className="text-sm font-semibold">
         {formatDate(event.starts_at)}, {formatTime(event.starts_at)}
         {showClub && <span className="block font-medium">{event.club_name}</span>}
       </p>
       <h3 className="pr-16 font-display text-2xl leading-tight font-extrabold">{event.title}</h3>
       {event.location && (
-        <p className="flex items-center gap-1 text-sm font-medium opacity-80">
+        <p className="flex items-center gap-1 text-sm font-medium">
           <MapPin weight="fill" size={14} aria-hidden />
           {event.location}
         </p>
