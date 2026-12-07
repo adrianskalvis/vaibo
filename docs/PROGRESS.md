@@ -23,12 +23,26 @@ Sākts 07.12.2026. 17:15. Uzdevums: `docs/NAKTS_BUVE.md`. Repozitorijs: privāts
 - 6. posms: sākumlapa pēc B varianta. Vāks ar 9 velkamām uzlīmēm, kas uzkrīt, "Šonedēļ" ar īstu vietu skaitu, balvu plaukts, 5 svaigākās tēmas, Vaibo+ pārslēgs, viens noslēguma teikums. Visi saraksti no datubāzes.
 - Stripe testa produkts "Vaibo+" (2,99 € mēnesī) izveidots ar Stripe CLI. Abu Checkout sesiju formas pārbaudītas testa režīmā.
 - `npm run build`: 19 maršruti, 0 kļūdu.
+- 7. posms: `npm run demo:seed` (apmēram 135 s) un `npm run demo:reset` (apmēram 10 s). Mākonī ir: 40 demo lietotāji, 8 grupas (5 publiskas, 3 privātas), 14 nākamie pasākumi, 60 tēmas ar 156 atbildēm, 15 līdz 22 ziņas katrā čatā, 15 projekti (3 gaida pārbaudi), 8 balvas, 1 izloze, uzdevumi 60 dienām uz priekšu, 3 ziņojumi. "Discord bots vienā vakarā" ir 2 brīvas vietas, "Python darbnīca: pirmais Telegram bots" ir pilna ar 3 rindā. Uzdevumu atbildes testēšanai: `scripts/demo-quest-answers.md` (šodien `obiav`).
+- 8. posms:
+  - `npm run test:e2e`: viens Playwright tests visai plūsmai (viesis, ienākšana, intereses, grupa, ziņa čatā, pasākums ar skaitītāja maiņu, uzdevums, balvu plaukts, uzlīme uz vāka). Iziet 12 s.
+  - `npm run db:test`: 41 tests, 0 kļūdu.
+  - Drošības audits: 0 kritisku, 0 augstu. 3 vidējie izlaboti ar migrāciju v4 (Vaibo+ vāka krāsas pārbauda trigeris, `demo_url` tikai https, projektu var iesniegt tikai savā grupā) un `devLogin` saite pieņem tikai lokālu ceļu.
+  - Lighthouse pieejamība: 100 uz `/`, `/atklat`, `/balvas`.
+  - `npm run screens`: 44 ekrānuzņēmumi `docs/screens/` (11 lapas, 390 un 1440 px, tumšais un gaišais).
+  - `.github/workflows/backup.yml`: `pg_dump` reizi diennaktī, izslēgts līdz `BACKUP_ENABLED=true`.
+  - README ar palaišanu 3 komandās.
+- Pārbaudot atrastās un izlabotās kļūdas: ienākšana ar `/dev-login` atstāja adresi `/sakums` un nākamā darbība saņēma 405; profila lapa un sākumlapa krita, jo servera kods sauca klienta funkcijas; vāks rādīja 0 uzlīmes nepareiza vaicājuma dēļ; viesis neredzēja uzlīmes; hidratācijas nesakritības `SeatMeter` un sākumlapas uzlīmēs.
 
-## Procesā
-- 7. posms: demo dati (`scripts/demo/`, aģents).
+- `dizaina-qa` atrada 25 problēmas 44 ekrānuzņēmumos. Izlabotas 21: testa lietotāji čatā, Vaibo+ lapas izkārtojums 390 px, ienākšanas lapas uzlīmes ārpus ekrāna, izstrādātāja piezīme lietotājam, atspējoto pogu kontrasts, viesis neredzēja kanālus (migrācija v6, tests 42), tukša biedru kolonna viesim, gaišā režīma vāks, divas pogas pirmajā ekrānā, uzdevums augšējā joslā, pogas 44 px telefonā, "Palikusi 1 vieta", "Atrast" cilne, pēdiņas, noslēguma teikums.
+- `tekstu-redaktors`: 676 demo teksti pārbaudīti, 49 laboti (arī 8 tehniski nepareizi foruma atbilžu apgalvojumi). Demo dati iesēti no jauna.
+- `npm run test:cleanup` dzēš e2e un ekrānuzņēmumu testa lietotājus. To palaiž e2e testa beigās un `npm run screens` beigās.
 
-## Nākamais
-- 8. posms: Playwright e2e un ekrānuzņēmumi 390 un 1440 px, tumšais un gaišais, `dizaina-qa`, `drosibas-audits`, Lighthouse, pg_dump GitHub Action, README.
+## Kas strādā, kas ne, kas ir demo
+- Strādā bez papildu atslēgām: viesa skats, `/dev-login`, intereses un pirmā uzlīme, grupas, čats ar Realtime, forums ar balsīm, pasākumi ar vietu skaitu un rindu, projekti ar pārbaudi, uzdevumi un sērija, balvas un izloze, vāks, profili, administrēšana, demo dati.
+- Nestrādā, kamēr nav atslēgu: Vaibo+ pirkšana un dāvanas (Stripe `sk_test_`), ienākšana ar Discord, GitHub un Google (OAuth), Discord paziņojumi (webhook), rezerves kopijas GitHub Action (`BACKUP_ENABLED`).
+- Demo: visi lietotāji ar `@demo.vaibo.test`, viņu grupas, tēmas, ziņas, projekti, pasākumi, ziņojumi. Viss ar `is_demo`, dzēš `npm run demo:reset`.
+- Nav izdarīts: Vercel priekšskatījums (nav pieteikšanās), 4 `dizaina-qa` gaumes punkti (3 vienādas statistikas flīzes profilā, lielais vāks ar vienu uzlīmi, 6 vienādas pasākumu kartītes, Vaibo+ priekšrocību saraksts ar ikonām), audita zemie punkti (ātruma ierobežojumi, atmaksas webhook).
 
 ## Lēmumi
 - Datubāzes režīms B. Docker nav, `npx supabase projects list` strādā.
@@ -51,9 +65,18 @@ Sākts 07.12.2026. 17:15. Uzdevums: `docs/NAKTS_BUVE.md`. Repozitorijs: privāts
 - Sākumlapas apakšā "Kods GitHub" ved uz privātu repozitoriju. Ja to atver publiski, saite strādās.
 - Adrese balvām netiek glabāta profilā. To pajautā administrators.
 
+- Viesis uzlīmju katalogu lasa caur skatu `public_stickers` (migrācija v5), kā visas jaunās tabulas.
+- `prefers-reduced-motion` apstrādā viens `MotionConfig reducedMotion="user"` saknē. Komponentes vairs nezarojas pēc `useReducedMotion` sākuma stāvoklī, citādi serveris un pārlūks rādīja atšķirīgu HTML.
+- Teksts uz krāsainām kartītēm ir pilnā krāsā bez caurspīdīguma: 80% tumšs teksts uz plūmes bija 4,1:1.
+- Demo skripts atsevišķā transakcijā īslaicīgi izslēdz `messages_guard_update` un uz brīdi padara vienu demo lietotāju par globālo administratoru (projektu apstiprināšanai). Pēc palaišanas pārbaudīts: trigeris ieslēgts, globālo administratoru 0.
+- Vercel priekšskatījums izlaists: `vercel whoami` saka "Logged out".
+- Drošības audita zemie punkti atstāti: nav ātruma ierobežojuma `/api/so` un dāvanu kodu pārbaudei, webhook neapstrādā atmaksu (atmaksāts dāvanas kods paliek derīgs). Dāvanu kodu ir 2^40, minēšana pie 100 pieprasījumiem sekundē prasa mēnešus.
+
 ## Adrianam jāizdara
+- Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
 - Webhook lokāli: `stripe listen --forward-to localhost:3000/api/stripe/webhook`, izdrukāto `whsec_...` ieliec `.env.local` kā `STRIPE_WEBHOOK_SECRET`.
 - `npx vercel login`, ja gribi priekšskatījumu.
 - Discord, GitHub, Google OAuth atslēgas pēc `docs/DISCORD_SETUP.md`. Callback: `https://elsqsvmolqmyyruogkau.supabase.co/auth/v1/callback`.
+- GitHub repozitorijā: secret `SUPABASE_DB_URL` (sesijas pooler, ar jauno paroli) un variable `BACKUP_ENABLED=true`, lai ieslēgtos ikdienas `pg_dump`.
 - Sevi padarīt par globālo administratoru: Supabase SQL logā `update profiles set is_global_admin = true where username = 'tavs_segvards';`.
