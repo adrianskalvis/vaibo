@@ -127,9 +127,9 @@ export default async function Home() {
 
       <main>
         <HeroCover stickers={heroArt}>
-          <h1 className="font-display text-6xl leading-[0.9] font-extrabold tracking-tight md:text-9xl">
-            <span className="block">Uztaisi.</span>
-            <span className="block text-[var(--saule-ink)]">Dabū uzlīmi.</span>
+          <h1 className="font-display text-[3.5rem] leading-[0.9] font-extrabold tracking-tight md:text-9xl">
+            <span className="block">Par projektu</span>
+            <span className="block text-[var(--saule-ink)]">dabū uzlīmi</span>
           </h1>
           <p className="mx-auto mt-6 max-w-md text-lg text-muted">
             Grupas jauniešiem, kas programmē. Pavelc kādu uzlīmi, tās nekož.
@@ -145,10 +145,10 @@ export default async function Home() {
               id="sonedel"
               className="font-display text-4xl font-extrabold md:text-6xl"
             >
-              {isWeek ? "Šonedēļ" : "Drīzumā"}
+              {isWeek ? "Kas notiek šonedēļ" : "Kas notiks drīzumā"}
             </h2>
             <p className="mt-2 text-muted">
-              Vietu skaits ir īsts. Kad beidzas, beidzas.
+              Kartītes apakšā redzi, cik vietas vēl ir brīvas.
             </p>
           </div>
           {shownEvents.length === 0 ? (
@@ -174,11 +174,11 @@ export default async function Home() {
               id="plaukts"
               className="font-display text-4xl font-extrabold md:text-6xl"
             >
-              <span className="block">Tu uztaisi.</span>
-              <span className="block text-[var(--zale-ink)]">Mēs atsūtām.</span>
+              <span className="block">Ko var dabūt</span>
+              <span className="block text-[var(--zale-ink)]">par XP</span>
             </h2>
             <p className="mt-2 text-muted">
-              XP par uzdevumiem un projektiem. Iztērē tos šeit.
+              XP dod uzdevumi un projekti. Uzlīmju paku un hūdiju atsūta pa pastu.
             </p>
           </div>
           <ul
@@ -210,7 +210,7 @@ export default async function Home() {
             id="runa"
             className="font-display text-4xl font-extrabold md:text-6xl"
           >
-            Par ko runā
+            Par ko šobrīd runā
           </h2>
           {topics.length === 0 ? (
             <p className="mt-6 text-muted">Te vēl klusums. Uzraksti pirmais.</p>
@@ -259,8 +259,8 @@ export default async function Home() {
               id="plus"
               className="font-display text-4xl font-extrabold md:text-6xl"
             >
-              <span className="block">Tas pats Vaibo.</span>
-              <span className="block text-[var(--plume-ink)]">Tikai spīd.</span>
+              <span className="block">Kā izskatās</span>
+              <span className="block text-[var(--plume-ink)]">Vaibo+</span>
             </h2>
             <p className="mt-3 max-w-sm text-muted">
               Vaibo+ dod holo uzlīmes, izceltu vārdu čatā un vēl 2 vāka krāsas.
@@ -278,9 +278,9 @@ export default async function Home() {
         </section>
 
         <section className="mx-auto max-w-6xl px-5 pt-24 pb-10 text-center">
-          <p className="font-display text-5xl leading-tight font-extrabold text-balance md:text-7xl">
-            <span className="block">Nāc iekšā.</span>
-            <span className="block text-[var(--zale-ink)]">Uztaisi kaut ko līdz piektdienai.</span>
+          <p className="font-display text-[2.75rem] leading-tight font-extrabold text-balance md:text-7xl">
+            <span className="block">Uztaisi kaut ko</span>
+            <span className="block text-[var(--zale-ink)]">līdz piektdienai</span>
           </p>
           <ButtonLink href={primary.href} size="xl" className="mt-8">
             {primary.label}

@@ -51,7 +51,10 @@ export default async function GiftPage({ params }: PageProps<"/davana/[kods]">) 
             </div>
           </>
         ) : (
-          <h1 className="mt-4 font-display text-4xl leading-tight font-extrabold">Tāda koda nav. Pārbaudi saiti.</h1>
+          <>
+            <h1 className="mt-4 font-display text-4xl leading-tight font-extrabold">Tāda dāvanas koda nav</h1>
+            <p className="mt-3 font-medium">Pārbaudi, vai saite nokopēta līdz galam.</p>
+          </>
         )}
       </div>
       <Link href="/" className="mt-6 text-center text-sm text-muted hover:text-text">

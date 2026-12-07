@@ -77,7 +77,7 @@ export function Onboarding({ username, clubs, firstSticker }: OnboardingProps) {
       <AnimatePresence mode="wait">
         {step === 1 && (
           <motion.section key="s1" {...slide} className="flex flex-1 flex-col">
-            <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Čau, {username}. Kas tev patīk?</h1>
+            <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Kas tev patīk, {username}?</h1>
             <p className="mt-2 text-muted">Spied vienu vai vairākus.</p>
             <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {INTERESTS.map((i) => {
@@ -114,7 +114,7 @@ export function Onboarding({ username, clubs, firstSticker }: OnboardingProps) {
 
         {step === 2 && (
           <motion.section key="s2" {...slide} className="flex flex-1 flex-col">
-            <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Trīs grupas tev.</h1>
+            <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Šīs grupas tev varētu patikt</h1>
             <p className="mt-2 text-muted">Spied &quot;Iekšā&quot;. Vari arī izlaist.</p>
             <ul className="mt-8 space-y-3">
               {suggest(clubs, picked).map((c) => {
@@ -151,7 +151,7 @@ export function Onboarding({ username, clubs, firstSticker }: OnboardingProps) {
 
         {step === 3 && (
           <motion.section key="s3" {...slide} className="flex flex-1 flex-col">
-            <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Tava pirmā uzlīme.</h1>
+            <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Tava pirmā uzlīme</h1>
             <p className="mt-2 text-muted">Pieskaries uzlīmei, tad pavelc to, kur gribi. Tas ir tavs vāks, to redz citi.</p>
             <div className="mt-6">
               {firstSticker ? (

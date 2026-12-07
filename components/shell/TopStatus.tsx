@@ -88,7 +88,7 @@ function QuestSheet({ quest, open, onClose }: { quest: QuestInfo; open: boolean;
         {quest.done || message?.ok ? (
           <p className="flex items-center gap-2 font-semibold text-[var(--zale-ink)]" role="status">
             <CheckCircle weight="fill" size={20} />
-            {message?.text ?? "Šodien izdarīts. Rīt nāk nākamais."}
+            {message?.text ?? "Šodienas uzdevums izdarīts, nākamais būs rīt."}
           </p>
         ) : (
           <form onSubmit={submit} className="space-y-3">

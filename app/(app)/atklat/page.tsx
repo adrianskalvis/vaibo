@@ -49,8 +49,8 @@ export default async function DiscoverPage() {
       <div className="mx-auto w-full max-w-5xl flex-1 overflow-y-auto px-3 py-6 md:px-6">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <h2 className="font-display text-4xl leading-none font-extrabold md:text-6xl">
-            <span className="block">Atrodi savējos.</span>
-            <span className="block text-[var(--debess-ink)]">Vai uztaisi grupu.</span>
+            <span className="block">Atrodi grupu</span>
+            <span className="block text-[var(--debess-ink)]">vai uztaisi savu</span>
           </h2>
           {me && (
             <ButtonLink href="/jauna-grupa" variant="secondary">

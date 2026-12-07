@@ -30,6 +30,7 @@ export function RedeemButton({ prizeId, title, cost, myXp, soldOut, plusOnly, is
     );
   }
   const short = cost - myXp;
+  const xpLeft = myXp - cost;
   const locked = plusOnly && !isPlus;
   const label = soldOut ? "Beigusies" : locked ? "Tikai Vaibo+" : short > 0 ? `Vēl ${short} XP` : "Paņemt balvu";
   const disabled = soldOut || locked || short > 0;
@@ -48,7 +49,7 @@ export function RedeemButton({ prizeId, title, cost, myXp, soldOut, plusOnly, is
           ) : (
             <>
               <p>
-                Maksā <span className="font-bold">{cost} XP</span>. Pēc tam tev paliks {myXp - cost} XP.
+                Maksā <span className="font-bold">{cost} XP</span>. Pēc tam tev paliks {xpLeft} XP.
               </p>
               <p className="text-sm text-muted">Adresi pajautās administrators. Profilā mēs to neglabājam.</p>
               {result && (
@@ -63,7 +64,7 @@ export function RedeemButton({ prizeId, title, cost, myXp, soldOut, plusOnly, is
                 onClick={() =>
                   start(async () => {
                     const res = await redeemPrize(prizeId);
-                    setResult(res.ok ? { ok: true, text: "Pasūtīts. Kamēr gaidi, uztaisi vēl kaut ko." } : { ok: false, text: res.error ?? "Neizdevās." });
+                    setResult(res.ok ? { ok: true, text: `Pasūtīts, tev palika ${xpLeft} XP.` } : { ok: false, text: res.error ?? "Neizdevās." });
                     if (res.ok) router.refresh();
                   })
                 }

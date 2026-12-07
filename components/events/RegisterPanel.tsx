@@ -58,7 +58,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
       <SeatMeter taken={state.taken} seats={props.seats} waitlist={state.waitlist} />
       {state.status === "confirmed" && (
         <p className="font-display text-xl font-bold" role="status">
-          Tu esi iekšā. Vieta nr. {state.position}.
+          Tu esi iekšā, tev ir {state.position}. vieta.
         </p>
       )}
       {state.status === "waitlist" && (

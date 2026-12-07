@@ -32,10 +32,10 @@ export default async function PrizesPage() {
       <div className="mx-auto w-full max-w-5xl flex-1 overflow-y-auto px-3 py-6 md:px-6">
         <section className="mb-10">
           <h2 className="font-display text-5xl leading-[0.95] font-extrabold md:text-7xl">
-            <span className="block">Tu uztaisi.</span>
-            <span className="block text-[var(--zale-ink)]">Mēs atsūtām.</span>
+            <span className="block">Ko var dabūt</span>
+            <span className="block text-[var(--zale-ink)]">par XP</span>
           </h2>
-          <p className="mt-4 max-w-md text-muted">XP dod uzdevumi, projekti un pasākumi. Iztērē tos šeit. Balva atnāk pa pastu.</p>
+          <p className="mt-4 max-w-md text-muted">XP dod uzdevumi un projekti. Uzlīmju paku un hūdiju atsūta pa pastu.</p>
           {me && (
             <p className="mt-4 inline-flex items-center gap-2 rounded-[12px] bg-surface px-4 py-3 font-semibold">
               Tev ir <span className="font-display text-2xl font-extrabold text-[var(--saule-ink)]">{me.profile.xp}</span> XP

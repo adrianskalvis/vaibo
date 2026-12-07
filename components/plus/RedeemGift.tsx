@@ -15,7 +15,7 @@ export function RedeemGift({ code }: { code: string }) {
   if (until) {
     return (
       <div role="status">
-        <p className="font-display text-2xl font-bold">Gatavs. Vaibo+ tev ir līdz {formatLongDate(until)}.</p>
+        <p className="font-display text-2xl font-bold">Vaibo+ tev ir līdz {formatLongDate(until)}</p>
         <Button className="mt-4 !bg-on-color !text-[var(--plume)]" onClick={() => router.push("/vaibo-plus")}>
           Apskatīt
         </Button>

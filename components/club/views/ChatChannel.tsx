@@ -34,7 +34,7 @@ export async function ChatChannel({ club, channels, me }: { club: ClubView; chan
     <div className="flex min-h-0 flex-1 flex-col">
       {!club.isMember && (
         <div className="flex flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3">
-          <p className="text-sm">Tu skaties no malas. Iekšā, lai rakstītu.</p>
+          <p className="text-sm">Čatā raksta grupas biedri. Spied &quot;{club.visibility === "private" ? "Pieteikties" : "Iekšā"}&quot;, lai pievienotos.</p>
           <JoinButton clubId={club.id} isPrivate={club.visibility === "private"} hasRequested={club.hasRequested} size="sm" />
         </div>
       )}

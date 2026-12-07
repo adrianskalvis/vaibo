@@ -48,8 +48,8 @@ export default async function SignInPage({ searchParams }: PageProps<"/ienakt">)
           Vaibo
         </Link>
         <h1 className="mt-8 font-display text-5xl leading-[0.95] font-extrabold">
-          <span className="block text-[var(--saule-ink)]">Izvēlies vienu.</span>
-          <span className="block">Un tu esi iekšā.</span>
+          <span className="block text-[var(--saule-ink)]">Ienāc ar kontu,</span>
+          <span className="block">kas tev jau ir</span>
         </h1>
         <p className="mt-4 text-muted">Pēc tam izvēlies, kas tev patīk, un dabū pirmo uzlīmi. Kopā 60 sekundes.</p>
         {error && (

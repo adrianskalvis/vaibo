@@ -68,10 +68,24 @@ Raksti kā 17 gadus vecs grupas kapteinis savam čomam. Uz "tu".
 - Tukšs ekrāns pasaka, ko darīt: "Te vēl klusums. Uzraksti pirmais."
 - Kļūda pasaka, kas notika un ko darīt: "Vietu vairs nav. Tu esi 3. rindā."
 - Aizliegts: "atklāj", "potenciāls", "revolucionārs", "ceļojums", "pasaule", "aizraujošs", "inovatīvs", "nākotnes prasmes", "kopiena, kas iedvesmo", trīs īpašības vārdi pēc kārtas, domuzīmes teikuma vidū, izsaukuma zīmju virknes.
-- Labi: "Uztaisi projektu. Dabū uzlīmi." / "20 vietas. Kad beidzas, beidzas." / "Viens uzdevums dienā. 5 minūtes."
 
 ## Maskots
-Vārds: Vaibiņš. Zīmējuma vēl nav, Adrians atsūtīs atsauces (austiņas, hūdijs). Kodā ir komponente `MascotSlot`, kas rāda attēlu no `public/vaibins/`, ja tāds ir, un neko, ja nav. Pats maskotu nezīmē.
+Vārds: Vaibiņš. Zīmējuma vēl nav. Adriana lēmums 07.12.: lūsis ar austiņām un mazu, bet redzamu hūdiju, noskaņā līdzīgs Monstercat, bez kopēšanas. Skices top 08.12. ārpus nakts būves. Kodā ir komponente `MascotSlot`, kas rāda attēlu no `public/vaibins/`, ja tāds ir, un neko, ja nav. Pats maskotu nezīmē.
 
 ## Sākuma uzlīmes
 Uzzīmē 12 vienkāršas oriģinālas uzlīmes SVG: zibens, figūriekavas, kafijas krūze, "ship it" lente, blakts, 404, terminālis, sirds ar pikseļiem, raķete no kartona, kaktuss, disketes, austiņas. Plakanas formas, 2–3 krāsas no komplekta, balta izgriezta mala. Tās ir priekšmeti, ne ikonas.
+
+## Labojumi 07.12. vakarā (svarīgāki par visu augstāk)
+Adrians apskatīja prototipu. Izkārtojums un sākumlapa ir apstiprināti un paliek. Mainās teksti un nāk klāt funkcijas.
+
+### Teksti v2
+- Aizliegts sauklis no diviem īsiem teikumiem ar punktu pēc katra: "Tu uztaisi. Mēs atsūtām.", "Uztaisi. Dabū uzlīmi.", "Tas pats Vaibo. Tikai spīd.", "Nāc iekšā. Uztaisi kaut ko līdz piektdienai." Aizliegts arī pretstats "Tu to, mēs šo".
+- Virsraksts ir viens parasts teikums vai lietas nosaukums, kā cilvēks to pateiktu skaļi klasesbiedram. Piemēri: "Par projektu dabū uzlīmi uz sava vāka", "Kas notiek šonedēļ", "Ko var dabūt par XP", "Kā izskatās Vaibo+", "Par ko šobrīd runā".
+- Katram virsrakstam uzraksti 5 variantus, izlasi tos skaļi un izvēlies to, kurš visvairāk izklausās pēc sarunas. Ja variants derētu reklāmas plakātam, tas neder.
+- Krāsaini virsraksti paliek: divas rindas divās krāsās, bet tas ir viens teikums, pārlauzts dabiskā vietā.
+
+### Vaibo+ lapa
+Garš ritināms stāsts ar sadaļu joslu augšā, lielām kartītēm ar dzīvu priekšskatījumu, plānu, salīdzinājuma tabulu, noslēgumu un lipīgu pogu joslu apakšā. Atsauce ir Discord Nitro lapas uzbūve. Zīmējumus, tēlus, nosaukumus un tekstus no turienes neņem.
+
+### Jaunais saturs čatā
+GIF, emoji, faili, koda bloki un spēļu kartītes padara čatu dzīvu. GIF un emoji izvēlnes iebrauc no apakšas. Demo čatos tiem jābūt redzamiem pirmajā ekrānā.

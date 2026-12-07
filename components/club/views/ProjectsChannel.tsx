@@ -9,7 +9,7 @@ export async function ProjectsChannel({ club, me }: { club: ClubView; me: Me | n
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 px-3 py-4 md:px-6">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <p className="text-sm text-muted">Uztaisi projektu. Dabū 50 XP un uzlīmi.</p>
+        <p className="text-sm text-muted">Par apstiprinātu projektu dabū 50 XP un uzlīmi.</p>
         {me && club.isMember && <ShipFormButton clubId={club.id} />}
       </div>
       {ships.length === 0 ? (

@@ -21,8 +21,8 @@ Pamats ir pārbaudīts: `supabase/schema.sql` (20 tabulas), `rls.sql`, `seed.sql
 - `profiles.xp` ir tērējamais atlikums. Līmeni rēķina no `xp_events` pozitīvo ierakstu summas.
 
 ## Nemaināmie noteikumi
-- Lietotāji ir nepilngadīgi: nav privāto ziņu starp diviem cilvēkiem, katram ierakstam ir "Ziņot", netiek glabāts dzimšanas datums un karšu dati. Globālie administratori redz arī privāto grupu saturu.
+- Lietotāji ir nepilngadīgi: privātās ziņas ir tikai starp savstarpēji apstiprinātiem draugiem (Adriana lēmums 07.12., noteikumi BACKLOG punktā 9a), katram ierakstam ir "Ziņot", netiek glabāts dzimšanas datums un karšu dati. Globālie administratori redz arī privāto grupu saturu.
 - Visa saskarne latviski. Kods un mainīgie angliski.
 - Nekādu izdomātu skaitļu un atsauksmju publiskajās lapās. Skaitļi nāk no datubāzes. Demo dati ir atzīmēti ar `is_demo` un izdzēšami ar vienu komandu.
 - Atslēgas tikai `.env.local` un Vercel. `.env*` netiek commitots (izņemot `.env.example`).
-- Maskotu Vaibiņu pagaidām nezīmē. Adrians atsūtīs atsauces. Līdz tam ir tikai uzlīmes.
+- Maskotu Vaibiņu būves laikā nezīmē. Skices top 08.12. ārpus būves: lūsis ar austiņām un mazu, bet redzamu hūdiju, noskaņā līdzīgs Monstercat, bez kopēšanas. Līdz tam ir tikai uzlīmes.

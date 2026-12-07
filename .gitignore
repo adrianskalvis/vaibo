@@ -18,3 +18,5 @@ test-results
 playwright-report
 docs/screens/refs
 .pgdata
+
+docs/nakts-log/

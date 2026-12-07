@@ -72,6 +72,48 @@ Sākts 07.12.2026. 17:15. Uzdevums: `docs/NAKTS_BUVE.md`. Repozitorijs: privāts
 - Vercel priekšskatījums izlaists: `vercel whoami` saka "Logged out".
 - Drošības audita zemie punkti atstāti: nav ātruma ierobežojuma `/api/so` un dāvanu kodu pārbaudei, webhook neapstrādā atmaksu (atmaksāts dāvanas kods paliek derīgs). Dāvanu kodu ir 2^40, minēšana pie 100 pieprasījumiem sekundē prasa mēnešus.
 
+## Nakts 2
+Sākta 07.12. 23:39, beidzas 08.12. 07:39. Darbs pēc `docs/NAKTS_CIKLS.md` un `docs/BACKLOG.md`.
+
+### Cikls 1 (23:40–00:20): punkti 0 un 1
+- Punkts 0: tags `prototips-v1` uz `59f6169`, nosūtīts uz GitHub.
+- Punkts 1: virsraksti bez saukļiem. 24 teksti 15 failos. Izkārtojums nav mainīts. E2e atlasītāji pārrakstīti uz jaunajiem virsrakstiem.
+- 390 px mērījums: "Par projektu" bija 354 px platumā 350 px laukumā un lūza 3 rindās. Sākumlapas virsraksts telefonā tagad 56 px (bija 60 px), noslēgums 44 px (bija 48 px).
+- `tekstu-redaktors` izlaboja 3 nepatiesus apgalvojumus: XP par pasākumiem nedod, pa pastu nāk tikai uzlīmju paka un hūdijs, vietu skaits ir kartītes apakšā.
+- `dizaina-qa` uz 20 ekrānuzņēmumiem: 3 virsraksti telefonā lūza 3 un vairāk rindās (sākumlapa, noslēgums, Vaibo+). Visi 3 izlaboti, pēc tam katrs ir 2 rindās. Kontrasts visur vismaz 5,33:1.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run test:e2e` 1 no 1. Datubāze nav mainīta, `db:test` nevajag.
+- Dokumentācija: `docs/dokumentacijai/IZMAINAS.md` 1. un 2. nodaļa, 5 attēli `docs/dokumentacijai/atteli/`.
+- Nekas neizdevās. Adrianam nekas nav jādara.
+
+| Vieta | Bija | Tagad |
+| --- | --- | --- |
+| Sākumlapa, galvenais | Uztaisi. Dabū uzlīmi. | Par projektu dabū uzlīmi |
+| Sākumlapa, pasākumi | Šonedēļ / Drīzumā | Kas notiek šonedēļ / Kas notiks drīzumā |
+| Sākumlapa, pasākumi, apakšteksts | Vietu skaits ir īsts. Kad beidzas, beidzas. | Kartītes apakšā redzi, cik vietas vēl ir brīvas. |
+| Sākumlapa un `/balvas` | Tu uztaisi. Mēs atsūtām. | Ko var dabūt par XP |
+| Sākumlapa un `/balvas`, apakšteksts | XP par uzdevumiem un projektiem. Iztērē tos šeit. | XP dod uzdevumi un projekti. Uzlīmju paku un hūdiju atsūta pa pastu. |
+| Sākumlapa, tēmas | Par ko runā | Par ko šobrīd runā |
+| Sākumlapa, Vaibo+ | Tas pats Vaibo. Tikai spīd. | Kā izskatās Vaibo+ |
+| `/vaibo-plus` | Tas pats Vaibo. Tikai spīd. | Tavs profils ar Vaibo+ |
+| Sākumlapa, noslēgums | Nāc iekšā. Uztaisi kaut ko līdz piektdienai. | Uztaisi kaut ko līdz piektdienai |
+| `/atklat` | Atrodi savējos. Vai uztaisi grupu. | Atrodi grupu vai uztaisi savu |
+| `/ienakt` | Izvēlies vienu. Un tu esi iekšā. | Ienāc ar kontu, kas tev jau ir |
+| `/davana`, nederīgs kods | Tāda koda nav. Pārbaudi saiti. | Tāda dāvanas koda nav (zem tā: Pārbaudi, vai saite nokopēta līdz galam.) |
+| Ienākšana, 1. solis | Čau, {segvārds}. Kas tev patīk? | Kas tev patīk, {segvārds}? |
+| Ienākšana, 2. solis | Trīs grupas tev. | Šīs grupas tev varētu patikt |
+| Ienākšana, 3. solis | Tava pirmā uzlīme. | Tava pirmā uzlīme |
+| Čats, viesa josla | Tu skaties no malas. Iekšā, lai rakstītu. | Čatā raksta grupas biedri. Spied "Iekšā", lai pievienotos. ("Pieteikties" privātā grupā) |
+| Projekti, josla | Uztaisi projektu. Dabū 50 XP un uzlīmi. | Par apstiprinātu projektu dabū 50 XP un uzlīmi. |
+| Augšējā josla, uzdevums | Šodien izdarīts. Rīt nāk nākamais. | Šodienas uzdevums izdarīts, nākamais būs rīt. |
+| Pasākums, pieteikšanās | Tu esi iekšā. Vieta nr. {n}. | Tu esi iekšā, tev ir {n}. vieta. |
+| Vaibo+, dāvana | Dāvana gatava. Nosūti šo saiti draugam. | Šo saiti nosūti draugam |
+| Vaibo+, koda ievade | Gatavs. Vaibo+ tev ir līdz {datums}. | Vaibo+ tev ir līdz {datums} |
+| Vaibo+, pēc apmaksas | Paldies. Vaibo+ ieslēgsies, tiklīdz Stripe apstiprinās maksājumu. | Vaibo+ ieslēgsies, tiklīdz Stripe apstiprinās maksājumu. |
+| Balvas, pēc pasūtīšanas | Pasūtīts. Kamēr gaidi, uztaisi vēl kaut ko. | Pasūtīts, tev palika {n} XP. |
+| Lapas apraksts meklētājiem | Grupas jauniešiem, kas programmē. Uztaisi projektu, dabū uzlīmi. | Grupas jauniešiem, kas programmē. Par projektiem dabū uzlīmes un balvas. |
+
+Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, jo `docs/DIZAINS.md` sadaļa "Teksti" tās prasa tieši tādā formā.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

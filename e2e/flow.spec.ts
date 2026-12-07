@@ -29,9 +29,9 @@ async function seatsTaken(page: Page) {
 test("viesis, ienākšana, grupa, čats, pasākums, uzdevums, balva, vāks", async ({ page }) => {
   await test.step("viesis redz sākumlapu un grupas", async () => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Uztaisi.");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Par projektu");
     await page.goto("/atklat");
-    await expect(page.getByRole("heading", { name: /Atrodi savējos/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Atrodi grupu/ })).toBeVisible();
   });
 
   await test.step("ienākšana ar /dev-login", async () => {
@@ -39,7 +39,7 @@ test("viesis, ienākšana, grupa, čats, pasākums, uzdevums, balva, vāks", asy
     await page.getByLabel("Segvārds").fill(username);
     await page.getByRole("button", { name: "Ienākt" }).click();
     // /sakums ir maršruta apstrādātājs, kas pāradresē. Klienta adrese var palikt /sakums.
-    await expect(page.getByRole("heading", { name: /Kas tev patīk\?/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Kas tev patīk/ })).toBeVisible();
   });
 
   let clubPath = "";

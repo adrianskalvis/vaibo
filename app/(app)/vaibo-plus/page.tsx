@@ -44,8 +44,8 @@ export default async function PlusPage({ searchParams }: PageProps<"/vaibo-plus"
       <div data-color="plume" className="mx-auto w-full max-w-5xl flex-1 overflow-y-auto px-3 py-6 md:px-6">
         <section className="mb-8">
           <h2 className="font-display text-5xl leading-[0.95] font-extrabold md:text-7xl">
-            <span className="block">Tas pats Vaibo.</span>
-            <span className="block text-[var(--plume-ink)]">Tikai spīd.</span>
+            <span className="block">Tavs profils</span>
+            <span className="block text-[var(--plume-ink)]">ar Vaibo+</span>
           </h2>
           <p className="mt-4 max-w-md text-muted">
             {euro(PLUS_MONTH_CENTS)} mēnesī. Grupas, pasākumi un balvas paliek bez maksas. Vaibo+ maina to, kā tu izskaties.
@@ -54,7 +54,7 @@ export default async function PlusPage({ searchParams }: PageProps<"/vaibo-plus"
 
         {sp.ok === "1" && (
           <p role="status" className="mb-6 rounded-[20px] bg-plume p-5 font-display text-xl font-bold text-on-color">
-            Paldies. Vaibo+ ieslēgsies, tiklīdz Stripe apstiprinās maksājumu.
+            Vaibo+ ieslēgsies, tiklīdz Stripe apstiprinās maksājumu.
           </p>
         )}
         {giftSession && (

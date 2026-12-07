@@ -26,7 +26,7 @@ Pēc tam lietotājs ir grupas sarunā, ne tukšā panelī. Nekādu ceļvežu, uz
 - Publiska grupa: forumu un pasākumus var lasīt jebkurš, arī viesis. Rakstīt var tikai biedrs. Pievienoties var ar vienu klikšķi.
 - Privāta grupa: sarakstā redzams tikai nosaukums un biedru skaits ar slēdzenes zīmi. Saturs redzams tikai biedriem. Iekšā tiek ar ielūguma saiti vai administratora apstiprinājumu.
 - Kurss vai komanda parasti ir privāta grupa. Pulciņš vai tēma ir publiska.
-- Divu cilvēku privāto ziņu nav. Mazākā privātā telpa ir grupa, kurā ir administrators.
+- Privātās ziņas ir tikai starp draugiem, kas viens otru apstiprinājuši (lēmums 07.12.). Noteikumi ir BACKLOG punktā 9a.
 
 ## Klienta prasības lietotāja acīm
 | Prasība | Kā lietotājs to redz |
@@ -58,4 +58,20 @@ Nosaukums paliek "Vaibo+": īss, saprotams bez skaidrošanas, latviski lasās t�
 - Ienācis ar GitHub vai Google, lietotājs Discord var piesaistīt vēlāk profilā.
 
 ## Ko netaisām
-Privātās ziņas, Reddit savienojums, īsti maksājumi, kods pārlūkā, mobilā lietotne.
+Reddit savienojums, īsti maksājumi, mobilā lietotne.
+
+## Papildinājumi 07.12. vakarā
+- GIF un emoji ir visiem. Vaibo+ dod kustīgu avatāru, failus līdz 50 MB, holo uzlīmes, vārda krāsu, vāka fonus, vairāk spēļu vietu, pasākumus 24 h agrāk un 2x biļetes.
+- Profila bilde: ievelc attēlu un apgriez. Faili čatā un forumā: ievelc vai ielīmē.
+- Grupas var kārtot un likt mapēs kā Discord.
+- Draugi un meklēšana ir. Privātās ziņas ir tikai starp apstiprinātiem draugiem.
+- Darbnīca: koda redaktors lietotnē ar priekšskatījumu, savām komandām un nosūtīšanu uz GitHub.
+- Spēles: darbnīcā uztaisītu spēli var publicēt, un to var spēlēt jebkurš no grupas cilnes, profila vai čata kartītes.
+- Klase: grupas veids ar skolotāju, uzdevumiem, termiņiem un atgādinājumiem. Google Classroom uzdevumu imports, kad ir Google Cloud projekts.
+
+
+## Lēmumi 07.12. 23:11
+- Privātās ziņas ir, tikai starp apstiprinātiem draugiem, ar "Bloķēt" un "Ziņot" katrā sarunā.
+- Lietotāja profils un iestatījumi ir pilnvērtīgi, demo lietotāji aizpildīti līdz galam.
+- Redaktorā nav AI palīga. Ir ātrā koda palaišana kā programiz.com un SQL laboratorija kā skolotāja SQL Lab.
+- Maskots Vaibiņš: lūsis ar austiņām un mazu, bet redzamu hūdiju. Skices top 08.12.
