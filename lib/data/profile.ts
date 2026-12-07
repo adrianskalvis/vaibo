@@ -44,17 +44,18 @@ export async function getOwnedStickers(userId: string): Promise<OwnedSticker[]> 
 
 export async function getCover(userId: string): Promise<CoverItem[]> {
   const { sb } = await getSession();
-  const { data } = await sb
+  // profile_stickers ārējā atslēga ir uz user_stickers (īpašumtiesības), tāpēc uzlīmi sasniedz caur to.
+  const { data, error } = await sb
     .from("profile_stickers")
-    .select("sticker_id, x, y, rotation, scale, z, stickers(slug, name, rarity, image_path)")
+    .select("sticker_id, x, y, rotation, scale, z, user_stickers(stickers(slug, name, rarity, image_path))")
     .eq("user_id", userId)
     .order("z");
-  return (data ?? [])
-    .filter((r) => r.stickers)
-    .map((r) => {
-      const s = r.stickers as unknown as { slug: string; name: string; rarity: Sticker["rarity"]; image_path: string };
-      return { sticker_id: r.sticker_id, x: r.x, y: r.y, rotation: r.rotation, scale: r.scale, z: r.z, art: s };
-    });
+  if (error) console.error("getCover", error.message);
+  type Art = { slug: string; name: string; rarity: Sticker["rarity"]; image_path: string };
+  return (data ?? []).flatMap((r) => {
+    const art = (r.user_stickers as unknown as { stickers: Art | null } | null)?.stickers;
+    return art ? [{ sticker_id: r.sticker_id, x: r.x, y: r.y, rotation: r.rotation, scale: r.scale, z: r.z, art }] : [];
+  });
 }
 
 // Līmenis no visām nopelnītajām XP (xp_events pozitīvie), nevis no atlikuma.

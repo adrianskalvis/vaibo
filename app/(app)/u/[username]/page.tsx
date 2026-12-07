@@ -9,7 +9,7 @@ import { ReportButton } from "@/components/ReportButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Avatar } from "@/components/ui/Avatar";
 import { ButtonLink } from "@/components/ui/Button";
-import { stickerSrc } from "@/components/ui/Sticker";
+import { stickerSrc } from "@/lib/stickers";
 import { getMe } from "@/lib/data/me";
 import { getCover, getLevel, getOwnedStickers, getProfileByUsername } from "@/lib/data/profile";
 import { getShips } from "@/lib/data/ships";

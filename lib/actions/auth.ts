@@ -81,6 +81,7 @@ export async function devLogin(_: unknown, form: FormData): Promise<{ error: str
   // Servera darbība nevar pāradresēt uz maršruta apstrādātāju /sakums: klienta adrese paliktu /sakums,
   // un nākamā darbība sūtītu POST uz GET maršrutu. Tāpēc galamērķi aprēķina šeit.
   const next = String(form.get("next") || "");
-  const safeNext = next.startsWith("/") && !next.startsWith("//") && next !== "/sakums" ? next : null;
+  // Tikai lokāls ceļš: "/\evil.com" pārlūks lasa kā "//evil.com".
+  const safeNext = /^\/(?![/\\])/.test(next) && next !== "/sakums" ? next : null;
   redirect(safeNext ?? (await landingPath(sb, session.user!.id)));
 }

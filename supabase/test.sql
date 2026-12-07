@@ -228,3 +228,24 @@ values ('00000000-0000-0000-0000-000000000002', 'message', gen_random_uuid(), 'A
 select count(*) = 1 as ok from reports where target_type = 'message';
 insert into reports (reporter_id, target_type, target_id, reason)
 values ('00000000-0000-0000-0000-000000000002', 'event', gen_random_uuid(), 'x');
+
+\echo '39. Vaibo+ vāka krāsa lietotāja pieprasījumā bez Plus: jābūt kļūdai'
+select not is_plus('00000000-0000-0000-0000-000000000003') as janis_not_plus_ok;
+begin;
+set local request.jwt.claims = '{"role":"authenticated","sub":"00000000-0000-0000-0000-000000000003"}';
+update profiles set cover_bg = 'plume' where id = '00000000-0000-0000-0000-000000000003';
+rollback;
+
+\echo '40. Vaibo+ vāka krāsa: Plus lietotājam un servisa skriptam atļauta'
+begin;
+set local request.jwt.claims = '{"role":"authenticated","sub":"00000000-0000-0000-0000-000000000005"}';
+update profiles set cover_bg = 'plume' where id = '00000000-0000-0000-0000-000000000005';
+select cover_bg = 'plume' as plus_ok from profiles where id = '00000000-0000-0000-0000-000000000005';
+rollback;
+update profiles set cover_bg = 'oglis' where id = '00000000-0000-0000-0000-000000000003';
+select cover_bg = 'oglis' as service_ok from profiles where id = '00000000-0000-0000-0000-000000000003';
+update profiles set cover_bg = 'nakts' where id = '00000000-0000-0000-0000-000000000003';
+
+\echo '41. Projekta demo saite javascript: jābūt kļūdai'
+insert into ships (user_id, title, repo_url, demo_url)
+values ('00000000-0000-0000-0000-000000000003', 'Slikta saite', 'https://github.com/x/y', 'javascript:alert(1)');

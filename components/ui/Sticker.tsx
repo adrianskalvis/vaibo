@@ -2,14 +2,10 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { useRef, type CSSProperties, type PointerEvent } from "react";
-import { cx, hashOf } from "@/lib/cx";
+import { cx } from "@/lib/cx";
+import { stickerSrc, tiltFor, type StickerArt } from "@/lib/stickers";
 
-export interface StickerArt {
-  slug: string;
-  name: string;
-  rarity?: "parasta" | "reta" | "holo";
-  image_path?: string;
-}
+export { stickerSrc, tiltFor, type StickerArt };
 
 interface StickerProps {
   sticker: StickerArt;
@@ -20,15 +16,6 @@ interface StickerProps {
   style?: CSSProperties;
   onDragEnd?: (point: { x: number; y: number }) => void;
   dragConstraints?: React.RefObject<HTMLElement | null>;
-}
-
-// Katra uzlīme nedaudz sagriezta, katra citādi (no sluga).
-export function tiltFor(slug: string) {
-  return (hashOf(slug) % 17) - 8;
-}
-
-export function stickerSrc(s: StickerArt) {
-  return s.image_path ?? `/stickers/${s.slug}.svg`;
 }
 
 export function Sticker({
