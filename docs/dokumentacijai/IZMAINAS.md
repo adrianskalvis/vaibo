@@ -163,3 +163,44 @@ Adriana prasība `docs/BACKLOG.md` punktā 3: izvēlne ar kategorijām, meklēš
 - 18. attēls. Emoji izvēlne datorā, 1440 px (`atteli/18-emoji-izvele-1440.png`).
 - 19. attēls. Foruma tēma ar emoji reakcijām tēmai un atbildēm, 390 px (`atteli/19-emoji-forums-390.png`).
 - 20. attēls. Foruma tēma datorā, 1440 px (`atteli/20-emoji-forums-1440.png`).
+
+## 6. GIF čatā, forumā un atbildēs
+
+### Ko tas dod lietotājam
+Čatā blakus uzlīmju pogai tagad ir poga "Sūtīt GIF". Tā atver logu, kas iebrauc no ekrāna apakšas. Logā ir meklēšanas lauks un 5 kategorijas: "Populārie", "Smieklīgie", "Kods", "Kaķi" un "Reakcijas". GIF ir sakārtoti divās vai trīs kolonnās, un poga "Rādīt vēl" ielādē nākamos 24. Klikšķis uz GIF to uzreiz nosūta čatā. GIF parādās ziņā ne augstāks par 200 px un ne platāks par 320 px, citiem lietotājiem tas parādās bez lapas pārlādes.
+
+Foruma atbildē un jaunā tēmā GIF pievieno ar pogu "Pievienot GIF". Izvēlētais GIF ir redzams zem teksta lauka ar pogu "Noņemt GIF", un tas aiziet kopā ar tekstu. Atbildi var nosūtīt arī tikai ar GIF, bez teksta. Viesis publiskas grupas forumā GIF redz, bet nevar tos pievienot.
+
+GIF ir visiem lietotājiem, ne tikai Vaibo+. Ja lietotājs ierīcē ir ieslēdzis "samazināt kustību" (`prefers-reduced-motion`), GIF vietā redzams nekustīgs kadrs. Ja serverim nav GIPHY atslēgas, logs saka "GIF vēl nav pieslēgti.", un pārējais čats strādā kā līdz šim.
+
+### Kā tas uzbūvēts
+- GIF nāk no GIPHY API. Atslēga `GIPHY_API_KEY` glabājas tikai serverī. Pārlūks sauc maršrutu `app/api/gif/route.ts` (`GET /api/gif?q=` vai `?kategorija=`), kas strādā tikai ienākušiem lietotājiem. Serveris meklē GIPHY ar `rating=pg` un kešo atbildes 10 minūtes (`lib/giphy.ts`). Ātruma ierobežojums ir 40 meklējumi minūtē vienam lietotājam (`lib/rate-limit.ts`).
+- `lib/giphy-parse.ts` pārbauda katru GIPHY ierakstu: ID drīkst saturēt tikai latīņu burtus un ciparus (5 līdz 40 zīmes), vērtējumam jābūt `g` vai `pg`, izmēriem jābūt no 1 līdz 4000 px. Nosaukumu, ko rāda kā attēla aprakstu (`alt`), nogriež līdz 140 zīmēm un attīra no vadības un teksta virziena zīmēm.
+- Datubāzē glabājas tikai GIF ID. Attēla adresi vienmēr būvē `lib/gif.ts` pēc parauga `https://media.giphy.com/media/{ID}/200.webp`, tāpēc lietotājs nevar ielikt čatā svešu saiti vai attēlu. Drošības galvenē CSP (`lib/security-headers.ts`) atļauts tikai šis viens GIPHY attēlu serveris. Logā rāda vieglākus sīktēlus (`200w_d.webp`, apmēram 20 līdz 50 KB), lai 24 GIF telefonā ielādējas ātri.
+- Migrācija `supabase/migrations/20261208030000_v12_gifs_core.sql` izveido tabulu `giphy_gifs` (`id`, `title`, `width`, `height`, `rating`, `created_at`). Tā ir pārbaudīto GIF saraksts. Kolonnām `messages.gif_id`, `comments.gif_id` un `posts.gif_id` ir ārējā atslēga uz šo tabulu. Ziņai tagad jābūt tekstam, uzlīmei vai GIF (`messages_has_content`), atbildei tekstam vai GIF (`comments_has_content`). Trigeris `guard_message_update` neļauj nosūtītai ziņai nomainīt GIF.
+- Migrācija `supabase/migrations/20261208030100_v12_gifs_rls.sql`: tabulu `giphy_gifs` var lasīt visi, bet rakstīt tikai serveris ar servisa atslēgu. Skatiem `public_posts` un `public_comments` pievienota kolonna `gif_id`, lai viesis redz GIF publiskās grupās.
+- Pirms ziņas, tēmas vai atbildes saglabāšanas servera darbības (`lib/actions/chat.ts`, `lib/actions/forum.ts`) sauc `vetGif`. Ja GIF jau ir tabulā, to lieto uzreiz. Ja nav, serveris to pieprasa no GIPHY pēc ID, pārbauda vērtējumu un ieraksta tabulā. Tikai tad ziņa tiek saglabāta ar lietotāja paša tiesībām (RLS). Tā R vērtējuma GIF nevar nokļūt čatā arī tad, ja kāds sūta pieprasījumus apejot lietotni.
+- Komponentes: `components/gif/GifPicker.tsx` (izvēlne un logs), `components/gif/GifImage.tsx` (GIF ziņā ar nekustīgu kadru samazinātai kustībai), `components/gif/GifAttachment.tsx` (izvēlētais GIF formā). Čata rakstīšanas lauks pārcelts uz atsevišķu failu `components/chat/Composer.tsx`, uzlīmju režģis uz `components/chat/StickerGrid.tsx`, jo `ChatView.tsx` bija 585 rindas garš.
+- Demo dati: `scripts/demo/seed-gifs.ts` (`npm run demo:gifs`) katrā no 9 demo čatiem ievieto 2 īstus GIF no GIPHY starp pēdējām ziņām, kopā 18. Tie ir atzīmēti ar `is_demo` un dzēšami ar `npm run demo:reset`.
+
+### Kuru prasību tas izpilda
+Adriana prasība `docs/BACKLOG.md` punktā 4: GIF izvēlne čatā, forumā un komentāros ar meklēšanu, populārajiem un kategorijām, GIPHY ar `rating=pg`, GIF visiem lietotājiem un vismaz 15 īsti GIF demo čatos. `docs/PRODUKTS.md` sadaļā "Papildinājumi 07.12. vakarā" teikts, ka GIF ir visiem. `docs/NAKTS_CIKLS.md` prasa GIF tikai ar `rating=pg`, jo lietotāji ir nepilngadīgi.
+
+### Kā tas pārbaudīts
+- `e2e/gif.spec.ts`, tests "GIF čatā un foruma atbildē: kategorija, meklēšana, nosūtīšana". GIPHY ir aizstāts ar maketu: pārlūka pieprasījumi uz `/api/gif` un `media.giphy.com` saņem testa datus, un testa GIF ir ierakstīti `giphy_gifs`. Tests pārbauda ziņu "GIF vēl nav pieslēgti.", kategoriju "Kods", meklēšanu, nosūtīšanu čatā, GIF pēc pārlādes un foruma atbildi tikai ar GIF.
+- `lib/giphy-parse.test.ts` (`npm run test:unit`, 6 jauni testi): derīgs GIF, `r` un `pg-13` atteikti, ID ar slīpsvītru vai HTML atteikts, nosaukuma tīrīšana, dublikāti, adreses un izmēri.
+- `supabase/test.sql` testi no 72 līdz 77: nederīgi ID un vērtējums `r`, neesošs GIF ziņā, ziņa tikai ar GIF, GIF maiņa nosūtītai ziņai, atbilde tikai ar GIF, `giphy_gifs` RLS.
+- `npm run db:attack`: 4 jauni mēģinājumi ar parasta lietotāja atslēgu (ieraksts `giphy_gifs` ar vērtējumu `r`, esoša ieraksta maiņa, ziņa ar nepārbaudītu GIF, GIF maiņa savai ziņai). Visi 186 mēģinājumi atteikti.
+- `npm run db:attack`: pēc migrācijas v12b (kolonnu tiesības pēc drošības audita) arī 186 no 186.
+- Aģents `drosibas-audits`: 0 kritisku un 0 augstu punktu. 4 zemi izlaboti (ID salīdzināšana, `created_at` paslēpts, `posts.gif_url` un tēmas GIF maiņa aizliegta, neredzamās zīmes nosaukumā). Atstātie ir aprakstīti `drosiba.md` sadaļā "Cikls 5".
+- Aģents `dizaina-qa`: 7 defekti. 6 izlaboti: lapa nobīdījās par 254 px, jo neredzamā etiķete "Tava atbilde" bija ārpus pozicionēta elementa, rīku pogas 40 px un 36 px kļuva par 44 px, poga "Noņemt GIF" ieguva 44 px pieskāriena laukumu, ekrānuzņēmums gaida, kamēr poga atgriežas no "Sūtu". Atstāts: kanāla nosaukums 1440 px galvenē saīsinās līdz "ča…", tas nav GIF kods.
+- Aģents `tekstu-redaktors` pārrakstīja 4 tekstus, piemēram "Smieklīgi" uz "Smieklīgie", lai sakristu ar "Populārie".
+
+### Attēli
+Ekrānuzņēmumi uzņemti ar samazinātu kustību, tāpēc GIF tajos ir nekustīgs kadrs.
+- 21. attēls. Demo čats ar GIF ziņām, 390 px (`atteli/21-gif-cats-390.png`).
+- 22. attēls. Tas pats čats datorā, 1440 px (`atteli/22-gif-cats-1440.png`).
+- 23. attēls. GIF izvēlne ar kategoriju "Kods" telefonā, 390 px (`atteli/23-gif-izvele-390.png`).
+- 24. attēls. GIF izvēlne datorā, 1440 px (`atteli/24-gif-izvele-1440.png`).
+- 25. attēls. Foruma atbilde ar tekstu un GIF, 390 px (`atteli/25-gif-forums-390.png`).
+- 26. attēls. Foruma atbilde datorā, 1440 px (`atteli/26-gif-forums-1440.png`).

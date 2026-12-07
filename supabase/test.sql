@@ -625,3 +625,119 @@ select count(*) = 3 and bool_and(state = '42501') as rls_before_trigger_ok from 
 select count(*) = 0 as no_trigger_text_ok from test71_results
 where msg ~ 'Dzēstai|20 dažād|Pārāk ātri';
 rollback;
+
+-- ============================================================
+-- v12 GIF (supabase/migrations/20261208030000_v12_gifs_core.sql)
+-- ============================================================
+\echo '72. giphy_gifs atsaka id ../x, a b, <script>, 4 zīmes un rating r: visas 5 ar CHECK kļūdu 23514'
+begin;
+create temp table t72 (label text, id text, rating text, state text);
+insert into t72 (label, id, rating) values
+  ('dots', '../x', 'g'), ('space', 'a b', 'g'), ('script', '<script>', 'g'),
+  ('short', 'abcd', 'g'), ('rating_r', 'abcde12345', 'r');
+do $$
+declare
+  v_case record;
+begin
+  for v_case in select * from t72 loop
+    begin
+      insert into giphy_gifs (id, width, height, rating) values (v_case.id, 200, 150, v_case.rating);
+      update t72 set state = 'inserted' where label = v_case.label;
+    exception when others then
+      update t72 set state = sqlstate where label = v_case.label;
+    end;
+  end loop;
+end $$;
+select count(*) = 5 and bool_and(state = '23514') as gif_checks_ok from t72;
+select count(*) = 0 as no_bad_gif_rows_ok from giphy_gifs;
+rollback;
+
+\echo '73. Ziņa ar gif_id, kura nav giphy_gifs: FK kļūda 23503'
+begin;
+create temp table t73 (state text);
+do $$
+begin
+  insert into messages (channel_id, author_id, gif_id)
+  values ((select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'vtdt-web')),
+          '00000000-0000-0000-0000-000000000006', 'nepārbaudīts1');
+  insert into t73 values ('inserted');
+exception when others then
+  insert into t73 values (sqlstate);
+end $$;
+select count(*) = 1 and bool_and(state = '23503') as unvetted_gif_rejected_ok from t73;
+rollback;
+
+\echo '74. Ziņa tikai ar GIF der, ziņa bez teksta, uzlīmes un GIF: CHECK kļūda 23514'
+begin;
+insert into giphy_gifs (id, title, width, height, rating) values ('testGif0001', 'Kaķis', 200, 150, 'g');
+insert into messages (channel_id, author_id, body, gif_id)
+values ((select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'vtdt-web')),
+        '00000000-0000-0000-0000-000000000006', null, 'testGif0001');
+select count(*) = 1 as gif_only_message_ok from messages where gif_id = 'testGif0001' and body is null;
+create temp table t74 (state text, constraint_name text);
+do $$
+declare
+  v_constraint text;
+begin
+  insert into messages (channel_id, author_id, body)
+  values ((select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'vtdt-web')),
+          '00000000-0000-0000-0000-000000000006', '   ');
+  insert into t74 values ('inserted', null);
+exception when others then
+  get stacked diagnostics v_constraint = constraint_name;
+  insert into t74 values (sqlstate, v_constraint);
+end $$;
+select count(*) = 1 and bool_and(state = '23514' and constraint_name = 'messages_has_content') as empty_message_rejected_ok from t74;
+rollback;
+
+\echo '75. Ziņas gif_id maiņu atsaka trigeris guard_message_update'
+begin;
+insert into giphy_gifs (id, width, height, rating) values ('testGif0001', 200, 150, 'g'), ('testGif0002', 200, 150, 'pg');
+insert into messages (channel_id, author_id, body, gif_id)
+values ((select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'vtdt-web')),
+        '00000000-0000-0000-0000-000000000006', 'ar gif', 'testGif0001');
+create temp table t75 (label text, msg text);
+do $$
+begin
+  begin
+    update messages set gif_id = 'testGif0002' where body = 'ar gif';
+    insert into t75 values ('change', 'updated');
+  exception when others then
+    insert into t75 values ('change', sqlerrm);
+  end;
+  begin
+    update messages set gif_id = null where body = 'ar gif';
+    insert into t75 values ('remove', 'updated');
+  exception when others then
+    insert into t75 values ('remove', sqlerrm);
+  end;
+end $$;
+select count(*) = 2 and bool_and(msg = 'Ziņai var mainīt tikai tekstu vai to dzēst') as gif_change_blocked_ok from t75;
+select gif_id = 'testGif0001' as gif_unchanged_ok from messages where body = 'ar gif';
+rollback;
+
+\echo '76. Atbilde ar tukšu tekstu un GIF der, atbilde ar atstarpēm bez GIF: CHECK kļūda 23514'
+begin;
+insert into giphy_gifs (id, width, height, rating) values ('testGif0001', 200, 150, 'g');
+insert into comments (post_id, author_id, body, gif_id)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000006', '', 'testGif0001');
+select count(*) = 1 as gif_only_comment_ok from comments where gif_id = 'testGif0001' and body = '';
+create temp table t76 (state text, constraint_name text);
+do $$
+declare
+  v_constraint text;
+begin
+  insert into comments (post_id, author_id, body)
+  values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000006', '  ');
+  insert into t76 values ('inserted', null);
+exception when others then
+  get stacked diagnostics v_constraint = constraint_name;
+  insert into t76 values (sqlstate, v_constraint);
+end $$;
+select count(*) = 1 and bool_and(state = '23514' and constraint_name = 'comments_has_content') as blank_comment_rejected_ok from t76;
+rollback;
+
+\echo '77. giphy_gifs: RLS ieslēgts, nav insert/update/delete politiku, tikai select'
+-- Lokāli rls failu nepalaiž, tāpēc politikas pārbauda tikai, ja tās ir (Supabase). Lokāli: 0 politiku.
+select relrowsecurity as gif_rls_enabled_ok from pg_class where relname = 'giphy_gifs' and relnamespace = 'public'::regnamespace;
+select count(*) filter (where cmd <> 'SELECT') = 0 as gif_no_write_policies_ok from pg_policies where tablename = 'giphy_gifs';

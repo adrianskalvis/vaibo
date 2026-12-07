@@ -8,6 +8,7 @@ import { LockedClub } from "@/components/club/LockedClub";
 import { VoteButtons } from "@/components/forum/VoteButtons";
 import { CommentForm } from "@/components/forum/CommentForm";
 import { EmojiReactions } from "@/components/emoji/EmojiReactions";
+import { GifImage } from "@/components/gif/GifImage";
 import { RegisterPanel } from "@/components/events/RegisterPanel";
 import { ReportButton } from "@/components/ReportButton";
 import { Avatar } from "@/components/ui/Avatar";
@@ -60,7 +61,8 @@ export default async function DetailPage({ params }: PageProps<"/g/[slug]/[kanal
 async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | null }) {
   const data = await getTopic(id);
   if (!data || data.post.club_id !== club.id) notFound();
-  const { post, comments, reactions } = data;
+  const { post, comments, reactions, gifs } = data;
+  const postGif = post.gif_id ? gifs[post.gif_id] : undefined;
   const canWrite = Boolean(me && club.isMember);
   const path = `/g/${club.slug}/forums/${post.id}`;
   return (
@@ -77,6 +79,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
           </p>
           <h1 className="mt-2 font-display text-2xl leading-tight font-extrabold md:text-3xl">{post.title}</h1>
           <p className="mt-3 whitespace-pre-wrap break-words">{post.body}</p>
+          {postGif && <GifImage gif={postGif} className="mt-3" />}
           <EmojiReactions kind="post" targetId={post.id} initial={reactions.post} canReact={canWrite} />
           <div className="mt-4 flex flex-wrap items-center gap-1.5">
             {(post.tags ?? []).map((t: string) => (
@@ -105,7 +108,8 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
               <span className="flex-1" />
               {me && <ReportButton targetType="comment" targetId={c.id} compact />}
             </p>
-            <p className="mt-2 whitespace-pre-wrap break-words">{c.body}</p>
+            {c.body && <p className="mt-2 whitespace-pre-wrap break-words">{c.body}</p>}
+            {c.gif_id && gifs[c.gif_id] && <GifImage gif={gifs[c.gif_id]} className="mt-2" />}
             <EmojiReactions kind="comment" targetId={c.id} initial={reactions.comments[c.id] ?? []} canReact={canWrite} />
           </li>
         ))}

@@ -2,6 +2,7 @@ import "server-only";
 import { getSession } from "@/lib/data/me";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ReactionCount } from "@/components/emoji/EmojiReactions";
+import { gifsById } from "@/lib/giphy";
 
 export type ForumSort = "aktivas" | "jaunas" | "balsis";
 
@@ -85,6 +86,7 @@ export interface CommentRow {
   author_id: string | null;
   avatar_url: string | null;
   body: string;
+  gif_id: string | null;
   created_at: string;
 }
 
@@ -141,31 +143,39 @@ export async function getTopic(postId: string) {
   if (user) {
     const { data: post } = await sb
       .from("posts")
-      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles!posts_author_id_fkey(username, avatar_url)")
+      .select("id, club_id, title, body, tags, score, gif_id, created_at, author_id, profiles!posts_author_id_fkey(username, avatar_url)")
       .eq("id", postId)
       .maybeSingle();
     if (!post) return null;
     const [{ data: comments }, { data: vote }] = await Promise.all([
-      sb.from("comments").select("id, parent_id, body, created_at, author_id, profiles(username, avatar_url)").eq("post_id", postId).order("created_at"),
+      sb.from("comments").select("id, parent_id, body, gif_id, created_at, author_id, profiles(username, avatar_url)").eq("post_id", postId).order("created_at"),
       sb.from("votes").select("value").eq("post_id", postId).eq("user_id", user.id).maybeSingle(),
     ]);
     const author = post.profiles as unknown as { username: string; avatar_url: string | null } | null;
-    const reactions = await getTopicReactions(sb, post.id, (comments ?? []).map((c) => c.id), user.id);
+    const [reactions, gifs] = await Promise.all([
+      getTopicReactions(sb, post.id, (comments ?? []).map((c) => c.id), user.id),
+      gifsById(sb, [post.gif_id, ...(comments ?? []).map((c) => c.gif_id)]),
+    ]);
     return {
       reactions,
+      gifs,
       post: { ...post, author: author?.username ?? "kāds", avatar_url: author?.avatar_url ?? null, my_vote: (vote?.value as number) ?? 0 },
       comments: (comments ?? []).map((c) => {
         const a = c.profiles as unknown as { username: string; avatar_url: string | null } | null;
-        return { id: c.id, parent_id: c.parent_id, body: c.body, created_at: c.created_at, author_id: c.author_id, author: a?.username ?? "kāds", avatar_url: a?.avatar_url ?? null };
+        return { id: c.id, parent_id: c.parent_id, body: c.body, gif_id: c.gif_id, created_at: c.created_at, author_id: c.author_id, author: a?.username ?? "kāds", avatar_url: a?.avatar_url ?? null };
       }) as CommentRow[],
     };
   }
-  const { data: post } = await sb.from("public_posts").select("id, club_id, title, body, tags, score, author, created_at").eq("id", postId).maybeSingle();
+  const { data: post } = await sb.from("public_posts").select("id, club_id, title, body, tags, score, author, gif_id, created_at").eq("id", postId).maybeSingle();
   if (!post) return null;
-  const { data: comments } = await sb.from("public_comments").select("id, parent_id, author, body, created_at").eq("post_id", postId).order("created_at");
-  const reactions = await getTopicReactions(sb, post.id, (comments ?? []).map((c) => c.id));
+  const { data: comments } = await sb.from("public_comments").select("id, parent_id, author, body, gif_id, created_at").eq("post_id", postId).order("created_at");
+  const [reactions, gifs] = await Promise.all([
+    getTopicReactions(sb, post.id, (comments ?? []).map((c) => c.id)),
+    gifsById(sb, [post.gif_id, ...(comments ?? []).map((c) => c.gif_id)]),
+  ]);
   return {
     reactions,
+    gifs,
     post: { ...post, author_id: null, avatar_url: null, my_vote: 0 },
     comments: (comments ?? []).map((c) => ({ ...c, author_id: null, avatar_url: null })) as CommentRow[],
   };

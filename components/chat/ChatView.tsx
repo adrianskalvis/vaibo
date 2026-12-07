@@ -1,21 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowBendUpLeft, MagnifyingGlass, PaperPlaneRight, Smiley, SmileyWink, Sticker as StickerIcon, Trash, X } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, SmileyWink, Sticker as StickerIcon, Trash } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Sheet } from "@/components/ui/Sheet";
 import { ReportButton } from "@/components/ReportButton";
 import { SearchPanel } from "@/components/chat/SearchPanel";
+import { Composer, type SentMessage } from "@/components/chat/Composer";
+import { StickerGrid } from "@/components/chat/StickerGrid";
+import { GifImage } from "@/components/gif/GifImage";
 import { EmojiSheet } from "@/components/emoji/EmojiPicker";
 import { EmojiChip, countEmoji } from "@/components/emoji/EmojiReactions";
-import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
 import { toggleEmojiReaction } from "@/lib/actions/reactions";
-import { DEFAULT_QUICK, insertAt } from "@/lib/emoji";
+import { DEFAULT_QUICK } from "@/lib/emoji";
 import { rememberEmoji, useRecentEmoji } from "@/lib/emoji/recent";
 import { getBrowserClient } from "@/lib/supabase/client";
-import { deleteMessage, sendMessage, toggleReaction } from "@/lib/actions/chat";
+import { deleteMessage, toggleReaction } from "@/lib/actions/chat";
 import type { ChatAuthor, ChatEmojiReaction, ChatMessage, ChatReaction } from "@/lib/data/chat";
+import type { Gif } from "@/lib/gif";
 import type { Sticker } from "@/lib/types";
 import { cx } from "@/lib/cx";
 
@@ -26,6 +29,7 @@ interface ChatViewProps {
   initialAuthors: Record<string, ChatAuthor>;
   initialReactions: ChatReaction[];
   initialEmojiReactions: ChatEmojiReaction[];
+  initialGifs: Record<string, Gif>;
   stickers: Sticker[];
   myStickerIds: string[];
   me: { id: string; username: string; isAdmin: boolean; isPlus: boolean; avatarUrl: string | null } | null;
@@ -57,6 +61,8 @@ export function ChatView(props: ChatViewProps) {
   const [authors, setAuthors] = useState(props.initialAuthors);
   const [reactions, setReactions] = useState(props.initialReactions);
   const [emojiReactions, setEmojiReactions] = useState(props.initialEmojiReactions);
+  const [gifs, setGifs] = useState(props.initialGifs);
+  const gifsRef = useRef(gifs);
   const [reactError, setReactError] = useState<string | null>(null);
   const recent = useRecentEmoji();
   const quick = useMemo(() => [...new Set([...recent, ...DEFAULT_QUICK])].slice(0, QUICK_COUNT), [recent]);
@@ -71,6 +77,9 @@ export function ChatView(props: ChatViewProps) {
   useEffect(() => {
     authorsRef.current = authors;
   }, [authors]);
+  useEffect(() => {
+    gifsRef.current = gifs;
+  }, [gifs]);
   const stickerById = useMemo(() => new Map(stickers.map((s) => [s.id, s])), [stickers]);
   const myStickers = useMemo(() => stickers.filter((s) => myStickerIds.includes(s.id)), [stickers, myStickerIds]);
 
@@ -96,12 +105,19 @@ export function ChatView(props: ChatViewProps) {
         },
       }));
     };
+    // Svešas ziņas GIF: izmēri un nosaukums no giphy_gifs (ierakstā ir tikai ID).
+    const ensureGif = async (gifId: string | null) => {
+      if (!gifId || gifsRef.current[gifId]) return;
+      const { data } = await sb.from("giphy_gifs").select("id, title, width, height").eq("id", gifId).maybeSingle();
+      if (data) setGifs((prev) => ({ ...prev, [gifId]: data as Gif }));
+    };
     const channel = sb
       .channel(`chat:${channelId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `channel_id=eq.${channelId}` }, (payload: { new: unknown; old: unknown }) => {
         const msg = payload.new as ChatMessage;
         setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
         void ensureAuthor(msg.author_id);
+        void ensureGif(msg.gif_id);
         const list = listRef.current;
         if (list && list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX) scrollToEnd();
       })
@@ -168,14 +184,16 @@ export function ChatView(props: ChatViewProps) {
     });
   };
 
-  const onSent = (id: string, body: string, stickerId?: string) => {
+  const onSent = ({ id, body, stickerId, gif }: SentMessage) => {
     if (!me) return;
+    if (gif) setGifs((prev) => (prev[gif.id] ? prev : { ...prev, [gif.id]: gif }));
     const sent: ChatMessage = {
       id,
       channel_id: channelId,
       author_id: me.id,
       body: body || null,
       sticker_id: stickerId ?? null,
+      gif_id: gif?.id ?? null,
       reply_to: replyTo?.id ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
@@ -227,6 +245,7 @@ export function ChatView(props: ChatViewProps) {
                       replied={replied}
                       repliedAuthor={replied ? authors[replied.author_id] : undefined}
                       sticker={m.sticker_id ? stickerById.get(m.sticker_id) : undefined}
+                      gif={m.gif_id ? gifs[m.gif_id] : undefined}
                       reactions={reactions.filter((r) => r.message_id === m.id)}
                       emojiReactions={emojiReactions.filter((r) => r.message_id === m.id)}
                       quick={quick}
@@ -276,6 +295,7 @@ interface MessageRowProps {
   replied?: ChatMessage;
   repliedAuthor?: ChatAuthor;
   sticker?: Sticker;
+  gif?: Gif;
   reactions: ChatReaction[];
   emojiReactions: ChatEmojiReaction[];
   quick: string[];
@@ -298,7 +318,7 @@ function countReactions(reactions: ChatReaction[], meId?: string) {
 }
 
 function MessageRow(props: MessageRowProps) {
-  const { message: m, author, grouped, replied, repliedAuthor, sticker, stickerById, myStickers, me, canWrite, onReply, onReact, onEmojiReact, quick } = props;
+  const { message: m, author, grouped, replied, repliedAuthor, sticker, gif, stickerById, myStickers, me, canWrite, onReply, onReact, onEmojiReact, quick } = props;
   const [picker, setPicker] = useState(false);
   const [emojiPicker, setEmojiPicker] = useState(false);
   // Telefonā peles nav: pieskāriens ziņai atver un aizver darbību joslu.
@@ -323,7 +343,7 @@ function MessageRow(props: MessageRowProps) {
           <p className="mb-0.5 flex items-center gap-1 truncate text-xs text-muted">
             <ArrowBendUpLeft size={12} aria-hidden />
             <span className="font-semibold">{repliedAuthor?.username ?? "kāds"}</span>
-            <span className="truncate">{replied.deleted_at ? "ziņa izdzēsta" : (replied.body ?? "uzlīme")}</span>
+            <span className="truncate">{replied.deleted_at ? "ziņa izdzēsta" : (replied.body ?? (replied.gif_id ? "GIF" : "uzlīme"))}</span>
           </p>
         )}
         {!grouped && (
@@ -343,6 +363,8 @@ function MessageRow(props: MessageRowProps) {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={sticker.image_path} alt={sticker.name} width={96} height={96} className="sticker-shadow mt-1 size-24" />
             )}
+            {gif && <GifImage gif={gif} />}
+            {m.gif_id && !gif && <p className="text-sm text-muted">GIF</p>}
           </>
         )}
         {(counts.size > 0 || emojiCounts.length > 0) && (
@@ -420,166 +442,6 @@ function MessageRow(props: MessageRowProps) {
         />
       </Sheet>
       <EmojiSheet open={emojiPicker} onClose={() => setEmojiPicker(false)} onPick={onEmojiReact} title="Reakcija ar emoji" />
-    </div>
-  );
-}
-
-function StickerGrid({ stickers, onPick }: { stickers: Sticker[]; onPick: (id: string) => void }) {
-  if (stickers.length === 0) {
-    return <p className="pb-4 text-sm text-muted">Tev vēl nav uzlīmju. Izpildi šodienas uzdevumu vai uztaisi projektu.</p>;
-  }
-  return (
-    <div className="grid grid-cols-4 gap-2 pb-4">
-      {stickers.map((s) => (
-        <button key={s.id} onClick={() => onPick(s.id)} className="grid aspect-square place-items-center rounded-[12px] bg-raised p-2 hover:bg-line" aria-label={s.name}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={s.image_path} alt="" width={64} height={64} className="sticker-shadow size-full" />
-        </button>
-      ))}
-    </div>
-  );
-}
-
-interface ComposerProps {
-  channelId: string;
-  channelName: string;
-  replyTo: ChatMessage | null;
-  replyAuthor?: string;
-  onCancelReply: () => void;
-  myStickers: Sticker[];
-  onSent: (id: string, body: string, stickerId?: string) => void;
-  onSearch: (query: string) => void;
-}
-
-const SO_COMMAND = /^\/(so|meklēt|meklet)\s+(.+)/i;
-
-function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply, myStickers, onSent, onSearch }: ComposerProps) {
-  const [body, setBody] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [picker, setPicker] = useState(false);
-  const [emojiPicker, setEmojiPicker] = useState(false);
-  const [pending, start] = useTransition();
-  const isCommand = SO_COMMAND.test(body.trim());
-  const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const emoji = useEmojiComplete(fieldRef, body, setBody, "left-2 right-2 md:left-4 md:right-auto md:w-96");
-
-  // Izvēlnes emoji nāk kursora vietā.
-  const insertEmoji = (e: string) => {
-    const el = fieldRef.current;
-    const next = insertAt(body, el?.selectionStart ?? body.length, el?.selectionEnd ?? body.length, e);
-    setBody(next.text);
-    requestAnimationFrame(() => {
-      fieldRef.current?.focus();
-      fieldRef.current?.setSelectionRange(next.caret, next.caret);
-    });
-  };
-
-  const send = (stickerId?: string) => {
-    const text = body.trim();
-    const cmd = text.match(SO_COMMAND);
-    if (cmd && !stickerId) {
-      onSearch(cmd[2]);
-      setBody("");
-      return;
-    }
-    if (!text && !stickerId) return;
-    // Lauks iztīrās uzreiz, lai var rakstīt nākamo ziņu, kamēr šī aiziet. Kļūdas gadījumā teksts atgriežas.
-    if (!stickerId) setBody("");
-    start(async () => {
-      const finalText = stickerId ? "" : await emoji.finalize(text);
-      const res = await sendMessage({ channelId, body: stickerId ? undefined : finalText, stickerId, replyTo: replyTo?.id });
-      if (!res.ok || !res.data) {
-        if (!stickerId) setBody((current) => current || text);
-        return setError(res.error ?? "Neizdevās.");
-      }
-      setError(null);
-      onSent(res.data.id, finalText, stickerId);
-    });
-  };
-
-  return (
-    <div className="relative px-2 pb-3 md:px-4">
-      {emoji.popup}
-      {replyTo && (
-        <div className="flex items-center justify-between rounded-t-[12px] bg-raised/60 px-3 py-1.5 text-xs text-muted">
-          <span>
-            Atbilde <span className="font-semibold text-text">{replyAuthor ?? "kādam"}</span>
-          </span>
-          <button onClick={onCancelReply} className="grid size-7 place-items-center rounded-[8px] hover:bg-line" aria-label="Atcelt atbildi">
-            <X size={14} weight="bold" />
-          </button>
-        </div>
-      )}
-      {error && (
-        <p className="px-1 pb-1 text-sm text-[var(--kirsis-ink)]" role="alert">
-          {error}
-        </p>
-      )}
-      <form
-        className={cx("flex items-end gap-1 bg-raised p-1.5 focus-within:ring-2 focus-within:ring-accent", replyTo ? "rounded-b-[12px]" : "rounded-[12px]")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setPicker(true)}
-          className="grid size-10 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text"
-          aria-label="Sūtīt uzlīmi"
-        >
-          <StickerIcon size={22} weight="fill" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setEmojiPicker(true)}
-          className="grid size-10 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text"
-          aria-label="Ielikt emoji"
-        >
-          <Smiley size={22} weight="fill" />
-        </button>
-        <label htmlFor="composer" className="sr-only">
-          Ziņa kanālā {channelName}
-        </label>
-        <textarea
-          id="composer"
-          ref={fieldRef}
-          value={body}
-          {...emoji.fieldProps}
-          onKeyDown={(e) => {
-            if (emoji.onKeyDown(e)) return;
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          rows={1}
-          maxLength={2000}
-          placeholder={`Raksti #${channelName}`}
-          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 outline-none placeholder:text-muted focus-visible:outline-none!"
-        />
-        <button
-          type="submit"
-          disabled={pending || !body.trim()}
-          className="grid size-10 shrink-0 place-items-center rounded-[8px] bg-accent text-on-color disabled:bg-transparent disabled:text-muted"
-          aria-label={isCommand ? "Meklēt Stack Overflow" : "Sūtīt"}
-        >
-          {isCommand ? <MagnifyingGlass size={20} weight="bold" /> : <PaperPlaneRight size={20} weight="fill" />}
-        </button>
-      </form>
-      <p className="mt-1 hidden px-1 text-xs text-muted md:block">
-        <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow. <kbd className="font-mono">:uguns</kbd> un Enter ieliek 🔥.
-      </p>
-      <Sheet open={picker} onClose={() => setPicker(false)} title="Sūtīt uzlīmi">
-        <StickerGrid
-          stickers={myStickers}
-          onPick={(sid) => {
-            setPicker(false);
-            send(sid);
-          }}
-        />
-      </Sheet>
-      <EmojiSheet open={emojiPicker} onClose={() => setEmojiPicker(false)} onPick={insertEmoji} />
     </div>
   );
 }

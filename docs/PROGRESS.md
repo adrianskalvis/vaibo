@@ -157,6 +157,20 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 5. nodaļa, attēli no 13 līdz 20, `drosiba.md` sadaļa "Cikls 4".
 - Adrianam nekas jauns nav jādara.
 
+### Cikls 5 (no 01:06 līdz 01:35): punkts 4, GIF
+- GIF izvēlne logā no apakšas: meklēšana, 5 kategorijas (Populārie, Smieklīgie, Kods, Kaķi, Reakcijas), "Rādīt vēl". Čatā "Sūtīt GIF" sūta uzreiz, forumā "Pievienot GIF" pievieno atbildei vai jaunai tēmai. Atbildi var sūtīt tikai ar GIF. GIF ir visiem, ne tikai Vaibo+.
+- `/api/gif` (tikai ienākušiem, 40 meklējumi minūtē, kešs 10 min) sauc GIPHY ar `rating=pg`. Atslēga paliek serverī. Datubāzē tikai GIPHY ID, adresi būvē `lib/gif.ts`, CSP atļauj tikai `media.giphy.com`.
+- Migrācijas v12 (tabula `giphy_gifs`, `gif_id` ziņām, atbildēm un tēmām ar ārējo atslēgu, `messages_has_content`, `comments_has_content`, skati ar `gif_id`) un v12b (kolonnu tiesības pēc `drosibas-audits`). Abas uzliktas Supabase.
+- Demo: 18 īsti GIF 9 demo čatos (`npm run demo:gifs`, arī `demo:seed` beigās).
+- `ChatView.tsx` sadalīts: `Composer.tsx` un `StickerGrid.tsx` (bija 585 rindas, tagad 447).
+- `dizaina-qa` 7 defekti, 6 izlaboti (lapas nobīde 254 px foruma tēmā, 5 pogas zem 44 px). `tekstu-redaktors` 4 teksti. `drosibas-audits` 0 kritisku, 0 augstu, 4 zemi izlaboti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 11 no 11, `npm run test:e2e` 8 no 8, `npm run db:test` 0 kļūdu (testi 72 līdz 77), `npm run db:attack` 186 no 186.
+- Neizdevās: pirmā e2e palaišana krita `drosiba.spec.ts` uz CSP, jo jau palaists `next dev` turēja veco galveni. `next.config.ts` galvenes nolasa tikai startā. Pēc dev servera restarta 8 no 8.
+- Lēmums: GIPHY ID pārbauda serveris un ieraksta `giphy_gifs`, ziņām ir ārējā atslēga. Tā R vērtējuma GIF neiekļūst arī ar tiešu PostgREST pieprasījumu.
+- Lēmums: e2e GIPHY makets ir pārlūkā (`page.route`) un testa GIF iepriekš ierakstīti `giphy_gifs`, tāpēc serveris testā GIPHY nesauc.
+- Atstāts: kanāla nosaukums 1440 px galvenē saīsinās līdz "ča…", kad blakus ir garš uzdevuma nosaukums (nav GIF kods). Ātruma ierobežojums ir katras instances atmiņā.
+- Dokumentācija: `IZMAINAS.md` 6. nodaļa, attēli no 21 līdz 26, `drosiba.md` sadaļa "Cikls 5".
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
@@ -167,3 +181,5 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Supabase Dashboard, Authentication, URL Configuration: pārbaudi, ka Redirect URLs sarakstā ir `http://localhost:3000/**`. Naktī to nevarēja nolasīt. Ja nav un Site URL ir `http://localhost:3000`, ienākšana strādā caur `/` rezerves ceļu.
 - Google ienākšana: Supabase Authentication, Providers, Google (Client ID un Secret no Google Cloud). Līdz tam poga rāda "drīz".
 - Sevi padarīt par globālo administratoru: Supabase SQL logā `update profiles set is_global_admin = true where username = 'tavs_segvards';`.
+- `CLAUDE.md` sadaļā "Stack" vēl rakstīts "GIPHY Vaibo+ lietotājiem". Pēc BACKLOG punkta 4 GIF ir visiem. Izlabo, ja piekrīti.
+- GIPHY Developers: pārbaudi, vai `GIPHY_API_KEY` ir produkcijas atslēga. "Beta" atslēgai ir 100 pieprasījumi stundā, ar daudziem lietotājiem ar to nepietiks.

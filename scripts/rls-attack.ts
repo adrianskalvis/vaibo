@@ -10,6 +10,7 @@ import { anonRpcs, attackerRpcs } from "./attack/cases-rpc";
 import { storageAttempts } from "./attack/cases-storage";
 import { anonWrites, attackerWrites } from "./attack/cases-write";
 import { emojiAttempts } from "./attack/cases-emoji";
+import { cleanupGifFixture, gifAttempts, type GifCreated } from "./attack/cases-gif";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -48,6 +49,7 @@ function printTable(rows: readonly Row[]): void {
 
 async function main(): Promise<number> {
   const created: Created = { db: null, admin: null, userIds: [], prize: null };
+  const gifCreated: GifCreated = { messageId: null, fixtureGifInserted: false };
   let failures = 0;
   try {
     const fixture = await createFixture(created);
@@ -60,6 +62,8 @@ async function main(): Promise<number> {
       ...(await storageAttempts(fixture)),
       // Rakstīšana pēdējā: daži mēģinājumi (ja ir caurums) maina uzbrucēja tiesības savā grupā.
       ...attackerWrites(fixture),
+      // GIF pirms emoji, jo emoji cikls jāpalaiž pēdējais.
+      ...(await gifAttempts(fixture, gifCreated)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.
       ...emojiAttempts(fixture),
     ];
@@ -71,7 +75,8 @@ async function main(): Promise<number> {
     failures = rows.filter((r) => !r.outcome.refused).length;
     console.log(`\n${rows.length} attempts, ${rows.length - failures} PASS, ${failures} FAIL`);
   } finally {
-    const errors = await cleanupFixture(created);
+    // GIF ziņa un GIF rinda pirms grupu dzēšanas: cleanupFixture beigās aizver db.
+    const errors = [...(await cleanupGifFixture(created.db, gifCreated)), ...(await cleanupFixture(created))];
     if (errors.length > 0) {
       console.error(`Tīrīšanas kļūdas:\n  ${errors.join("\n  ")}`);
       failures += 1;

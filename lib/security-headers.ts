@@ -2,12 +2,14 @@
 // script-src atļauj 'unsafe-inline', jo Next.js App Router ieliek lapā iekļautus skriptus ar RSC datiem.
 // Nonce prasītu katru lapu renderēt ar proxy galveni. To var ieviest vēlāk, CSP pārējās daļas jau tagad
 // aizliedz ielādēt svešus skriptus, iframe, pluginus un sūtīt datus uz nezināmiem serveriem.
-// Jauns ārējais serviss pārlūkā (GIPHY attēli, Stripe.js) jāpievieno attiecīgajā sarakstā.
+// Jauns ārējais serviss pārlūkā (piemēram, Stripe.js) jāpievieno attiecīgajā sarakstā.
 
 const IMAGE_HOSTS = [
   "https://cdn.discordapp.com",
   "https://avatars.githubusercontent.com",
   "https://lh3.googleusercontent.com",
+  // GIF ziņās un izvēlnē (lib/gif.ts būvē adreses tikai uz šo hostu).
+  "https://media.giphy.com",
 ] as const;
 
 // Ārējās lapas, uz kurām serveris pārsūta pēc formas (OAuth un Stripe Checkout).

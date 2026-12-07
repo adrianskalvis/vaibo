@@ -2,6 +2,8 @@
 
 import { z } from "zod";
 import { getSession } from "@/lib/data/me";
+import { GIF_ID, type Gif } from "@/lib/gif";
+import { vetGif } from "@/lib/giphy";
 import type { ActionResult } from "@/lib/types";
 
 const sendSchema = z
@@ -9,20 +11,35 @@ const sendSchema = z
     channelId: z.uuid(),
     body: z.string().trim().max(2000, "Ziņa ir par garu. Līdz 2000 zīmēm.").optional(),
     stickerId: z.uuid().optional(),
+    gifId: z.string().regex(GIF_ID).optional(),
     replyTo: z.uuid().optional(),
   })
-  .refine((v) => Boolean(v.body) || Boolean(v.stickerId), "Tukšu ziņu nevar sūtīt.");
+  .refine((v) => Boolean(v.body) || Boolean(v.stickerId) || Boolean(v.gifId), "Tukšu ziņu nevar sūtīt.");
 
 // Ziņu raksta lietotājs ar savām tiesībām. RLS pārbauda biedrību, trigeris ātrumu.
-export async function sendMessage(input: z.input<typeof sendSchema>): Promise<ActionResult<{ id: string }>> {
+// GIF vispirms pārbauda serveris (vetGif), jo messages.gif_id drīkst norādīt tikai uz pārbaudītu giphy_gifs rindu.
+export async function sendMessage(input: z.input<typeof sendSchema>): Promise<ActionResult<{ id: string; gif: Gif | null }>> {
   const parsed = sendSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Nepareiza ziņa." };
   const { sb, user } = await getSession();
   if (!user) return { ok: false, error: "Vispirms ienāc." };
-  const { channelId, body, stickerId, replyTo } = parsed.data;
+  const { channelId, body, stickerId, gifId, replyTo } = parsed.data;
+  let gif: Gif | null = null;
+  if (gifId) {
+    const vet = await vetGif(gifId, user.id);
+    if (!vet.ok) return { ok: false, error: vet.error };
+    gif = vet.gif;
+  }
   const { data, error } = await sb
     .from("messages")
-    .insert({ channel_id: channelId, author_id: user.id, body: body || null, sticker_id: stickerId ?? null, reply_to: replyTo ?? null })
+    .insert({
+      channel_id: channelId,
+      author_id: user.id,
+      body: body || null,
+      sticker_id: stickerId ?? null,
+      gif_id: gif?.id ?? null,
+      reply_to: replyTo ?? null,
+    })
     .select("id")
     .single();
   if (error) {
@@ -31,7 +48,7 @@ export async function sendMessage(input: z.input<typeof sendSchema>): Promise<Ac
     console.error("sendMessage", error.message);
     return { ok: false, error: "Ziņa neaizgāja. Pamēģini vēlreiz." };
   }
-  return { ok: true, data: { id: data.id } };
+  return { ok: true, data: { id: data.id, gif } };
 }
 
 const reactSchema = z.object({ messageId: z.uuid(), stickerId: z.uuid() });

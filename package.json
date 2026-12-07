@@ -12,11 +12,12 @@
     "db:local": "/opt/homebrew/opt/postgresql@16/bin/pg_ctl -D .pgdata -o \"-p 54329 -k /Users/kalvis/Sites/vaibo/.pgdata\" -l /Users/kalvis/Sites/vaibo/.pgdata/pg.log start",
     "demo:seed": "tsx scripts/demo-seed.ts",
     "demo:reset": "tsx scripts/demo-reset.ts",
+    "demo:gifs": "tsx scripts/demo/seed-gifs.ts",
     "test:e2e": "playwright test",
     "screens": "tsx scripts/screens.ts",
     "test:cleanup": "tsx scripts/test-cleanup.ts",
     "db:attack": "tsx scripts/rls-attack.ts",
-    "test:unit": "tsx --test lib/emoji/index.test.ts"
+    "test:unit": "tsx --test lib/emoji/index.test.ts lib/giphy-parse.test.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

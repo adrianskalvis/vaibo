@@ -111,3 +111,22 @@ Pēc v9 kontroles pārbaude ar parasta lietotāja atslēgu: tēmas izveide, labo
 
 ### Atstāts
 - `emoji_reactions.created_at` paliek lasāms grupas biedriem. Ziņām laiks jau ir redzams, un reakciju secība pēc tā ir vajadzīga.
+
+## Cikls 5 (08.12., no 01:06): GIF
+
+### Kā GIF ir aizsargāti
+- Datubāzē glabājas tikai GIPHY ID (5 līdz 40 latīņu burti un cipari). Attēla adresi būvē `lib/gif.ts`, tāpēc čatā nevar ielikt svešu saiti. CSP `img-src` atļauj tikai `https://media.giphy.com`. Visiem GIF attēliem ir `referrerPolicy="no-referrer"`, tāpēc GIPHY neredz, no kuras Vaibo lapas attēls ielādēts.
+- `GIPHY_API_KEY` paliek serverī. Pārlūks sauc `/api/gif` (tikai ienākušiem, 40 meklējumi minūtē). Žurnālā nonāk tikai GIPHY ceļš un HTTP statuss, atslēga nē.
+- Tabulā `giphy_gifs` raksta tikai serveris ar servisa atslēgu pēc GIPHY pārbaudes: vērtējums `g` vai `pg`, atgrieztais ID sakrīt ar pieprasīto. `messages.gif_id`, `comments.gif_id` un `posts.gif_id` ir ārējās atslēgas uz to, tāpēc R vērtējuma GIF neiekļūst arī ar tiešu PostgREST pieprasījumu.
+- `npm run db:attack`: 4 jauni mēģinājumi (ieraksts `giphy_gifs`, tā maiņa, ziņa ar nepārbaudītu GIF, GIF maiņa savai ziņai). 186 no 186 atteikti.
+
+### Atrasts un izlabots (`drosibas-audits`, 0 kritisku, 0 augstu, 1 vidējs, 7 zemi)
+- Zems. `vetGif` nepārbaudīja, vai GIPHY atgrieztais ID sakrīt ar pieprasīto. ID `random` derēja pēc parauga un sauca `/v1/gifs/random`. Labojums: ID salīdzināšana.
+- Zems. `giphy_gifs.created_at` rādīja, kad GIF pirmo reizi nosūtīts, arī privātā grupā. Labojums: migrācija v12b, lasāmas tikai kolonnas `id`, `title`, `width`, `height`.
+- Zems. Vecajā kolonnā `posts.gif_url` varēja ierakstīt jebkuru URL, un tēmas `gif_id` varēja nomainīt pēc ziņojuma. Labojums: v12b noņem abas no rakstīšanas tiesībām.
+- Zems. GIF nosaukumā (attēla aprakstā) palika neredzamās zīmes U+200B, U+FEFF, U+2028 un U+061C. Labojums: tās tiek izmestas, vienību tests.
+
+### Atstāts
+- Vidējs. Ātruma ierobežojums ir servera atmiņā katrai Vercel instancei. Viens konts ar daudzām instancēm var iztērēt GIPHY atslēgas stundas limitu. Meklējumu kešs (10 minūtes) to mazina. Ja atslēga ir GIPHY "beta" (100 pieprasījumi stundā), pirms publicēšanas jāpieprasa produkcijas atslēga.
+- Zems. `vetGif` izpildās pirms biedrības pārbaudes. Nebiedrs var veikt 20 GIPHY pārbaudes minūtē, bet ziņu RLS tāpat atsaka.
+- Zems. Pārbaudītu GIF neatkārto pārbaudīt. Ja GIPHY vēlāk nomaina vērtējumu uz R, tas paliek lietojams līdz rindas dzēšanai.

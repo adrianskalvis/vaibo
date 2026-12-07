@@ -2,12 +2,15 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "@phosphor-icons/react";
+import { Gif as GifIcon, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
+import { GifAttachment } from "@/components/gif/GifAttachment";
+import { GifPicker } from "@/components/gif/GifPicker";
 import { createTopic } from "@/lib/actions/forum";
 import { FORUM_TAGS, type ForumTag } from "@/lib/forum-tags";
+import type { Gif } from "@/lib/gif";
 import { cx } from "@/lib/cx";
 
 const field = "w-full rounded-[12px] bg-raised px-3 outline-none focus:ring-2 focus:ring-accent";
@@ -19,6 +22,9 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
   const [body, setBody] = useState("");
   const [tags, setTags] = useState<ForumTag[]>(["jautājums"]);
   const [error, setError] = useState<string | null>(null);
+  const [gif, setGif] = useState<Gif | null>(null);
+  // GIF izvēlne atveras tajā pašā logā, jo otrs logs virs šī aizsegtu formu.
+  const [choosingGif, setChoosingGif] = useState(false);
   const [pending, start] = useTransition();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const emoji = useEmojiComplete(bodyRef, body, setBody);
@@ -33,12 +39,26 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
         Jauna tēma
       </Button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Jauna tēma">
+        {choosingGif && (
+          <div className="pb-3">
+            <GifPicker
+              onPick={(g) => {
+                setGif(g);
+                setChoosingGif(false);
+              }}
+            />
+            <Button variant="secondary" className="mt-2 w-full" onClick={() => setChoosingGif(false)}>
+              Atgriezties pie tēmas
+            </Button>
+          </div>
+        )}
         <form
+          hidden={choosingGif}
           className="space-y-3 pb-3"
           onSubmit={(e) => {
             e.preventDefault();
             start(async () => {
-              const res = await createTopic({ clubId, clubSlug, title, body: await emoji.finalize(body), tags });
+              const res = await createTopic({ clubId, clubSlug, title, body: await emoji.finalize(body), tags, gifId: gif?.id });
               if (!res.ok || !res.data) return setError(res.error ?? "Neizdevās.");
               setOpen(false);
               router.push(`/g/${clubSlug}/forums/${res.data.id}`);
@@ -66,6 +86,14 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
               placeholder="Ko jau pamēģināji? Kāda kļūda parādās?"
             />
           </div>
+          {gif ? (
+            <GifAttachment gif={gif} onRemove={() => setGif(null)} />
+          ) : (
+            <Button type="button" variant="secondary" size="sm" onClick={() => setChoosingGif(true)}>
+              <GifIcon size={20} weight="fill" aria-hidden />
+              Pievienot GIF
+            </Button>
+          )}
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Birkas (1 līdz 3)</legend>
             <div className="flex flex-wrap gap-1.5">

@@ -3,7 +3,7 @@
 // caur tām pašām funkcijām, ko lieto lietotne (register_for_event, complete_quest, review_ship, grant_sticker).
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, adminClient, connectDb, describeError } from "./demo/env";
+import { ROOT, adminClient, connectDb, describeError, envValue } from "./demo/env";
 import { resetDemo } from "./demo/reset";
 import { DEMO_USERS } from "./demo/data-users";
 import { DEMO_QUESTS } from "./demo/data-quests";
@@ -11,6 +11,7 @@ import type { Ctx } from "./demo/context";
 import { createUsers, nudgeBaseEvents, placeCoverStickers, setupClubs, setupEvents, setupProfiles } from "./demo/seed-people";
 import { seedChat, seedForum, seedReports } from "./demo/seed-content";
 import { seedEmojiReactions } from "./demo/seed-reactions";
+import { seedGifs } from "./demo/seed-gifs";
 import { seedBackup, seedPastXp, seedPrizes, seedQuestHistory, seedQuests, seedRaffle, seedShips } from "./demo/seed-economy";
 import { resetRandom } from "./demo/rand";
 
@@ -41,6 +42,16 @@ async function seedAll(ctx: Ctx): Promise<void> {
   // Pēdējais solis, lai nejaušības secība iepriekšējiem soļiem paliek tāda pati kā līdz šim.
   const emoji = await seedEmojiReactions(ctx.db, ctx.now);
   console.log(`Emoji reakcijas: ${emoji.message} ziņām, ${emoji.post} tēmām, ${emoji.comment} atbildēm`);
+  // GIF pēc reakcijām: nejaušības secība iepriekšējiem soļiem nemainās. Bez atslēgas solis izlaists.
+  console.log(`GIF ziņas: ${await seedGifs(ctx.db, optionalEnv("GIPHY_API_KEY"), ctx.now)}`);
+}
+
+function optionalEnv(key: string): string | undefined {
+  try {
+    return envValue(key);
+  } catch {
+    return undefined;
+  }
 }
 
 // Atbilžu saraksts cilvēkam: tikai uzdevumi, kuru hash sakrīt ar šī faila atbildēm.

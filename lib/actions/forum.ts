@@ -5,6 +5,8 @@ import { z } from "zod";
 import { getSession } from "@/lib/data/me";
 import { notifyDiscord } from "@/lib/discord";
 import { FORUM_TAGS } from "@/lib/forum-tags";
+import { GIF_ID } from "@/lib/gif";
+import { vetGif } from "@/lib/giphy";
 import type { ActionResult } from "@/lib/types";
 
 const topicSchema = z.object({
@@ -13,7 +15,15 @@ const topicSchema = z.object({
   title: z.string().trim().min(3, "Virsrakstam vajag vismaz 3 zīmes.").max(140, "Virsraksts līdz 140 zīmēm."),
   body: z.string().trim().min(10, "Pastāsti vairāk. Vismaz 10 zīmes.").max(5000, "Teksts līdz 5000 zīmēm."),
   tags: z.array(z.enum(FORUM_TAGS)).min(1, "Izvēlies vismaz 1 birku.").max(3, "Ne vairāk kā 3 birkas."),
+  gifId: z.string().regex(GIF_ID).optional(),
 });
+
+// GIF pārbauda serveris pirms ieraksta (lib/giphy.ts). Atgriež ID vai kļūdas tekstu.
+async function vetOptionalGif(gifId: string | undefined, userId: string): Promise<{ id: string | null } | { error: string }> {
+  if (!gifId) return { id: null };
+  const vet = await vetGif(gifId, userId);
+  return vet.ok ? { id: vet.gif.id } : { error: vet.error };
+}
 
 export async function createTopic(input: z.input<typeof topicSchema>): Promise<ActionResult<{ id: string }>> {
   const parsed = topicSchema.safeParse(input);
@@ -21,7 +31,13 @@ export async function createTopic(input: z.input<typeof topicSchema>): Promise<A
   const { sb, user } = await getSession();
   if (!user) return { ok: false, error: "Vispirms ienāc." };
   const { clubId, clubSlug, title, body, tags } = parsed.data;
-  const { data, error } = await sb.from("posts").insert({ club_id: clubId, author_id: user.id, title, body, tags }).select("id").single();
+  const gif = await vetOptionalGif(parsed.data.gifId, user.id);
+  if ("error" in gif) return { ok: false, error: gif.error };
+  const { data, error } = await sb
+    .from("posts")
+    .insert({ club_id: clubId, author_id: user.id, title, body, tags, gif_id: gif.id })
+    .select("id")
+    .single();
   if (error) {
     console.error("createTopic", error.message);
     return { ok: false, error: error.code === "42501" ? "Rakstīt var tikai grupas biedri." : "Tēma netika saglabāta." };
@@ -32,23 +48,29 @@ export async function createTopic(input: z.input<typeof topicSchema>): Promise<A
   return { ok: true, data: { id: data.id } };
 }
 
-const commentSchema = z.object({
-  postId: z.uuid(),
-  parentId: z.uuid().optional(),
-  body: z.string().trim().min(1, "Tukšu atbildi nevar sūtīt.").max(3000, "Atbilde līdz 3000 zīmēm."),
-  path: z.string().startsWith("/g/"),
-});
+const commentSchema = z
+  .object({
+    postId: z.uuid(),
+    parentId: z.uuid().optional(),
+    body: z.string().trim().max(3000, "Atbilde līdz 3000 zīmēm."),
+    gifId: z.string().regex(GIF_ID).optional(),
+    path: z.string().regex(/^\/g\/[a-z0-9-]{2,40}\/forums\/[0-9a-f-]{36}$/),
+  })
+  .refine((v) => v.body.length > 0 || Boolean(v.gifId), "Tukšu atbildi nevar sūtīt.");
 
 export async function addComment(input: z.input<typeof commentSchema>): Promise<ActionResult> {
   const parsed = commentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Nepareizi dati." };
   const { sb, user } = await getSession();
   if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const gif = await vetOptionalGif(parsed.data.gifId, user.id);
+  if ("error" in gif) return { ok: false, error: gif.error };
   const { error } = await sb.from("comments").insert({
     post_id: parsed.data.postId,
     parent_id: parsed.data.parentId ?? null,
     author_id: user.id,
     body: parsed.data.body,
+    gif_id: gif.id,
   });
   if (error) {
     console.error("addComment", error.message);
