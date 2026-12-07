@@ -75,7 +75,7 @@ Sākts 07.12.2026. 17:15. Uzdevums: `docs/NAKTS_BUVE.md`. Repozitorijs: privāts
 ## Nakts 2
 Sākta 07.12. 23:39, beidzas 08.12. 07:39. Darbs pēc `docs/NAKTS_CIKLS.md` un `docs/BACKLOG.md`.
 
-### Cikls 1 (23:40–00:20): punkti 0 un 1
+### Cikls 1 (23:40–23:52): punkti 0 un 1
 - Punkts 0: tags `prototips-v1` uz `59f6169`, nosūtīts uz GitHub.
 - Punkts 1: virsraksti bez saukļiem. 24 teksti 15 failos. Izkārtojums nav mainīts. E2e atlasītāji pārrakstīti uz jaunajiem virsrakstiem.
 - 390 px mērījums: "Par projektu" bija 354 px platumā 350 px laukumā un lūza 3 rindās. Sākumlapas virsraksts telefonā tagad 56 px (bija 60 px), noslēgums 44 px (bija 48 px).
