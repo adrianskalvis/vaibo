@@ -80,7 +80,7 @@ function QuestSheet({ quest, open, onClose }: { quest: QuestInfo; open: boolean;
     <Sheet open={open} onClose={onClose} title="Šodienas uzdevums">
       <div className="space-y-4 pb-2">
         <p className="text-sm text-muted">Viens uzdevums dienā. 5 minūtes. +{quest.xp} XP.</p>
-        <p className="font-display text-xl font-bold">{quest.title}</p>
+        <p className="font-display text-xl font-bold text-balance">{quest.title}</p>
         <p className="rounded-[12px] bg-raised p-3 text-sm">
           <span className="font-semibold">Padoms: </span>
           {quest.tip}
@@ -99,7 +99,7 @@ function QuestSheet({ quest, open, onClose }: { quest: QuestInfo; open: boolean;
               id="quest-answer"
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              className="min-h-12 w-full rounded-[12px] bg-raised px-4 font-mono text-base outline-none focus:ring-2 focus:ring-accent"
+              className="min-h-12 w-full rounded-[12px] border border-line bg-bg px-4 font-mono text-base outline-none focus:ring-2 focus:ring-accent"
               autoComplete="off"
               maxLength={200}
             />

@@ -311,3 +311,27 @@ insert into auth.users values ('00000000-0000-0000-0000-0000000000a8', null,
 select username = 'liga' and discord_id = '112233' as discord_first_name_ok
 from profiles where id = '00000000-0000-0000-0000-0000000000a8';
 rollback;
+
+\echo '51. vaibo_date: 22:30 UTC ziemā ir nākamā diena Rīgā, 21:30 UTC vasarā arī'
+select vaibo_date('2026-12-07 22:30:00+00') = '2026-12-08'
+   and vaibo_date('2026-12-07 21:59:00+00') = '2026-12-07'
+   and vaibo_date('2026-06-30 21:30:00+00') = '2026-07-01' as riga_date_ok;
+
+\echo '52. vaibo_today nemainās līdzi sesijas laika joslai'
+begin;
+set local timezone = 'UTC';
+select vaibo_today() = (now() at time zone 'Europe/Riga')::date as utc_session_ok;
+set local timezone = 'America/Los_Angeles';
+select vaibo_today() = (now() at time zone 'Europe/Riga')::date as la_session_ok;
+rollback;
+
+\echo '53. Rītdienas uzdevums: jābūt kļūdai'
+insert into daily_quests (quest_date, title, tip) values (vaibo_today() + 1, 'Rītdienas uzdevums', 'padoms');
+select complete_quest((select id from daily_quests where title = 'Rītdienas uzdevums'), '00000000-0000-0000-0000-000000000007');
+select not exists (select 1 from quest_completions q join daily_quests d on d.id = q.quest_id
+                   where d.title = 'Rītdienas uzdevums') as future_blocked_ok;
+
+\echo '54. Vecs uzdevums pēc šodienas nenomet sēriju (marta: sērija 3 no 34. testa)'
+insert into daily_quests (quest_date, title, tip) values (vaibo_today() - 5, 'Sens uzdevums', 'padoms');
+select complete_quest((select id from daily_quests where title = 'Sens uzdevums'), '00000000-0000-0000-0000-000000000006') = 3 as old_quest_streak_ok;
+select last_quest_date = current_date as last_date_kept_ok from profiles where id = '00000000-0000-0000-0000-000000000006';

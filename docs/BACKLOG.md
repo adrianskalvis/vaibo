@@ -50,7 +50,10 @@ Katrā šādā ciklā izvēlies to, kas nav darīts ilgāk:
 - Smilškaste: spēle nevar tikt pie sīkdatnēm, `localStorage`, vecāka loga un tīkla.
 - Saišu priekšskatījums ielādē tikai `github.com`. Callback nepieņem svešu `redirect`. Ātruma ierobežojumi augšupielādei, GIF meklēšanai, draugu pieprasījumiem.
 - `npm audit`, atslēgu meklēšana repozitorijā un git vēsturē, CSP galvenes.
-- Dienas uzdevums mainās UTC pusnaktī (`current_date` Supabase), Rīgā tas ir 02:00. No 00:00 līdz 02:00 lietotājs redz vakardienas uzdevumu. Atrasts 08.12. 00:03, cikls 2.
+- [x] Dienas uzdevums mainās UTC pusnaktī (`current_date` Supabase), Rīgā tas ir 02:00. No 00:00 līdz 02:00 lietotājs redz vakardienas uzdevumu. Atrasts 08.12. 00:03, cikls 2.
+  Izdarīts 08.12. cikls 3: `vaibo_today()` (Europe/Riga), migrācija v8, DB testi 51 līdz 54.
+- Darīts cikls 3 (08.12.): `npm run db:attack` 159 mēģinājumi (7 caurumi aizvērti ar v9), CSP un 5 drošības galvenes, `npm audit` 0, atslēgu meklēšana vēsturē 0, ļaunas ziņas čatā, lomu gājiens logam "Šodienas uzdevums" 390 un 1440 px. Nav darīts: smilškaste (spēļu vēl nav), ātruma ierobežojumi augšupielādei un GIF (funkciju vēl nav), lomu gājiens skolotājam (lomas vēl nav).
+- Grupas administrators var ar `rpc_set_club_admin` un `club_members.role` pārvaldīt tikai savu grupu. Nākamajā K ciklā: lomu gājiens ar Playwright kapteinim un administratoram visās lapās.
 - Rezultāts: `docs/dokumentacijai/drosiba.md` un jauni testi, kas kļūdu vairs nelaiž atpakaļ.
 
 ## F. No kritikas

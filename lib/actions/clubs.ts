@@ -105,12 +105,12 @@ export async function createClub(_: unknown, form: FormData): Promise<ActionResu
   const { data: taken } = await sb.from("public_clubs").select("id").eq("slug", slug).maybeSingle();
   if (taken) slug = `${slug.slice(0, 34)}-${Math.random().toString(36).slice(2, 6)}`;
 
-  const { data: club, error } = await sb
-    .from("clubs")
-    .insert({ ...parsed.data, slug, created_by: user.id })
-    .select("id, slug")
-    .single();
-  if (error || !club) return { ok: false, error: dbError("createClub", error?.message ?? "") };
+  // Bez .select() pie insert: RETURNING pārbauda read_clubs ar can_read_club(id), un tā vēl neredz
+  // tikko ievietoto grupu tajā pašā vaicājumā. Tad PostgREST atbildēja ar RLS kļūdu (atrasts 08.12., cikls 3).
+  const { error } = await sb.from("clubs").insert({ ...parsed.data, slug, created_by: user.id });
+  if (error) return { ok: false, error: dbError("createClub", error.message) };
+  const { data: club } = await sb.from("clubs").select("id, slug").eq("slug", slug).single();
+  if (!club) return { ok: false, error: dbError("createClub", "grupa izveidota, bet nav nolasāma") };
 
   // Autoru par kapteini padara datubāzes trigeris uz clubs.
   revalidatePath("/", "layout");

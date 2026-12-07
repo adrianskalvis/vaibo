@@ -1,0 +1,87 @@
+// `npm run db:attack`: mēģina apiet RLS un funkciju tiesības Supabase mākonī kā parasts lietotājs un viesis.
+// Izveido 2 testa lietotājus (e2e-attack-*@dev.vaibo.test, tos tīra arī `npm run test:cleanup`),
+// upura privāto grupu ar saturu un upura privātos ierakstus. Beigās visu izdzēš.
+// Katram mēģinājumam jābeidzas ar atteikumu. Jebkurš FAIL: izejas kods 1.
+// Atslēgas, paroles un DB URL netiek izdrukātas.
+import { describeError } from "./demo/env";
+import type { Attempt, Outcome } from "./attack/check";
+import { anonReads, attackerReads } from "./attack/cases-read";
+import { anonRpcs, attackerRpcs } from "./attack/cases-rpc";
+import { storageAttempts } from "./attack/cases-storage";
+import { anonWrites, attackerWrites } from "./attack/cases-write";
+import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
+
+type Row = { attempt: Attempt; outcome: Outcome };
+
+async function runAttempt(attempt: Attempt): Promise<Outcome> {
+  try {
+    return await attempt.run();
+  } catch (err) {
+    // Izņēmums (piem. tīkls) nav pierādīts atteikums: skaitās FAIL, lai to pārbauda.
+    return { refused: false, got: `exception: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+function pad(text: string, width: number): string {
+  return text.length > width ? `${text.slice(0, width - 1)}…` : text.padEnd(width);
+}
+
+function printTable(rows: readonly Row[]): void {
+  const widths = { group: 9, name: 46, expected: 26, got: 70 };
+  console.log(
+    [pad("group", widths.group), pad("attempt", widths.name), pad("expected", widths.expected), pad("got", widths.got), "result"].join(" | "),
+  );
+  console.log("-".repeat(widths.group + widths.name + widths.expected + widths.got + 20));
+  for (const { attempt, outcome } of rows) {
+    console.log(
+      [
+        pad(attempt.group, widths.group),
+        pad(attempt.name, widths.name),
+        pad(attempt.expected, widths.expected),
+        pad(outcome.got, widths.got),
+        outcome.refused ? "PASS" : "FAIL",
+      ].join(" | "),
+    );
+  }
+}
+
+async function main(): Promise<number> {
+  const created: Created = { db: null, admin: null, userIds: [], prize: null };
+  let failures = 0;
+  try {
+    const fixture = await createFixture(created);
+    const attempts: Attempt[] = [
+      ...attackerReads(fixture),
+      ...anonReads(fixture),
+      ...attackerRpcs(fixture),
+      ...anonRpcs(fixture),
+      ...anonWrites(fixture),
+      ...(await storageAttempts(fixture)),
+      // Rakstīšana pēdējā: daži mēģinājumi (ja ir caurums) maina uzbrucēja tiesības savā grupā.
+      ...attackerWrites(fixture),
+    ];
+    const rows: Row[] = [];
+    for (const attempt of attempts) {
+      rows.push({ attempt, outcome: await runAttempt(attempt) });
+    }
+    printTable(rows);
+    failures = rows.filter((r) => !r.outcome.refused).length;
+    console.log(`\n${rows.length} attempts, ${rows.length - failures} PASS, ${failures} FAIL`);
+  } finally {
+    const errors = await cleanupFixture(created);
+    if (errors.length > 0) {
+      console.error(`Tīrīšanas kļūdas:\n  ${errors.join("\n  ")}`);
+      failures += 1;
+    } else {
+      console.log(`Tīrīšana: ${created.userIds.length} lietotāji un testa dati izdzēsti`);
+    }
+  }
+  return failures;
+}
+
+main()
+  .then((failures) => process.exit(failures > 0 ? 1 : 0))
+  .catch((err) => {
+    console.error(describeError(err));
+    process.exit(1);
+  });

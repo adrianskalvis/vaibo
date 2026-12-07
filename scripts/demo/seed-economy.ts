@@ -36,14 +36,14 @@ export async function seedQuests(ctx: Ctx): Promise<{ added: number; fixed: numb
     const offset = i - QUEST_DAYS_BACK;
     const ins = await ctx.db.query(
       `insert into daily_quests (quest_date, title, tip, xp, answer_hash)
-       values (current_date + $2::int, $3, $4, $5, ${HASH_SQL})
+       values (vaibo_today() + $2::int, $3, $4, $5, ${HASH_SQL})
        on conflict (quest_date) do nothing`,
       [q.answer, offset, q.title, q.tip, q.xp],
     );
     added += ins.rowCount ?? 0;
     const upd = await ctx.db.query(
       `update daily_quests set title = $3, tip = $4, answer_hash = ${HASH_SQL}
-       where quest_date = current_date + $2::int and answer_hash is null`,
+       where quest_date = vaibo_today() + $2::int and answer_hash is null`,
       [q.answer, offset, q.title, q.tip],
     );
     fixed += upd.rowCount ?? 0;
@@ -69,7 +69,7 @@ export async function seedPastXp(ctx: Ctx): Promise<void> {
 export async function seedQuestHistory(ctx: Ctx): Promise<number> {
   const quests = await ctx.db.query<{ id: string; quest_date: string }>(
     `select id, quest_date::text from daily_quests
-     where quest_date between current_date - $1::int and current_date order by quest_date`,
+     where quest_date between vaibo_today() - $1::int and vaibo_today() order by quest_date`,
     [QUEST_DAYS_BACK],
   );
   const activity = new Map(DEMO_USERS.map((u) => [u.handle, chance(0.75) ? 0.35 + Math.min(u.pastXp, 900) / 1500 : 0]));

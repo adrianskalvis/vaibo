@@ -42,7 +42,7 @@ async function seedAll(ctx: Ctx): Promise<void> {
 // Atbilžu saraksts cilvēkam: tikai uzdevumi, kuru hash sakrīt ar šī faila atbildēm.
 async function writeAnswers(ctx: Ctx): Promise<void> {
   const res = await ctx.db.query<{ quest_date: string; title: string; answer_hash: string }>(
-    "select quest_date::text, title, answer_hash from daily_quests where quest_date >= current_date - 7 order by quest_date",
+    "select quest_date::text, title, answer_hash from daily_quests where quest_date >= vaibo_today() - 7 order by quest_date",
   );
   const hashes = await ctx.db.query<{ answer: string; hash: string }>(
     "select a as answer, encode(extensions.digest(lower(trim(a)), 'sha256'), 'hex') as hash from unnest($1::text[]) as a",

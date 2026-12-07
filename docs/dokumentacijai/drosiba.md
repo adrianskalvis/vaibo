@@ -1,0 +1,94 @@
+# Vaibo drošības pārbaudes
+
+Šis fails uzkrāj kļūdu un drošības ciklu rezultātus (`docs/BACKLOG.md` sadaļa K). Katrs cikls pievieno savu nodaļu: ko pārbaudīja, ko atrada, kā izlaboja un kurš tests neļauj kļūdai atgriezties.
+
+## Cikls 3 (08.12., no 00:06)
+
+### Pārbaužu kopsavilkums
+
+| Pārbaude | Rezultāts | Tests, kas to sargā |
+| --- | --- | --- |
+| Dienas uzdevums Rīgas pusnaktī | Kļūda atrasta un izlabota | `supabase/test.sql` 51 līdz 54 |
+| Nākotnes uzdevuma izpilde ar `complete_quest` | Funkcija to nepārbaudīja, izlabots | `supabase/test.sql` 53 |
+| Veca uzdevuma izpilde nometa sēriju uz 1 | Kļūda atrasta un izlabota | `supabase/test.sql` 54 |
+| CSP un drošības galvenes | Galveņu nebija, pievienotas | `e2e/drosiba.spec.ts` |
+| CSP pārkāpumi pārlūkā | 0 pārkāpumu 5 lapās produkcijas būvē, 4 lapās un čatā izstrādes režīmā | `e2e/drosiba.spec.ts` |
+| HTML, skripti un `javascript:` saites čata ziņās | Rādās kā teksts, nekas neizpildās | `e2e/drosiba.spec.ts` |
+| Ziņa garāka par 2000 zīmēm | Lauks nogriež pie 2000, serveris pārbauda ar zod | `e2e/drosiba.spec.ts` |
+| Logs "Šodienas uzdevums" atvērās virs ekrāna | Kļūda atrasta un izlabota | ekrānuzņēmumi 11 un 12 |
+| `npm audit` | 0 ievainojamību (arī izstrādes pakotnēs) | nav automātiska |
+| Atslēgas repozitorijā un git vēsturē | 0 atradumu, `.env` faili nekad nav commitoti (tikai `.env.example`) | nav automātiska |
+| Uzbrukumi ar parasta lietotāja atslēgu un bez konta | 159 mēģinājumi, pirmajā palaišanā 7 caurumi, pēc v9 visi 159 atteikti | `npm run db:attack` |
+| Sērijas uzlīmes par veciem uzdevumiem | Caurums atrasts un izlabots | `npm run db:attack`, mēģinājums "past quest" |
+| Vaibo+ biedrs nevarēja izvēlēties Vaibo+ vāku | Kļūda atrasta un izlabota | migrācija v9, 8. punkts |
+| Poga "Izveidot grupu" nestrādāja | Kļūda atrasta un izlabota | `e2e/drosiba.spec.ts`, solis "jauna grupa" |
+| Callback ar svešu `redirect` | `/auth/callback` neņem `next` parametru, `devLogin` pieņem tikai lokālu ceļu | `e2e/ienakt.spec.ts` |
+
+### Dienas uzdevums mainījās 02:00, nevis pusnaktī
+Supabase serveris strādā UTC laikā. Funkcija `current_date` tur atgriež UTC datumu, kas Rīgā mainās 02:00 ziemā un 03:00 vasarā. RLS politika `read_quests` rādīja uzdevumus ar `quest_date <= current_date`, tāpēc no 00:00 līdz 02:00 lietotājs redzēja vakardienas uzdevumu. Kļūdu atrada e2e tests 08.12. 00:03.
+
+Labojums ir migrācijās `20261208000000_v8_riga_day_core.sql` un `20261208000100_v8_riga_day_rls.sql`. Funkcija `vaibo_date(laiks)` pārvērš laiku datumā Europe/Riga joslā, `vaibo_today()` dod šodienas datumu Rīgā. Politika `read_quests` tagad salīdzina ar `vaibo_today()`. Pārbaude Supabase 08.12. 00:12 pēc Rīgas laika: `current_date` bija 2026-12-07, `vaibo_today()` bija 2026-12-08, un lietotājs redzēja 08.12. uzdevumu.
+
+Tajā pašā funkcijā atrastas vēl 2 kļūdas:
+- `complete_quest` nepārbaudīja datumu. Nākotnes uzdevumu slēpa tikai lasīšanas politika. Tagad funkcija atsaka uzdevumu ar datumu pēc `vaibo_today()`.
+- Ja lietotājs izpildīja vecāku uzdevumu pēc šodienas, sērija kļuva 1 un `last_quest_date` pārvietojās atpakaļ. Tagad sērija paliek, `last_quest_date` ņem lielāko datumu, XP joprojām tiek piešķirts.
+
+### Drošības galvenes
+Pirms šī cikla lietotne nesūtīja nevienu drošības galveni. Tagad `lib/security-headers.ts` veido galvenes, un `next.config.ts` tās pievieno katrai lapai:
+
+| Galvene | Vērtība | Ko tā aizliedz |
+| --- | --- | --- |
+| `Content-Security-Policy` | `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `frame-src 'none'` | Svešus skriptus, Vaibo ielikšanu svešā lapā, pluginus, `<base>` pārrakstīšanu |
+| `connect-src` daļa | `'self'`, Supabase `https` un `wss` | Datu sūtīšanu uz nezināmiem serveriem |
+| `img-src` daļa | `'self'`, `data:`, `blob:`, Discord, GitHub, Google un Supabase attēlu adreses | Attēlus no citiem serveriem |
+| `form-action` daļa | `'self'`, Supabase, Discord, GitHub, Google, Stripe Checkout | Formu sūtīšanu uz citām adresēm |
+| `X-Frame-Options` | `DENY` | Ielikšanu iframe vecākos pārlūkos |
+| `X-Content-Type-Options` | `nosniff` | Faila tipa minēšanu |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Pilnas adreses sūtīšanu citām lapām |
+| `Permissions-Policy` | kamera, mikrofons, atrašanās vieta un maksājumi izslēgti | Šo pārlūka iespēju izmantošanu |
+| `Strict-Transport-Security` | 2 gadi, tikai produkcijā | HTTP savienojumu pēc pirmā apmeklējuma |
+
+`script-src` atļauj `'unsafe-inline'`, jo Next.js App Router ieliek lapā skriptus ar servera datiem. Stingrāka iespēja ir nonce katram pieprasījumam caur `proxy.ts`. Tā ir pierakstīta kā nākamais solis. Jaunām ārējām adresēm (GIPHY attēli punktā 4, spēļu smilškaste punktā 12) saraksti jāpapildina `lib/security-headers.ts`.
+
+### Logs virs ekrāna augšmalas
+Lomu gājienā ar 390 un 1440 px platumu logs "Šodienas uzdevums" atvērās virs ekrāna augšmalas, un bija redzama tikai tā apakšējā mala. Iemesls: logs (`components/ui/Sheet.tsx`) izmanto `position: fixed`, bet tas atradās galvenē ar `backdrop-filter`. Šāda galvene kļūst par atskaites bloku, un `fixed` mērās pret galveni, nevis pret ekrānu. Labojums: logs tiek renderēts `document.body` caur React portālu. Tas pats labojums attiecas uz visiem 9 logiem, kas lieto `Sheet` (ziņošana, jauna tēma, jauns pasākums, projekts, balvas un citi).
+
+### RLS uzbrukumi
+`scripts/rls-attack.ts` (palaišana `npm run db:attack`) ar servisa atslēgu izveido 2 testa lietotājus: uzbrucēju un upuri. Upurim ir privāta grupa ar kanālu, ziņu, tēmu, komentāru un pasākumu. Pēc tam skripts ienāk kā uzbrucējs ar parasto `anon` atslēgu un mēģina 159 darbības. Pēc katras rakstīšanas skripts ar servisa atslēgu pārbauda, ka datubāzē nekas nav mainījies. Beigās skripts izdzēš visu, ko izveidoja, arī tad, ja kāds solis krita.
+
+| Grupa | Mēģinājumi | Ko mēģina |
+| --- | --- | --- |
+| read | 27 | Lasīt privātas grupas saturu, citu maksājumus, abonementus, XP, izlozes biļetes, pasūtījumus, ziņojumus, žurnālu |
+| write | 45 | Rakstīt cita vārdā, mainīt savu XP, sēriju, `is_global_admin`, `plus_until`, ievietot XP, uzlīmes, dāvanu kodus, maksājumus |
+| own-club | 5 | Savā grupā mainīt kolonnas, kuras lietotne nesūta |
+| rpc | 18 | Saukt `rpc_*` ar svešiem ID, nepareizu atbildi, nākotnes un pagājušu uzdevumu |
+| internal | 15 | Saukt iekšējās funkcijas (`award_xp`, `complete_quest`, `grant_sticker`, `record_payment` u.c.) |
+| storage | 10 | Lasīt un augšupielādēt failus Supabase Storage |
+| anon | 39 | Tas pats bez konta |
+
+Pirmajā palaišanā 7 mēģinājumi izdevās. Visi 7 ir aizvērti ar migrācijām `20261208000200_v9_column_grants_core.sql` un `20261208000300_v9_column_grants_rls.sql`:
+
+| Nr. | Caurums | Labojums |
+| --- | --- | --- |
+| 1 | `daily_quests.answer_hash` bija lasāms. Īsas atbildes var atminēt pēc jaucējkoda. | Lasīt drīkst tikai `id, quest_date, title, tip, xp` |
+| 2 | `rpc_register` ļāva pieteikties privātas grupas pasākumam, ja zina ID | Funkcija pārbauda `can_read_club` |
+| 3 | Jaunai tēmai varēja ielikt `score = 9999` | Ievietot drīkst tikai kolonnas, ko sūta forums |
+| 4 | Savai tēmai varēja palielināt `score` | Labot drīkst tikai `title, body, tags, gif_url`. Balsojuma trigeris `update_post_score` strādā ar īpašnieka tiesībām |
+| 5 | Grupas administrators varēja nomainīt tēmas `author_id` un uzdoties par citu | Tas pats, `author_id` labot nevar |
+| 6 | Grupas izveidotājs varēja ierakstīt `discord_role_id`, un Vaibo to Discord lomu dotu katram jaunam biedram | Grupai drīkst ierakstīt tikai nosaukumu, aprakstu, krāsu, redzamību un intereses |
+| 7 | Grupas administrators varēja pārrakstīt `club_members.user_id` un ievilkt grupā cilvēku bez piekrišanas | Biedra rindā drīkst mainīt tikai `role` |
+
+Kopējais iemesls: RLS politika nosaka, kuras rindas lietotājs drīkst mainīt, bet neierobežo kolonnas. Supabase pēc noklusējuma dod lomai `authenticated` tiesības uz visām kolonnām. v9 aizstāj tās ar kolonnu sarakstiem un atņem `TRUNCATE` un `TRIGGER` visām tabulām.
+
+Audits atrada vēl 3 lietas:
+- Jauns lietotājs varēja izpildīt pagājušos uzdevumus no vecākā uz jaunāko. Sērija auga par 1 katru reizi, un 30 uzdevumi deva visas 3 sērijas uzlīmes. Tagad `rpc_complete_quest` pieņem tikai šodienas uzdevumu.
+- Funkcija `is_plus` nebija izpildāma lietotājam. Tāpēc trigeris `guard_plus_cover` krita arī Vaibo+ biedriem, un viņi nevarēja izvēlēties vākus "oglis" un "plume". v9 dod tiesības, jo `profiles.plus_until` jau ir lasāms visiem.
+- Kontroles pārbaude atrada, ka poga "Izveidot grupu" nestrādāja. `lib/actions/clubs.ts` sauca `insert` ar `select`. PostgREST tad pārbauda jauno rindu ar politiku `read_clubs`, un funkcija `can_read_club` tajā pašā vaicājumā vēl neredz jauno grupu. Tagad darbība vispirms ievieto grupu un pēc tam to nolasa pēc `slug`. Kļūda bija jau pirms šī cikla.
+
+Pēc v9 kontroles pārbaude ar parasta lietotāja atslēgu: tēmas izveide, labošana un balsošana strādā (score kļūst 1), grupas izveide, apraksta maiņa un lomas maiņa strādā, šodienas uzdevums ir lasāms, `answer_hash` nav lasāms.
+
+### Nākamie soļi
+- CSP ar nonce katram pieprasījumam `script-src` vietā ar `'unsafe-inline'`.
+- `Sheet` logam fokusa pārvietošana uz logu un atpakaļ (pieejamība, BACKLOG punkts 20).
+- Ātruma ierobežojumi augšupielādei, GIF meklēšanai un draugu pieprasījumiem, kad šīs funkcijas būs (punkti 4, 5, 9).
+- `npm run db:attack` papildināt ar katru jaunu tabulu un `rpc_*` funkciju.

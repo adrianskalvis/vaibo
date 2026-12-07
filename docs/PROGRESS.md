@@ -127,6 +127,19 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 3. nodaļa, attēli no 6 līdz 10.
 - Nav pārbaudīts: Supabase redirect saraksts. Management API vajag CLI atslēgu no macOS Keychain, un Keychain prasīja apstiprinājumu ekrānā.
 
+### Cikls 3 (no 00:06 līdz 00:27): kļūdu un drošības cikls (BACKLOG K)
+- Dienas uzdevums mainās Rīgas pusnaktī. Migrācija v8: `vaibo_date`, `vaibo_today`, politika `read_quests`. `complete_quest` atsaka nākotnes uzdevumu un vecs uzdevums vairs nenomet sēriju. Pārbaudīts Supabase 00:12: `current_date` 07.12., `vaibo_today()` 08.12., redzams 08.12. uzdevums.
+- `npm run db:attack` (`scripts/rls-attack.ts`, `scripts/attack/`): 159 mēģinājumi ar parasta lietotāja atslēgu un bez konta. Pirmajā palaišanā 7 caurumi: lasāms `answer_hash`, `rpc_register` privātas grupas pasākumam, tēmas `score` un `author_id`, `clubs.discord_role_id`, `club_members.user_id`. Migrācija v9 ar kolonnu tiesībām, visi 159 atteikti.
+- `drosibas-audits` atrada sērijas uzlīmju krāšanu ar veciem uzdevumiem: `rpc_complete_quest` tagad pieņem tikai šodienas uzdevumu.
+- Atrastas 3 vecas kļūdas: "Izveidot grupu" krita uz RLS (insert ar RETURNING), `is_plus` nebija izpildāms (Vaibo+ vāki nestrādāja), logs `Sheet` galvenē ar `backdrop-filter` atvērās virs ekrāna. Visas 3 izlabotas.
+- CSP un 5 drošības galvenes (`lib/security-headers.ts`). 0 CSP pārkāpumu izstrādē un produkcijas būvē. `script-src` paliek ar `'unsafe-inline'`, nonce ir nākamais solis.
+- `npm audit` 0 ievainojamību. Atslēgu meklēšana failos un visā git vēsturē 0 atradumu.
+- `dizaina-qa` 3 defekti logā "Šodienas uzdevums" (lauka kontrasts 1,19:1, viens vārds otrajā rindā, rokturis datorā), visi izlaboti. `tekstu-redaktors` pārrakstīja 1 jaunu kļūdas tekstu.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run test:e2e` 6 no 6, `npm run db:test` 0 kļūdu (testi 51 līdz 54 jauni), `npm run db:attack` 159 no 159.
+- Dokumentācija: `docs/dokumentacijai/drosiba.md` (jauns), `IZMAINAS.md` 4. nodaļa, attēli 11 un 12.
+- Lēmums: Vaibo+ statuss ir publisks (`plus_until` lasāms visiem), tāpēc `is_plus` drīkst saukt jebkurš lietotājs.
+- Nekas neizdevās. Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

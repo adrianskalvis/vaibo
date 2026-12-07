@@ -14,7 +14,8 @@
     "demo:reset": "tsx scripts/demo-reset.ts",
     "test:e2e": "playwright test",
     "screens": "tsx scripts/screens.ts",
-    "test:cleanup": "tsx scripts/test-cleanup.ts"
+    "test:cleanup": "tsx scripts/test-cleanup.ts",
+    "db:attack": "tsx scripts/rls-attack.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

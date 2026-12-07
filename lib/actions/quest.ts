@@ -23,6 +23,7 @@ export async function completeQuest(input: { questId: string; answer: string }):
   });
   if (error) {
     if (error.message.includes("Nepareiza atbilde")) return { ok: false, error: "Nav pareizi. Pamēģini vēlreiz." };
+    if (error.message.includes("Uzdevums nav aktīvs")) return { ok: false, error: "Šis uzdevums jau beidzies. Pārlādē lapu, lai redzētu šodienas uzdevumu." };
     if (error.code === "23505") return { ok: false, error: "Šodienas uzdevums jau ir izdarīts." };
     console.error("completeQuest", error.message);
     return { ok: false, error: "Neizdevās saglabāt. Pamēģini vēlreiz." };

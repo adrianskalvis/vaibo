@@ -1,7 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "@phosphor-icons/react";
 
 interface SheetProps {
@@ -13,10 +14,17 @@ interface SheetProps {
 
 const spring = { type: "spring", stiffness: 420, damping: 36 } as const;
 
+const noopSubscribe = () => () => {};
+// true tikai pārlūkā pēc hidratācijas, serverī false: portālam vajag document.body.
+const useIsClient = () => useSyncExternalStore(noopSubscribe, () => true, () => false);
+
 // Logs, kas iebrauc no apakšas ar atsperi. Velc uz leju vai Esc, lai aizvērtu.
+// Renderē document.body portālā: galvenē ar backdrop-filter `fixed` citādi mērās pret galveni,
+// un logs atvērās virs ekrāna augšmalas (atrasts 08.12., cikls 3).
 export function Sheet({ open, onClose, title, children }: SheetProps) {
   const titleId = useId();
   const reduce = useReducedMotion();
+  const isClient = useIsClient();
 
   useEffect(() => {
     if (!open) return;
@@ -30,7 +38,9 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
     };
   }, [open, onClose]);
 
-  return (
+  if (!isClient) return null;
+
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
@@ -57,7 +67,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
               if (info.offset.y > 90 || info.velocity.y > 600) onClose();
             }}
           >
-            <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-raised" aria-hidden />
+            <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-raised sm:hidden" aria-hidden />
             <div className="flex items-center justify-between px-5 pt-3 pb-2">
               <h2 id={titleId} className="text-lg font-bold">
                 {title}
@@ -74,6 +84,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
