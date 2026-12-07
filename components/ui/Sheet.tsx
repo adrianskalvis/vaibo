@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "@phosphor-icons/react";
@@ -18,13 +18,15 @@ const noopSubscribe = () => () => {};
 // true tikai pārlūkā pēc hidratācijas, serverī false: portālam vajag document.body.
 const useIsClient = () => useSyncExternalStore(noopSubscribe, () => true, () => false);
 
-// Logs, kas iebrauc no apakšas ar atsperi. Velc uz leju vai Esc, lai aizvērtu.
+// Logs, kas iebrauc no apakšas ar atsperi. Velc aiz roktura vai virsraksta uz leju vai Esc, lai aizvērtu.
+// Vilkšana sākas tikai galvā: saturs (emoji režģis, saraksti) telefonā ritinās ar pirkstu.
 // Renderē document.body portālā: galvenē ar backdrop-filter `fixed` citādi mērās pret galveni,
 // un logs atvērās virs ekrāna augšmalas (atrasts 08.12., cikls 3).
 export function Sheet({ open, onClose, title, children }: SheetProps) {
   const titleId = useId();
   const reduce = useReducedMotion();
   const isClient = useIsClient();
+  const dragControls = useDragControls();
 
   useEffect(() => {
     if (!open) return;
@@ -61,24 +63,28 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
             exit={{ y: reduce ? 0 : "100%" }}
             transition={spring}
             drag={reduce ? false : "y"}
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => {
               if (info.offset.y > 90 || info.velocity.y > 600) onClose();
             }}
           >
-            <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-raised sm:hidden" aria-hidden />
-            <div className="flex items-center justify-between px-5 pt-3 pb-2">
-              <h2 id={titleId} className="text-lg font-bold">
-                {title}
-              </h2>
-              <button
-                onClick={onClose}
-                className="grid size-11 place-items-center rounded-[12px] text-muted hover:bg-raised hover:text-text"
-                aria-label="Aizvērt"
-              >
-                <X size={20} weight="bold" />
-              </button>
+            <div className="touch-none" onPointerDown={(e) => dragControls.start(e)}>
+              <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-raised sm:hidden" aria-hidden />
+              <div className="flex items-center justify-between px-5 pt-3 pb-2">
+                <h2 id={titleId} className="text-lg font-bold">
+                  {title}
+                </h2>
+                <button
+                  onClick={onClose}
+                  className="grid size-11 place-items-center rounded-[12px] text-muted hover:bg-raised hover:text-text"
+                  aria-label="Aizvērt"
+                >
+                  <X size={20} weight="bold" />
+                </button>
+              </div>
             </div>
             <div className="max-h-[70vh] overflow-y-auto px-5 thin-scroll">{children}</div>
           </motion.div>

@@ -92,3 +92,22 @@ Pēc v9 kontroles pārbaude ar parasta lietotāja atslēgu: tēmas izveide, labo
 - `Sheet` logam fokusa pārvietošana uz logu un atpakaļ (pieejamība, BACKLOG punkts 20).
 - Ātruma ierobežojumi augšupielādei, GIF meklēšanai un draugu pieprasījumiem, kad šīs funkcijas būs (punkti 4, 5, 9).
 - `npm run db:attack` papildināt ar katru jaunu tabulu un `rpc_*` funkciju.
+
+## Cikls 4 (08.12., no 00:27): emoji reakcijas
+
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:attack` | 182 mēģinājumi, visi atteikti (pirms v11 4 izdevās) |
+| `supabase/test.sql` | testi 55 līdz 71, 0 kļūdu |
+| `drosibas-audits` | 0 kritisku, 1 augsts, 1 vidējs, 4 zemi; 5 izlaboti, 1 atstāts ar pamatojumu |
+
+### Atrasts un izlabots
+- Augsts. Reakciju varēja pievienot un noņemt bez ierobežojuma, jo ātruma limits skaitīja tikai esošās rindas. Katrs cikls ir 2 Realtime notikumi visiem grupas lietotājiem. Labojums: tabula `emoji_reaction_log` (RLS bez politikām) skaita katru pievienošanu, 30 minūtē.
+- Vidējs. CHECK uz `emoji` atļāva jebkuru ne-ASCII tekstu: kirilicu, pilna platuma burtus (`ｆｕｃｋ`), neredzamas zīmes. Tiešs PostgREST pieprasījums apieta servera pārbaudi. Labojums: tabula `emoji_catalog` ar 1811 emoji un ārējā atslēga.
+- Zems. BEFORE trigeris izpildījās pirms RLS, un nebiedrs no kļūdas teksta uzzināja, ka privāta ziņa ir dzēsta vai tai ir 20 emoji. Labojums: pārbaudes AFTER trigerī.
+- Zems. `/rpc/emoji_reaction_club` ar svešu ID atdeva privātas grupas ID. Labojums: funkcija atgriež grupu tikai tad, ja `can_read_club`.
+- Zems. Foruma reakcijas lasīja ar vienu `.or()` filtru, kas pie apmēram 200 atbildēm pārsniegtu URL garumu. Labojums: divi vaicājumi.
+- Čata Realtime abonements tagad izmet reakciju notikumus ziņām, kas nav sarakstā, lai saraksts pārlūkā neaug.
+
+### Atstāts
+- `emoji_reactions.created_at` paliek lasāms grupas biedriem. Ziņām laiks jau ir redzams, un reakciju secība pēc tā ir vajadzīga.

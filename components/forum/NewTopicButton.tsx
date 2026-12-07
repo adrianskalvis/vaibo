@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
+import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
 import { createTopic } from "@/lib/actions/forum";
 import { FORUM_TAGS, type ForumTag } from "@/lib/forum-tags";
 import { cx } from "@/lib/cx";
@@ -19,6 +20,8 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
   const [tags, setTags] = useState<ForumTag[]>(["jautājums"]);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const emoji = useEmojiComplete(bodyRef, body, setBody);
 
   const toggle = (t: ForumTag) =>
     setTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : prev.length >= 3 ? prev : [...prev, t]));
@@ -35,7 +38,7 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
           onSubmit={(e) => {
             e.preventDefault();
             start(async () => {
-              const res = await createTopic({ clubId, clubSlug, title, body, tags });
+              const res = await createTopic({ clubId, clubSlug, title, body: await emoji.finalize(body), tags });
               if (!res.ok || !res.data) return setError(res.error ?? "Neizdevās.");
               setOpen(false);
               router.push(`/g/${clubSlug}/forums/${res.data.id}`);
@@ -49,7 +52,20 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
           <label className="block text-sm font-medium" htmlFor="t-body">
             Teksts
           </label>
-          <textarea id="t-body" value={body} onChange={(e) => setBody(e.target.value)} rows={6} maxLength={5000} className={cx(field, "py-2")} placeholder="Ko jau pamēģināji? Kāda kļūda parādās?" />
+          <div className="relative">
+            {emoji.popup}
+            <textarea
+              id="t-body"
+              ref={bodyRef}
+              value={body}
+              {...emoji.fieldProps}
+              onKeyDown={(e) => emoji.onKeyDown(e)}
+              rows={6}
+              maxLength={5000}
+              className={cx(field, "py-2")}
+              placeholder="Ko jau pamēģināji? Kāda kļūda parādās?"
+            />
+          </div>
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Birkas (1 līdz 3)</legend>
             <div className="flex flex-wrap gap-1.5">

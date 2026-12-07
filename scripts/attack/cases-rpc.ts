@@ -50,7 +50,14 @@ export function attackerRpcs(f: Fixture): Attempt[] {
     expected: "error",
     run: () => callBlocked(() => a.rpc("rpc_club_invite", { p_club: p.id })),
   };
-  return [...stateful, invite, ...internalFunctions(f)];
+  // Politiku palīgfunkcija: ne-biedram ar privātas ziņas ID jāatgriež null (v11), nevis privātās grupas ID.
+  const reactionClub: Attempt = {
+    group: "rpc",
+    name: "emoji_reaction_club private message",
+    expected: "null or error",
+    run: () => callBlocked(() => a.rpc("emoji_reaction_club", { p_message: p.messageId, p_post: null, p_comment: null })),
+  };
+  return [...stateful, invite, reactionClub, ...internalFunctions(f)];
 }
 
 function internalFunctions(f: Fixture): Attempt[] {
@@ -97,6 +104,7 @@ export function anonRpcs(f: Fixture): Attempt[] {
     ["rpc_join_club", { p_club: f.privateClub.id }],
     ["rpc_club_invite", { p_club: f.mainClubId }],
     ["award_xp", { p_user: f.victimId, p_source: "admin", p_amount: 1 }],
+    ["emoji_reaction_club", { p_message: f.privateClub.messageId, p_post: null, p_comment: null }],
   ];
   return calls.map(([fn, args]) => ({
     group: "anon",

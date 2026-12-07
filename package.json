@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "screens": "tsx scripts/screens.ts",
     "test:cleanup": "tsx scripts/test-cleanup.ts",
-    "db:attack": "tsx scripts/rls-attack.ts"
+    "db:attack": "tsx scripts/rls-attack.ts",
+    "test:unit": "tsx --test lib/emoji/index.test.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -36,6 +37,7 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "emojibase-data": "^18.0.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "pg": "^8.23.1",

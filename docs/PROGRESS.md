@@ -140,6 +140,23 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Lēmums: Vaibo+ statuss ir publisks (`plus_until` lasāms visiem), tāpēc `is_plus` drīkst saukt jebkurš lietotājs.
 - Nekas neizdevās. Adrianam nekas jauns nav jādara.
 
+### Cikls 4 (no 00:27 līdz 01:10): punkts 3, emoji
+- Emoji izvēlne logā no apakšas: meklēšana latviski un angliski, 9 kategorijas, 24 nesen lietotās (pārlūka `localStorage`). 1811 emoji no `emojibase-data` 18.0.0, līdz Unicode 13.1, bez ādas toņiem. Dati ielādējas tikai pēc pirmās atvēršanas (apmēram 51 KB saspiesti).
+- `:uguns` vai `:fire` atver līdz 8 ieteikumiem, pabeigts `:fire:` uzreiz kļūst par 🔥. Strādā čatā, foruma atbildē un jaunā tēmā. 209 emoji ir latviski vārdi (`lib/emoji/lv.ts`).
+- Emoji reakcijas: čatā blakus uzlīmēm un reāllaikā, 3 ātrās reakcijas virs ziņas, foruma tēmai un katrai atbildei. Viesis redz skaitus. Ziņa ar 1 līdz 6 emoji ir lielāka.
+- Migrācijas v10 (tabula `emoji_reactions`, viens mērķis, 20 dažādas emoji, skats viesiem) un v11 pēc `drosibas-audits` (katalogs `emoji_catalog`, žurnāls `emoji_reaction_log` ātrumam ar noņemtajām reakcijām, pārbaudes pēc RLS). Abas uzliktas Supabase.
+- Demo: 629 emoji reakcijas (308 ziņām, 131 tēmām, 190 atbildēm), visas no grupas biedriem.
+- Veca kļūda atrasta un izlabota: ienācis lietotājs foruma sarakstā redzēja "Te vēl klusums", jo PostgREST atbildēja PGRST201 (`posts` un `profiles` saista `author_id` un `votes`). Tagad `profiles!posts_author_id_fkey`.
+- Čata lauks iztīrās uzreiz pēc Enter. Agrāk teksts, ko uzrakstīja, kamēr ziņa gāja, pazuda.
+- `Sheet` velk tikai aiz roktura un virsraksta, lai telefonā var ritināt saturu. Logi grupā ir grupas krāsā (`BodyAccent`).
+- `dizaina-qa` 9 defekti, visi izlaboti. `tekstu-redaktors` 24 teksti. `drosibas-audits` 0 kritisku, 1 augsts un 1 vidējs izlaboti ar v11, 3 no 4 zemajiem izlaboti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 5 no 5 (jauns), `npm run test:e2e` 7 no 7 divas reizes pēc kārtas, `npm run db:test` 0 kļūdu (testi 55 līdz 71), `npm run db:attack` 182 no 182.
+- Neizdevās: viena e2e palaišana krita foruma solī, kamēr fona aģents uzlika v11. Nākamās 3 palaišanas izgāja.
+- Lēmums: emoji līdz Unicode 13.1, jo 14. versijas emoji ekrānuzņēmumos attēlojās salauztas. Jaunas emoji pievienošanai jāpalaiž `scripts/emoji-build.ts` un `scripts/emoji-catalog-sql.ts` un jāuztaisa migrācija katalogam.
+- Lēmums: emoji īskodi ir angliski (kā Discord un GitHub), latviskie vārdi ir papildus.
+- Dokumentācija: `IZMAINAS.md` 5. nodaļa, attēli no 13 līdz 20, `drosiba.md` sadaļa "Cikls 4".
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

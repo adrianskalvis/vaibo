@@ -335,3 +335,293 @@ select not exists (select 1 from quest_completions q join daily_quests d on d.id
 insert into daily_quests (quest_date, title, tip) values (vaibo_today() - 5, 'Sens uzdevums', 'padoms');
 select complete_quest((select id from daily_quests where title = 'Sens uzdevums'), '00000000-0000-0000-0000-000000000006') = 3 as old_quest_streak_ok;
 select last_quest_date = current_date as last_date_kept_ok from profiles where id = '00000000-0000-0000-0000-000000000006';
+
+-- ============================================================
+-- v10 emoji reakcijas (supabase/migrations/20261208010000_v10_emoji_reactions_core.sql)
+-- ============================================================
+\echo '55. Emoji 🔥, 1️⃣, #️⃣, 👨‍👩‍👧 uz tēmas, ziņas un atbildes ir atļauti'
+begin;
+insert into comments (post_id, author_id, body)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', 'Emoji atbilde');
+insert into emoji_reactions (post_id, user_id, emoji)
+select (select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', e
+from unnest(array['🔥', '1️⃣', '#️⃣', '👨‍👩‍👧']) e;
+insert into emoji_reactions (message_id, user_id, emoji)
+values ((select id from messages where body = 'ziņa 1'), '00000000-0000-0000-0000-000000000002', '🔥');
+insert into emoji_reactions (comment_id, user_id, emoji)
+values ((select id from comments where body = 'Emoji atbilde'), '00000000-0000-0000-0000-000000000002', '🔥');
+select count(*) = 6 as valid_emoji_ok from emoji_reactions where user_id = '00000000-0000-0000-0000-000000000002';
+rollback;
+
+\echo '56. Emoji abc, <script>, tukšs, ar bidi U+202E un U+2066, 🔥 ar atstarpi: jābūt kļūdai (6 reizes)'
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', 'abc');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', '<script>');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', '');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', '🔥' || U&'\202E');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', U&'\2066' || '🔥');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', '🔥 ');
+select count(*) = 0 as invalid_emoji_rejected_ok from emoji_reactions;
+
+\echo '57. Reakcija bez mērķa un ar diviem mērķiem: jābūt kļūdai (2 reizes)'
+insert into emoji_reactions (user_id, emoji) values ('00000000-0000-0000-0000-000000000002', '🔥');
+insert into emoji_reactions (message_id, post_id, user_id, emoji)
+values ((select id from messages where body = 'ziņa 1'), (select id from posts where title = 'Pirmā tēma'),
+        '00000000-0000-0000-0000-000000000002', '🔥');
+select count(*) = 0 as one_target_ok from emoji_reactions;
+
+\echo '58. Tā pati reakcija otrreiz (lietotājs, mērķis, emoji): jābūt kļūdai'
+begin;
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', '👀');
+savepoint dup;
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', '👀');
+rollback to savepoint dup;
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', '👀');
+select count(*) = 2 as duplicate_blocked_ok from emoji_reactions where emoji = '👀';
+rollback;
+
+\echo '59. 20 dažādi emoji der, 21. jauns emoji: jābūt kļūdai, esošs emoji vēl der'
+begin;
+insert into emoji_reactions (post_id, user_id, emoji)
+select (select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000004', chr(128512 + n)
+from generate_series(0, 19) n;
+savepoint cap;
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', '🦊');
+rollback to savepoint cap;
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', chr(128512));
+select count(distinct emoji) = 20 and count(*) = 21 as distinct_cap_ok
+from emoji_reactions where post_id = (select id from posts where title = 'Pirmā tēma');
+rollback;
+
+\echo '60. 30 reakcijas minūtē der, 31.: jābūt kļūdai, demo rindas limitā neskaitās'
+begin;
+insert into emoji_reactions (message_id, user_id, emoji)
+select m.id, '00000000-0000-0000-0000-000000000005', e
+from messages m cross join unnest(array['🔥', '👍', '🎉']) e
+where m.author_id = '00000000-0000-0000-0000-000000000003';
+select count(*) = 30 as thirty_ok from emoji_reactions where user_id = '00000000-0000-0000-0000-000000000005';
+savepoint rate;
+insert into emoji_reactions (message_id, user_id, emoji)
+values ((select id from messages where body = 'ziņa 1'), '00000000-0000-0000-0000-000000000005', '🚀');
+rollback to savepoint rate;
+insert into emoji_reactions (message_id, user_id, emoji, is_demo)
+values ((select id from messages where body = 'ziņa 1'), '00000000-0000-0000-0000-000000000005', '🚀', true);
+select count(*) = 31 and count(*) filter (where is_demo) = 1 as rate_limit_ok
+from emoji_reactions where user_id = '00000000-0000-0000-0000-000000000005';
+rollback;
+
+\echo '61. Reakcija uz dzēstu ziņu: jābūt kļūdai'
+begin;
+update messages set deleted_at = now() where body = 'ziņa 2';
+savepoint del;
+insert into emoji_reactions (message_id, user_id, emoji)
+values ((select id from messages where body = 'ziņa 2'), '00000000-0000-0000-0000-000000000002', '🔥');
+rollback to savepoint del;
+select count(*) = 0 as deleted_message_blocked_ok from emoji_reactions;
+rollback;
+
+\echo '62. Dzēšot ziņu, tēmu vai atbildi, tās reakcijas pazūd (kaskāde)'
+begin;
+insert into comments (post_id, author_id, body)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', 'Kaskādes atbilde');
+insert into emoji_reactions (message_id, user_id, emoji)
+values ((select id from messages where body = 'ziņa 3'), '00000000-0000-0000-0000-000000000002', '🔥');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', '🔥');
+insert into emoji_reactions (comment_id, user_id, emoji)
+values ((select id from comments where body = 'Kaskādes atbilde'), '00000000-0000-0000-0000-000000000002', '🔥');
+select count(*) = 3 as before_ok from emoji_reactions;
+delete from messages where body = 'ziņa 3';
+select count(*) = 2 as message_cascade_ok from emoji_reactions;
+delete from posts where title = 'Pirmā tēma';
+select count(*) = 0 as post_and_comment_cascade_ok from emoji_reactions;
+rollback;
+
+\echo '63. emoji_reaction_club: ziņa, tēma un atbilde dod savu grupu'
+begin;
+insert into clubs (slug, name, visibility) values ('emoji-privata', 'Emoji privātā', 'private');
+insert into posts (club_id, author_id, title, body)
+values ((select id from clubs where slug = 'emoji-privata'), '00000000-0000-0000-0000-000000000002', 'Privātā tēma', 'x');
+insert into comments (post_id, author_id, body)
+values ((select id from posts where title = 'Privātā tēma'), '00000000-0000-0000-0000-000000000002', 'Privātā atbilde');
+select emoji_reaction_club((select id from messages where body = 'ziņa 1'), null, null) = (select id from clubs where slug = 'vtdt-web')
+   and emoji_reaction_club(null, (select id from posts where title = 'Pirmā tēma'), null) = (select id from clubs where slug = 'vtdt-web')
+   and emoji_reaction_club(null, null, (select id from comments where body = 'Privātā atbilde')) = (select id from clubs where slug = 'emoji-privata')
+   and emoji_reaction_club(null, (select id from posts where title = 'Privātā tēma'), null) = (select id from clubs where slug = 'emoji-privata')
+   as reaction_club_ok;
+rollback;
+
+\echo '64. public_emoji_reactions: publiskās tēmas un atbildes skaits, bez ziņām, privātās grupas un user_id'
+begin;
+insert into clubs (slug, name, visibility) values ('emoji-privata-2', 'Emoji privātā 2', 'private');
+insert into posts (club_id, author_id, title, body)
+values ((select id from clubs where slug = 'emoji-privata-2'), '00000000-0000-0000-0000-000000000002', 'Slepena tēma', 'x');
+insert into comments (post_id, author_id, body)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', 'Skata atbilde');
+insert into emoji_reactions (post_id, user_id, emoji)
+select (select id from posts where title = 'Pirmā tēma'), u::uuid, '🔥'
+from unnest(array['00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003']) u;
+insert into emoji_reactions (comment_id, user_id, emoji)
+values ((select id from comments where body = 'Skata atbilde'), '00000000-0000-0000-0000-000000000002', '👍');
+insert into emoji_reactions (message_id, user_id, emoji)
+values ((select id from messages where body = 'ziņa 1'), '00000000-0000-0000-0000-000000000002', '🎉');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Slepena tēma'), '00000000-0000-0000-0000-000000000002', '🙈');
+select exists (select 1 from public_emoji_reactions where post_id = (select id from posts where title = 'Pirmā tēma') and emoji = '🔥' and n = 2)
+   and exists (select 1 from public_emoji_reactions where comment_id = (select id from comments where body = 'Skata atbilde') and emoji = '👍' and n = 1)
+   and not exists (select 1 from public_emoji_reactions where emoji in ('🎉', '🙈'))
+   and (select count(*) from public_emoji_reactions) = 2 as public_view_ok;
+select array_agg(column_name::text order by ordinal_position) = array['post_id', 'comment_id', 'emoji', 'n'] as view_columns_ok
+from information_schema.columns where table_name = 'public_emoji_reactions';
+rollback;
+
+\echo '65. delete_demo_data dzēš demo emoji reakcijas, īstās paliek'
+begin;
+insert into emoji_reactions (post_id, user_id, emoji, is_demo)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000004', '🎉', true);
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000004', '🔥');
+select (delete_demo_data() ->> 'emoji_reactions')::int = 1 as demo_count_ok;
+select count(*) = 1 and bool_and(not is_demo) as demo_emoji_gone_ok from emoji_reactions;
+rollback;
+
+-- ============================================================
+-- v11 emoji drošība (supabase/migrations/20261208020000_v11_emoji_hardening_core.sql)
+-- ============================================================
+\echo '66. Katalogs atsaka ｆｕｃｋ, ЛОХ, U+200B, U+3164 un 🔥 ar 30 diakritiskajām zīmēm: visas 5 ar FK kļūdu 23503'
+begin;
+create temp table t66 (label text, state text) on commit drop;
+do $$
+declare
+  v_post uuid := (select id from posts where title = 'Pirmā tēma');
+  v_case record;
+begin
+  for v_case in
+    select * from (values
+      ('fullwidth', 'ｆｕｃｋ'),
+      ('cyrillic', 'ЛОХ'),
+      ('zero_width_space', U&'\200B'),
+      ('hangul_filler', U&'\3164'),
+      ('zalgo', '🔥' || repeat(U&'\0301', 30))) v(label, emoji)
+  loop
+    begin
+      insert into emoji_reactions (post_id, user_id, emoji)
+      values (v_post, '00000000-0000-0000-0000-000000000002', v_case.emoji);
+      insert into t66 values (v_case.label, 'inserted');
+    exception when others then
+      insert into t66 values (v_case.label, sqlstate);
+    end;
+  end loop;
+end $$;
+select count(*) = 5 and bool_and(state = '23503') as catalog_rejects_ok from t66;
+select count(*) = 0 as nothing_inserted_ok from emoji_reactions;
+rollback;
+
+\echo '67. Katalogs: 1811 emoji, visas iztur v10 CHECK, 🔥 un ❤️ der'
+begin;
+select count(*) = 1811 as catalog_size_ok from emoji_catalog;
+create temp table t67 (like emoji_reactions including defaults including constraints) on commit drop;
+insert into t67 (post_id, user_id, emoji)
+select gen_random_uuid(), '00000000-0000-0000-0000-000000000002', emoji from emoji_catalog;
+select count(*) = 1811 as catalog_passes_check_ok from t67;
+insert into emoji_reactions (post_id, user_id, emoji)
+select (select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', e
+from unnest(array['🔥', '❤️']) e;
+select count(*) = 2 as catalog_accepts_ok from emoji_reactions where user_id = '00000000-0000-0000-0000-000000000002';
+rollback;
+
+\echo '68. Pievieno un noņem 31 reizi minūtē: 31. pievienošana atteikta, žurnālā 30 rindas'
+begin;
+create temp table t68 (attempt integer, msg text) on commit drop;
+do $$
+declare
+  v_post uuid := (select id from posts where title = 'Pirmā tēma');
+begin
+  for i in 1..31 loop
+    begin
+      insert into emoji_reactions (post_id, user_id, emoji) values (v_post, '00000000-0000-0000-0000-000000000006', '🔥');
+      delete from emoji_reactions where post_id = v_post and user_id = '00000000-0000-0000-0000-000000000006';
+    exception when others then
+      insert into t68 values (i, sqlerrm);
+      exit;
+    end;
+  end loop;
+end $$;
+select count(*) = 1 and bool_and(attempt = 31 and msg = 'Pārāk ātri. Pagaidi minūti.') as add_remove_loop_ok from t68;
+select count(*) = 30 as log_rows_ok from emoji_reaction_log where user_id = '00000000-0000-0000-0000-000000000006';
+select count(*) = 0 as no_reaction_left_ok from emoji_reactions where user_id = '00000000-0000-0000-0000-000000000006';
+rollback;
+
+\echo '69. Žurnāls: rindas vecākas par 10 min izdzēstas, 9 min vecas paliek un limitā neskaitās, demo neieraksta'
+begin;
+insert into emoji_reaction_log (user_id, at)
+select '00000000-0000-0000-0000-000000000007', now() - interval '11 minutes' from generate_series(1, 40);
+insert into emoji_reaction_log (user_id, at)
+select '00000000-0000-0000-0000-000000000007', now() - interval '9 minutes' from generate_series(1, 40);
+insert into emoji_reaction_log (user_id, at) values ('00000000-0000-0000-0000-000000000004', now() - interval '11 minutes');
+insert into emoji_reactions (post_id, user_id, emoji)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000007', '🔥');
+insert into emoji_reactions (post_id, user_id, emoji, is_demo)
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', '🔥', true);
+select count(*) = 41 and count(*) filter (where at < now() - interval '10 minutes') = 0 as old_log_pruned_ok
+from emoji_reaction_log where user_id = '00000000-0000-0000-0000-000000000007';
+select count(*) = 1 as other_user_log_kept_ok from emoji_reaction_log where user_id = '00000000-0000-0000-0000-000000000004';
+select count(*) = 0 as demo_not_logged_ok from emoji_reaction_log where user_id = '00000000-0000-0000-0000-000000000003';
+rollback;
+
+\echo '70. emoji_reaction_log un emoji_catalog: RLS ieslēgts, žurnālam 0 politiku'
+select bool_and(relrowsecurity) and count(*) = 2 as rls_enabled_ok
+from pg_class where relname in ('emoji_reaction_log', 'emoji_catalog') and relnamespace = 'public'::regnamespace;
+select count(*) = 0 as log_no_policies_ok from pg_policies where tablename = 'emoji_reaction_log';
+
+\echo '71. Kļūdu secība: ne-biedrs saņem RLS atteikumu 42501 pirms ziņas par dzēstu ziņu, 20 emoji vai ātruma limitu'
+-- Lokāli nav auth.uid() un is_member, tāpēc politika "with check (false)" atveido ne-biedru.
+-- Īsto politiku (is_member caur emoji_reaction_club) pārbauda npm run db:attack.
+begin;
+create role vaibo_test_outsider;
+grant insert (message_id, post_id, comment_id, user_id, emoji) on emoji_reactions to vaibo_test_outsider;
+alter table emoji_reactions enable row level security;
+create policy test_outsider_insert on emoji_reactions for insert to vaibo_test_outsider with check (false);
+update messages set deleted_at = now() where body = 'ziņa 2';
+insert into emoji_reactions (post_id, user_id, emoji)
+select (select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000004', chr(128512 + n)
+from generate_series(0, 19) n;
+insert into emoji_reaction_log (user_id) select '00000000-0000-0000-0000-000000000005' from generate_series(1, 30);
+create table test71_cases (label text, message_id uuid, post_id uuid, user_id uuid, emoji text);
+insert into test71_cases values
+  ('deleted_message', (select id from messages where body = 'ziņa 2'), null, '00000000-0000-0000-0000-000000000002', '🔥'),
+  ('twenty_distinct', null, (select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', '🦊'),
+  ('rate_limited', (select id from messages where body = 'ziņa 1'), null, '00000000-0000-0000-0000-000000000005', '🔥');
+create table test71_results (label text, state text, msg text);
+grant select on test71_cases to vaibo_test_outsider;
+grant insert on test71_results to vaibo_test_outsider;
+set local role vaibo_test_outsider;
+do $$
+declare
+  v_case record;
+begin
+  for v_case in select * from test71_cases loop
+    begin
+      insert into emoji_reactions (message_id, post_id, user_id, emoji)
+      values (v_case.message_id, v_case.post_id, v_case.user_id, v_case.emoji);
+      insert into test71_results values (v_case.label, 'inserted', null);
+    exception when others then
+      insert into test71_results values (v_case.label, sqlstate, sqlerrm);
+    end;
+  end loop;
+end $$;
+reset role;
+select count(*) = 3 and bool_and(state = '42501') as rls_before_trigger_ok from test71_results;
+select count(*) = 0 as no_trigger_text_ok from test71_results
+where msg ~ 'Dzēstai|20 dažād|Pārāk ātri';
+rollback;

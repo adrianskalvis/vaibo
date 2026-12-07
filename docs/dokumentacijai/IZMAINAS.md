@@ -115,3 +115,51 @@ Lietotājs drošības galvenes neredz, bet tās sargā viņa kontu. Pārlūks at
 ### Attēli
 - 11. attēls. Logs "Šodienas uzdevums" datorā, 1440 px, 08.12. 00:15 pēc Rīgas laika rāda 08.12. uzdevumu (`atteli/11-dienas-uzdevums-1440.png`).
 - 12. attēls. Tas pats logs telefonā, 390 px, atveras ekrāna apakšā (`atteli/12-dienas-uzdevums-390.png`).
+
+## 5. Emoji: izvēlne, pabeigšana un reakcijas
+
+### Ko tas dod lietotājam
+Čatā, foruma atbildē un jaunā tēmā tagad var ielikt emoji. Blakus rakstīšanas laukam ir poga ar smaidiņu. Tā atver logu, kas iebrauc no ekrāna apakšas. Logā ir meklēšanas lauks, josla ar 9 kategorijām (sejas, cilvēki, dzīvnieki un daba, ēdiens, vietas, sports un spēles, lietas, simboli, karogi) un sadaļa "Nesen lietotās". Meklēt var latviski ("sirds", "uguns", "kaķis") un angliski ("fire", "cat"). Zem režģa redzams izvēlētās emoji nosaukums un īskods, piemēram `:fire:`.
+
+Kas raksta ātri, var izmantot īskodus. Ierakstot laukā `:ug`, virs lauka parādās līdz 8 ieteikumiem. Ar bultiņām izvēlas, ar Enter vai Tab ieliek, ar Esc aizver. Ja lietotājs ieraksta pilnu kodu ar kolu abās pusēs, piemēram `:fire:`, tas uzreiz kļūst par 🔥. Laiks "12:30" un saites ieteikumus neatver.
+
+Uz katru čata ziņu, foruma tēmu un atbildi var reaģēt ar emoji. Emoji reakcijas stāv blakus uzlīmju reakcijām, katrai ir skaits. Savas reakcijas ir apvilktas, un otrs klikšķis tās noņem. Virs čata ziņas, uzbraucot ar peli, ir 3 ātrās reakcijas (pēdējās lietotās emoji), poga emoji izvēlnei un poga uzlīmju izvēlnei. Čatā reakcijas parādās citiem uzreiz bez lapas pārlādes. Ziņa, kurā ir tikai 1 līdz 6 emoji, tiek rādīta lielāka.
+
+Viesis publiskas grupas forumā redz reakciju skaitus, bet nevar reaģēt. Reaģēt var tikai grupas biedri.
+
+### Kā tas uzbūvēts
+- Emoji saraksts ir `lib/emoji/data.json` (1811 emoji, apmēram 214 KB, saspiests apmēram 51 KB). To uzbūvē `scripts/emoji-build.ts` no pakotnes `emojibase-data` 18.0.0, kas satur Unicode CLDR datus. Ņemtas emoji līdz Unicode 13.1. Unicode 14 emoji (piemēram, 🫡) ekrānuzņēmumos attēlojās salauztas, tāpēc tās nav iekļautas. Ādas toņu nav. Fails ielādējas pārlūkā tikai tad, kad lietotājs pirmo reizi atver izvēlni vai sāk rakstīt īskodu.
+- `lib/emoji/lv.ts` satur latviešu meklēšanas vārdus 209 biežākajām emoji. Pirmais vārds ir arī ekrāna lasītāja nosaukums un latviešu īskods (`:sirds:` kļūst par ❤️).
+- `lib/emoji/index.ts`: meklēšana ar punktiem (precīzs īskods 100, latviešu vārds 95, īskoda sākums 80 un tā tālāk), īskoda atpazīšana pirms kursora un `:kods:` aizstāšana pirms sūtīšanas.
+- `lib/emoji/recent.ts` glabā 24 nesen lietotās emoji pārlūka `localStorage`. Serverī nekas netiek glabāts.
+- Komponentes: `components/emoji/EmojiPicker.tsx` (izvēlne un logs), `components/emoji/useEmojiComplete.tsx` (pabeigšana teksta laukam ar `aria-activedescendant`), `components/emoji/EmojiReactions.tsx` (reakciju skaiti foruma tēmai un atbildei). Čata izmaiņas ir `components/chat/ChatView.tsx`.
+- `components/ui/Sheet.tsx`: logu tagad var aizvilkt uz leju tikai aiz roktura un virsraksta. Agrāk vilkšana uz visa loga neļāva telefonā ritināt emoji režģi.
+- Migrācija `supabase/migrations/20261208010000_v10_emoji_reactions_core.sql` izveido tabulu `emoji_reactions` (`id`, `message_id`, `post_id`, `comment_id`, `user_id`, `emoji`, `created_at`, `is_demo`). Katrai rindai ir tieši viens mērķis (CHECK ar `num_nonnulls`), un ārējās atslēgas dzēš reakcijas līdz ar ziņu, tēmu vai atbildi. CHECK atļauj tikai emoji zīmes: burtus, HTML, atstarpes un teksta virziena maiņas zīmes datubāze atsaka. Trīs unikālie indeksi neļauj vienam lietotājam likt to pašu emoji divreiz. Trigeris `check_emoji_reaction` ierobežo 30 reakcijas minūtē vienam lietotājam un 20 dažādas emoji vienam mērķim, kā arī atsaka reakciju dzēstai ziņai. Funkcija `emoji_reaction_club` atrod grupu, kurai pieder mērķis. Skats `public_emoji_reactions` dod viesim tikai skaitus publisku grupu tēmām un atbildēm, bez lietotāju ID.
+- Migrācija `supabase/migrations/20261208010100_v10_emoji_reactions_rls.sql`: lasīt var tie, kas redz grupu (`can_read_club`), pievienot tikai biedrs savā vārdā, dzēst tikai savu reakciju. Labot reakciju nevar. Tabula pievienota Supabase Realtime.
+- Migrācija `supabase/migrations/20261208020000_v11_emoji_hardening_core.sql` pēc drošības audita: tabula `emoji_catalog` ar 1811 atļautajām emoji (to ieraksta `scripts/emoji-catalog-sql.ts` no `lib/emoji/data.json`) un ārējā atslēga `emoji_reactions.emoji`. Tagad datubāze atsaka arī kirilicu, pilna platuma burtus un neredzamas zīmes, ko CHECK laida cauri. Tabula `emoji_reaction_log` skaita katru pievienošanu, arī tās, kas vēlāk noņemtas, tāpēc reakciju nevar likt un noņemt bezgalīgi. Pārbaudes pārceltas uz AFTER trigeri `check_emoji_reaction_after`, kas izpildās pēc RLS: nebiedrs no kļūdas teksta vairs neuzzina neko par privātas grupas saturu. `20261208020100_v11_emoji_hardening_rls.sql` funkcijai `emoji_reaction_club` atgriež grupu tikai tad, ja lietotājs to redz.
+- `components/club/BodyAccent.tsx` uzliek grupas krāsu uz `body`, tāpēc logi no apakšas grupā ir grupas krāsā. Agrāk tiem vienmēr bija dzeltenā krāsa, jo tie atrodas ārpus grupas elementa.
+- Telefonā peles nav, tāpēc pieskāriens čata ziņai atver darbību joslu ar ātrajām reakcijām. Reakciju pogas telefonā ir vismaz 36 px.
+- Servera darbība `lib/actions/reactions.ts` (`toggleEmojiReaction`) pārbauda emoji pret `lib/emoji/catalog.ts` sarakstu, pēc tam pievieno vai noņem reakciju.
+- Demo dati: `scripts/demo/seed-reactions.ts` ielika 308 reakcijas čata ziņām, 131 tēmām un 190 atbildēm. Visas ir no attiecīgās grupas biedriem un atzīmētas ar `is_demo`.
+- Šajā darbā atrasta un izlabota veca kļūda: ienācis lietotājs foruma sarakstā redzēja "Te vēl klusums", lai gan tēmas bija. PostgREST atbildēja ar kļūdu PGRST201, jo tabulas `posts` un `profiles` saista divi ceļi: lauks `posts.author_id` un tabula `votes`. `lib/data/forum.ts` tagad norāda ceļu `profiles!posts_author_id_fkey`.
+
+### Kuru prasību tas izpilda
+Adriana prasība `docs/BACKLOG.md` punktā 3: izvēlne ar kategorijām, meklēšanu un nesen lietotajiem, `:nosaukums:` pabeigšana, emoji reakcijas blakus uzlīmju reakcijām čatā, forumā un komentāros. `docs/PRODUKTS.md` sadaļā "Papildinājumi 07.12. vakarā" teikts, ka emoji ir visiem lietotājiem, un `docs/DIZAINS.md` sadaļa "Jaunais saturs čatā" prasa, lai izvēlne iebrauc no apakšas.
+
+### Kā tas pārbaudīts
+- `e2e/emoji.spec.ts`, tests "emoji čatā un forumā: izvēlne, pabeigšana, reakcijas". Lietotājs ieraksta `:uguns`, ar Enter izvēlas 🔥 un nosūta ziņu. Pēc tam ieraksta `:fire:` un pārbauda, ka tas uzreiz kļūst par 🔥. Izvēlnē meklē "sirds" un nosūta ❤️. Ar izvēlni reaģē ar 🚀, noņem reakciju, reaģē vēlreiz ar ātro reakciju un pārbauda, ka reakcija paliek pēc pārlādes. Forumā reaģē uz tēmu ar 🎉 un pārbauda to pēc pārlādes.
+- `lib/emoji/index.test.ts` (`npm run test:unit`, 5 testi): datu kopas kategorijas, īskoda atpazīšana (arī "12:30" un saite), meklēšana latviski un angliski, `:kods:` aizstāšana, ievietošana kursora vietā.
+- `supabase/test.sql` testi no 55 līdz 71: atļautās un aizliegtās emoji (6 ļauni gadījumi), mērķu skaits, dubulta reakcija, 21. dažādā emoji, 31. reakcija minūtē, dzēsta ziņa, kaskāde, `emoji_reaction_club`, viesa skats bez privātām grupām un lietotāju ID, demo datu dzēšana, katalogs atsaka `ｆｕｃｋ` un `ЛОХ`, 31. pievienošana minūtē ar noņemšanu starpā, žurnāla tīrīšana, nebiedrs saņem tiesību kļūdu pirms trigera teksta.
+- `npm run db:attack`: 23 jauni mēģinājumi (reakcija cita vārdā, uz privātas grupas ziņu, tēmu un atbildi, lasīšana bez biedrības un bez konta, emoji maiņa, `is_demo` ielikšana, `ｆｕｃｋ` kā emoji, likšana un noņemšana 31 reizi, `emoji_reaction_club` ar svešu ID). Pirms v11 4 no tiem izdevās, pēc v11 visi 182 mēģinājumi atteikti.
+- Aģents `drosibas-audits` atrada 1 augstu, 1 vidēju un 4 zemus punktus. Augstais, vidējais un 3 zemie izlaboti ar v11 un kodu. Atstāts: `created_at` reakcijām paliek lasāms biedriem, jo ziņām laiks jau ir redzams un reakciju secība pēc tā ir vajadzīga.
+- Aģents `dizaina-qa` atrada 9 defektus (darbību josla telefonā pārklāja vārdu, pogas 32 px, dzeltens loga rāmis zilā grupā, gandrīz neredzama aktīvā ieteikuma rinda, ieteikumi nesakrita ar lauku, dubults fokusa rāmis, angļu nosaukumi, tukša rinda, dažāda izmēra reakcijas). Visi 9 izlaboti, attēli uzņemti no jauna.
+
+### Attēli
+- 13. attēls. Čats ar emoji un uzlīmju reakcijām, 390 px (`atteli/13-emoji-reakcijas-cats-390.png`).
+- 14. attēls. Tas pats čats datorā, 1440 px (`atteli/14-emoji-reakcijas-cats-1440.png`).
+- 15. attēls. Ieteikumi pēc `:uguns` ierakstīšanas, 390 px (`atteli/15-emoji-pabeigsana-390.png`).
+- 16. attēls. Ieteikumi datorā, 1440 px (`atteli/16-emoji-pabeigsana-1440.png`).
+- 17. attēls. Emoji izvēlne telefonā, 390 px (`atteli/17-emoji-izvele-390.png`).
+- 18. attēls. Emoji izvēlne datorā, 1440 px (`atteli/18-emoji-izvele-1440.png`).
+- 19. attēls. Foruma tēma ar emoji reakcijām tēmai un atbildēm, 390 px (`atteli/19-emoji-forums-390.png`).
+- 20. attēls. Foruma tēma datorā, 1440 px (`atteli/20-emoji-forums-1440.png`).

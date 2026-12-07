@@ -2,14 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { motion } from "motion/react";
-import { ArrowBendUpLeft, MagnifyingGlass, PaperPlaneRight, Smiley, Sticker as StickerIcon, Trash, X } from "@phosphor-icons/react";
+import { ArrowBendUpLeft, MagnifyingGlass, PaperPlaneRight, Smiley, SmileyWink, Sticker as StickerIcon, Trash, X } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Sheet } from "@/components/ui/Sheet";
 import { ReportButton } from "@/components/ReportButton";
 import { SearchPanel } from "@/components/chat/SearchPanel";
+import { EmojiSheet } from "@/components/emoji/EmojiPicker";
+import { EmojiChip, countEmoji } from "@/components/emoji/EmojiReactions";
+import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
+import { toggleEmojiReaction } from "@/lib/actions/reactions";
+import { DEFAULT_QUICK, insertAt } from "@/lib/emoji";
+import { rememberEmoji, useRecentEmoji } from "@/lib/emoji/recent";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { deleteMessage, sendMessage, toggleReaction } from "@/lib/actions/chat";
-import type { ChatAuthor, ChatMessage, ChatReaction } from "@/lib/data/chat";
+import type { ChatAuthor, ChatEmojiReaction, ChatMessage, ChatReaction } from "@/lib/data/chat";
 import type { Sticker } from "@/lib/types";
 import { cx } from "@/lib/cx";
 
@@ -19,6 +25,7 @@ interface ChatViewProps {
   initialMessages: ChatMessage[];
   initialAuthors: Record<string, ChatAuthor>;
   initialReactions: ChatReaction[];
+  initialEmojiReactions: ChatEmojiReaction[];
   stickers: Sticker[];
   myStickerIds: string[];
   me: { id: string; username: string; isAdmin: boolean; isPlus: boolean; avatarUrl: string | null } | null;
@@ -29,16 +36,38 @@ const GROUP_GAP_MS = 5 * 60 * 1000;
 const NEAR_BOTTOM_PX = 200;
 const timeFmt = new Intl.DateTimeFormat("lv-LV", { hour: "2-digit", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat("lv-LV", { day: "numeric", month: "long" });
+const QUICK_COUNT = 3;
+// Ziņa tikai no 1 līdz 6 emoji tiek rādīta lielāka, kā Discord.
+const ONLY_EMOJI = new RegExp("^(?:\\p{Extended_Pictographic}|\\p{Emoji_Component}|\\u200d|\\ufe0f|\\s)+$", "u");
+const MAX_JUMBO = 6;
+
+function isJumbo(body: string): boolean {
+  const text = body.trim();
+  if (!ONLY_EMOJI.test(text) || /^[0-9#*\s]+$/.test(text)) return false;
+  const count = [...new Intl.Segmenter("lv", { granularity: "grapheme" }).segment(text)].filter((g) => g.segment.trim()).length;
+  return count <= MAX_JUMBO;
+}
+
+const sameEmoji = (a: Pick<ChatEmojiReaction, "message_id" | "user_id" | "emoji">, b: Pick<ChatEmojiReaction, "message_id" | "user_id" | "emoji">) =>
+  a.message_id === b.message_id && a.user_id === b.user_id && a.emoji === b.emoji;
 
 export function ChatView(props: ChatViewProps) {
   const { channelId, channelName, stickers, myStickerIds, me, canWrite } = props;
   const [messages, setMessages] = useState(props.initialMessages);
   const [authors, setAuthors] = useState(props.initialAuthors);
   const [reactions, setReactions] = useState(props.initialReactions);
+  const [emojiReactions, setEmojiReactions] = useState(props.initialEmojiReactions);
+  const [reactError, setReactError] = useState<string | null>(null);
+  const recent = useRecentEmoji();
+  const quick = useMemo(() => [...new Set([...recent, ...DEFAULT_QUICK])].slice(0, QUICK_COUNT), [recent]);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const authorsRef = useRef(authors);
+  const messageIdsRef = useRef(new Set<string>());
+  useEffect(() => {
+    messageIdsRef.current = new Set(messages.map((m) => m.id));
+  }, [messages]);
   useEffect(() => {
     authorsRef.current = authors;
   }, [authors]);
@@ -91,6 +120,18 @@ export function ChatView(props: ChatViewProps) {
         if (!r.message_id) return;
         setReactions((prev) => prev.filter((x) => !(x.message_id === r.message_id && x.user_id === r.user_id && x.sticker_id === r.sticker_id)));
       })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "emoji_reactions" }, (payload: { new: unknown; old: unknown }) => {
+        const r = payload.new as ChatEmojiReaction;
+        // Abonements nav filtrēts pa kanālu: citu kanālu, tēmu un atbilžu notikumus izmet, lai saraksts neaug.
+        if (!r.message_id || !messageIdsRef.current.has(r.message_id)) return;
+        // Sava reakcija jau ir sarakstā ar pagaidu ID: nomaina ID, nedublē.
+        setEmojiReactions((prev) => (prev.some((x) => sameEmoji(x, r)) ? prev.map((x) => (sameEmoji(x, r) ? { ...x, id: r.id } : x)) : [...prev, r]));
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "emoji_reactions" }, (payload: { new: unknown; old: unknown }) => {
+        // Ar RLS dzēšanas notikumā ir tikai primārā atslēga.
+        const id = (payload.old as Partial<ChatEmojiReaction>).id;
+        if (id) setEmojiReactions((prev) => prev.filter((x) => x.id !== id));
+      })
       .subscribe();
     return () => {
       sb.removeChannel(channel);
@@ -105,6 +146,25 @@ export function ChatView(props: ChatViewProps) {
     setReactions((prev) => (had ? prev.filter((x) => !same(x)) : [...prev, mine]));
     void toggleReaction({ messageId, stickerId }).then((res) => {
       if (!res.ok) setReactions((prev) => (had ? [...prev, mine] : prev.filter((x) => !same(x))));
+    });
+  };
+
+  const onEmojiReact = (messageId: string, emoji: string) => {
+    if (!me) return;
+    const key = { message_id: messageId, user_id: me.id, emoji };
+    const had = emojiReactions.find((x) => sameEmoji(x, key));
+    const temp = { ...key, id: `tmp-${messageId}-${emoji}` };
+    setEmojiReactions((prev) => (had ? prev.filter((x) => !sameEmoji(x, key)) : [...prev, temp]));
+    setReactError(null);
+    if (!had) rememberEmoji(emoji);
+    void toggleEmojiReaction({ kind: "message", targetId: messageId, emoji }).then((res) => {
+      if (!res.ok) {
+        setEmojiReactions((prev) => (had ? [...prev, had] : prev.filter((x) => !sameEmoji(x, key))));
+        setReactError(res.error ?? "Reakcija neaizgāja. Pamēģini vēlreiz.");
+        return;
+      }
+      const realId = res.data?.id;
+      if (realId) setEmojiReactions((prev) => prev.map((x) => (sameEmoji(x, key) ? { ...x, id: realId } : x)));
     });
   };
 
@@ -168,6 +228,9 @@ export function ChatView(props: ChatViewProps) {
                       repliedAuthor={replied ? authors[replied.author_id] : undefined}
                       sticker={m.sticker_id ? stickerById.get(m.sticker_id) : undefined}
                       reactions={reactions.filter((r) => r.message_id === m.id)}
+                      emojiReactions={emojiReactions.filter((r) => r.message_id === m.id)}
+                      quick={quick}
+                      onEmojiReact={(e) => onEmojiReact(m.id, e)}
                       stickerById={stickerById}
                       myStickers={myStickers}
                       me={me}
@@ -181,6 +244,11 @@ export function ChatView(props: ChatViewProps) {
             </ol>
           )}
         </div>
+        {reactError && (
+          <p className="px-4 pb-1 text-sm text-[var(--kirsis-ink)]" role="alert">
+            {reactError}
+          </p>
+        )}
         {canWrite && me ? (
           <Composer
             channelId={channelId}
@@ -209,6 +277,9 @@ interface MessageRowProps {
   repliedAuthor?: ChatAuthor;
   sticker?: Sticker;
   reactions: ChatReaction[];
+  emojiReactions: ChatEmojiReaction[];
+  quick: string[];
+  onEmojiReact: (emoji: string) => void;
   stickerById: Map<string, Sticker>;
   myStickers: Sticker[];
   me: ChatViewProps["me"];
@@ -227,15 +298,25 @@ function countReactions(reactions: ChatReaction[], meId?: string) {
 }
 
 function MessageRow(props: MessageRowProps) {
-  const { message: m, author, grouped, replied, repliedAuthor, sticker, stickerById, myStickers, me, canWrite, onReply, onReact } = props;
+  const { message: m, author, grouped, replied, repliedAuthor, sticker, stickerById, myStickers, me, canWrite, onReply, onReact, onEmojiReact, quick } = props;
   const [picker, setPicker] = useState(false);
+  const [emojiPicker, setEmojiPicker] = useState(false);
+  // Telefonā peles nav: pieskāriens ziņai atver un aizver darbību joslu.
+  const [touchOpen, setTouchOpen] = useState(false);
+  const emojiCounts = countEmoji(props.emojiReactions, me?.id);
   const name = author?.username ?? "kāds";
   const deleted = Boolean(m.deleted_at);
   const counts = countReactions(props.reactions, me?.id);
   const iconBtn = "grid size-9 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text";
 
   return (
-    <div className={cx("group relative flex gap-3 rounded-[8px] px-2 hover:bg-surface/70", grouped ? "py-0.5" : "mt-3 pt-1 pb-0.5")}>
+    <div
+      className={cx("group relative flex gap-3 rounded-[8px] px-2 hover:bg-surface/70", grouped ? "py-0.5" : "mt-3 pt-1 pb-0.5", touchOpen && "bg-surface/70")}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("button, a") || !window.matchMedia("(hover: none)").matches) return;
+        setTouchOpen((v) => !v);
+      }}
+    >
       <div className="w-10 shrink-0">{!grouped && <Avatar name={name} src={author?.avatar_url} size={40} />}</div>
       <div className="min-w-0 flex-1">
         {replied && (
@@ -257,15 +338,15 @@ function MessageRow(props: MessageRowProps) {
           <p className="text-sm text-muted italic">Ziņa izdzēsta.</p>
         ) : (
           <>
-            {m.body && <p className="break-words whitespace-pre-wrap">{m.body}</p>}
+            {m.body && <p className={cx("break-words whitespace-pre-wrap", isJumbo(m.body) && "text-4xl leading-tight")}>{m.body}</p>}
             {sticker && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={sticker.image_path} alt={sticker.name} width={96} height={96} className="sticker-shadow mt-1 size-24" />
             )}
           </>
         )}
-        {counts.size > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
+        {(counts.size > 0 || emojiCounts.length > 0) && (
+          <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="Reakcijas">
             {[...counts.entries()].map(([sid, c]) => {
               const s = stickerById.get(sid);
               if (!s) return null;
@@ -275,7 +356,7 @@ function MessageRow(props: MessageRowProps) {
                   onClick={() => myStickers.some((x) => x.id === sid) && onReact(sid)}
                   whileTap={{ scale: 0.85 }}
                   className={cx(
-                    "inline-flex min-h-8 items-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold",
+                    "inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold md:min-h-8",
                     c.mine ? "bg-raised text-text ring-2 ring-accent" : "bg-raised text-muted",
                   )}
                   aria-label={`${s.name}: ${c.n}`}
@@ -289,15 +370,32 @@ function MessageRow(props: MessageRowProps) {
                 </motion.button>
               );
             })}
+            {emojiCounts.map((c) => (
+              <EmojiChip key={c.emoji} {...c} onToggle={canWrite ? () => onEmojiReact(c.emoji) : undefined} />
+            ))}
           </div>
         )}
       </div>
       {!deleted && me && (
-        <div className="absolute -top-3 right-2 hidden items-center gap-0.5 rounded-[12px] bg-raised p-0.5 shadow-[var(--shadow-float)] group-focus-within:flex group-hover:flex">
+        <div className={cx(
+            "absolute -top-3 right-2 z-10 hidden items-center gap-0.5 rounded-[12px] bg-raised p-0.5 shadow-[var(--shadow-float)]",
+            // Ar peli: uzbraucot. Ar tastatūru: kad fokuss ir uz kādas pogas rindā. Telefonā: pēc pieskāriena.
+            "group-has-[:focus-visible]:flex [@media(hover:hover)]:group-hover:flex",
+            touchOpen && "flex",
+          )}
+        >
           {canWrite && (
             <>
+              {quick.map((e) => (
+                <button key={e} onClick={() => onEmojiReact(e)} className={cx(iconBtn, "text-lg leading-none")} aria-label={`Reaģēt ar ${e}`}>
+                  {e}
+                </button>
+              ))}
+              <button onClick={() => setEmojiPicker(true)} className={iconBtn} aria-label="Reakcija ar emoji">
+                <SmileyWink size={18} weight="fill" />
+              </button>
               <button onClick={() => setPicker(true)} className={iconBtn} aria-label="Reakcija ar uzlīmi">
-                <Smiley size={18} weight="fill" />
+                <StickerIcon size={18} weight="fill" />
               </button>
               <button onClick={onReply} className={iconBtn} aria-label="Atbildēt">
                 <ArrowBendUpLeft size={18} weight="bold" />
@@ -321,6 +419,7 @@ function MessageRow(props: MessageRowProps) {
           }}
         />
       </Sheet>
+      <EmojiSheet open={emojiPicker} onClose={() => setEmojiPicker(false)} onPick={onEmojiReact} title="Reakcija ar emoji" />
     </div>
   );
 }
@@ -358,8 +457,22 @@ function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply,
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [picker, setPicker] = useState(false);
+  const [emojiPicker, setEmojiPicker] = useState(false);
   const [pending, start] = useTransition();
   const isCommand = SO_COMMAND.test(body.trim());
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  const emoji = useEmojiComplete(fieldRef, body, setBody, "left-2 right-2 md:left-4 md:right-auto md:w-96");
+
+  // Izvēlnes emoji nāk kursora vietā.
+  const insertEmoji = (e: string) => {
+    const el = fieldRef.current;
+    const next = insertAt(body, el?.selectionStart ?? body.length, el?.selectionEnd ?? body.length, e);
+    setBody(next.text);
+    requestAnimationFrame(() => {
+      fieldRef.current?.focus();
+      fieldRef.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
 
   const send = (stickerId?: string) => {
     const text = body.trim();
@@ -370,17 +483,23 @@ function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply,
       return;
     }
     if (!text && !stickerId) return;
+    // Lauks iztīrās uzreiz, lai var rakstīt nākamo ziņu, kamēr šī aiziet. Kļūdas gadījumā teksts atgriežas.
+    if (!stickerId) setBody("");
     start(async () => {
-      const res = await sendMessage({ channelId, body: stickerId ? undefined : text, stickerId, replyTo: replyTo?.id });
-      if (!res.ok || !res.data) return setError(res.error ?? "Neizdevās.");
+      const finalText = stickerId ? "" : await emoji.finalize(text);
+      const res = await sendMessage({ channelId, body: stickerId ? undefined : finalText, stickerId, replyTo: replyTo?.id });
+      if (!res.ok || !res.data) {
+        if (!stickerId) setBody((current) => current || text);
+        return setError(res.error ?? "Neizdevās.");
+      }
       setError(null);
-      if (!stickerId) setBody("");
-      onSent(res.data.id, stickerId ? "" : text, stickerId);
+      onSent(res.data.id, finalText, stickerId);
     });
   };
 
   return (
-    <div className="px-2 pb-3 md:px-4">
+    <div className="relative px-2 pb-3 md:px-4">
+      {emoji.popup}
       {replyTo && (
         <div className="flex items-center justify-between rounded-t-[12px] bg-raised/60 px-3 py-1.5 text-xs text-muted">
           <span>
@@ -397,7 +516,7 @@ function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply,
         </p>
       )}
       <form
-        className={cx("flex items-end gap-1 bg-raised p-1.5", replyTo ? "rounded-b-[12px]" : "rounded-[12px]")}
+        className={cx("flex items-end gap-1 bg-raised p-1.5 focus-within:ring-2 focus-within:ring-accent", replyTo ? "rounded-b-[12px]" : "rounded-[12px]")}
         onSubmit={(e) => {
           e.preventDefault();
           send();
@@ -411,14 +530,24 @@ function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply,
         >
           <StickerIcon size={22} weight="fill" />
         </button>
+        <button
+          type="button"
+          onClick={() => setEmojiPicker(true)}
+          className="grid size-10 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text"
+          aria-label="Ielikt emoji"
+        >
+          <Smiley size={22} weight="fill" />
+        </button>
         <label htmlFor="composer" className="sr-only">
           Ziņa kanālā {channelName}
         </label>
         <textarea
           id="composer"
+          ref={fieldRef}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          {...emoji.fieldProps}
           onKeyDown={(e) => {
+            if (emoji.onKeyDown(e)) return;
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               send();
@@ -427,7 +556,7 @@ function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply,
           rows={1}
           maxLength={2000}
           placeholder={`Raksti #${channelName}`}
-          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 outline-none placeholder:text-muted"
+          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 outline-none placeholder:text-muted focus-visible:outline-none!"
         />
         <button
           type="submit"
@@ -439,7 +568,7 @@ function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply,
         </button>
       </form>
       <p className="mt-1 hidden px-1 text-xs text-muted md:block">
-        <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow.
+        <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow. <kbd className="font-mono">:uguns</kbd> un Enter ieliek 🔥.
       </p>
       <Sheet open={picker} onClose={() => setPicker(false)} title="Sūtīt uzlīmi">
         <StickerGrid
@@ -450,6 +579,7 @@ function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply,
           }}
         />
       </Sheet>
+      <EmojiSheet open={emojiPicker} onClose={() => setEmojiPicker(false)} onPick={insertEmoji} />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import "server-only";
 import { getSession } from "@/lib/data/me";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ReactionCount } from "@/components/emoji/EmojiReactions";
 
 export type ForumSort = "aktivas" | "jaunas" | "balsis";
 
@@ -23,6 +25,7 @@ interface CommentShape {
 }
 
 // Tēmas grupā. Viesis lasa caur skatu public_posts, ienācis caur RLS.
+// posts un profiles saista divi ceļi: posts.author_id un tabula votes. Bez nosaukta ceļa PostgREST atbild 300 (PGRST201).
 export async function getTopics(clubId: string, sort: ForumSort, tag?: string): Promise<TopicRow[]> {
   const { sb, user } = await getSession();
   let rows: TopicRow[] = [];
@@ -30,7 +33,7 @@ export async function getTopics(clubId: string, sort: ForumSort, tag?: string): 
   if (user) {
     let q = sb
       .from("posts")
-      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles(username), comments(created_at)")
+      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles!posts_author_id_fkey(username), comments(created_at)")
       .eq("club_id", clubId)
       .limit(80);
     if (tag) q = q.contains("tags", [tag]);
@@ -85,12 +88,60 @@ export interface CommentRow {
   created_at: string;
 }
 
+export interface TopicReactions {
+  post: ReactionCount[];
+  comments: Record<string, ReactionCount[]>;
+}
+
+type ReactionRow = { post_id: string | null; comment_id: string | null; emoji: string; n: number; mine: boolean };
+
+function groupReactions(rows: ReactionRow[]): TopicReactions {
+  const out: TopicReactions = { post: [], comments: {} };
+  for (const r of rows) {
+    const count = { emoji: r.emoji, n: r.n, mine: r.mine };
+    if (r.post_id) out.post = [...out.post, count];
+    else if (r.comment_id) out.comments = { ...out.comments, [r.comment_id]: [...(out.comments[r.comment_id] ?? []), count] };
+  }
+  return out;
+}
+
+// Emoji reakcijas tēmai un tās atbildēm. Ienācis lasa tabulu caur RLS, viesis skaitus no skata public_emoji_reactions.
+async function getTopicReactions(sb: SupabaseClient, postId: string, commentIds: string[], userId?: string): Promise<TopicReactions> {
+  // Divi vaicājumi pa mērķa veidu. Viens `.or()` ar 200 atbilžu ID pārsniegtu URL garumu.
+  const table = userId ? "emoji_reactions" : "public_emoji_reactions";
+  const columns = userId ? "post_id, comment_id, emoji, user_id" : "post_id, comment_id, emoji, n";
+  // Stabila secība: pirmā pievienotā emoji pirmā. Viesa skatā laika nav, tur pēc emoji.
+  const order = userId ? "created_at" : "emoji";
+  const [onPost, onComments] = await Promise.all([
+    sb.from(table).select(columns).eq("post_id", postId).order(order),
+    commentIds.length ? sb.from(table).select(columns).in("comment_id", commentIds).order(order) : Promise.resolve({ data: [], error: null }),
+  ]);
+  const error = onPost.error ?? onComments.error;
+  if (error) console.error("getTopicReactions", error.message);
+  const rows = [...(onPost.data ?? []), ...(onComments.data ?? [])] as unknown as Array<{
+    post_id: string | null;
+    comment_id: string | null;
+    emoji: string;
+    user_id?: string;
+    n?: number;
+  }>;
+  if (!userId) return groupReactions(rows.map((r) => ({ post_id: r.post_id, comment_id: r.comment_id, emoji: r.emoji, n: r.n ?? 0, mine: false })));
+
+  const byKey = new Map<string, ReactionRow>();
+  for (const r of rows) {
+    const key = `${r.post_id ?? r.comment_id}|${r.emoji}`;
+    const prev = byKey.get(key) ?? { post_id: r.post_id, comment_id: r.comment_id, emoji: r.emoji, n: 0, mine: false };
+    byKey.set(key, { ...prev, n: prev.n + 1, mine: prev.mine || r.user_id === userId });
+  }
+  return groupReactions([...byKey.values()]);
+}
+
 export async function getTopic(postId: string) {
   const { sb, user } = await getSession();
   if (user) {
     const { data: post } = await sb
       .from("posts")
-      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles(username, avatar_url)")
+      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles!posts_author_id_fkey(username, avatar_url)")
       .eq("id", postId)
       .maybeSingle();
     if (!post) return null;
@@ -99,7 +150,9 @@ export async function getTopic(postId: string) {
       sb.from("votes").select("value").eq("post_id", postId).eq("user_id", user.id).maybeSingle(),
     ]);
     const author = post.profiles as unknown as { username: string; avatar_url: string | null } | null;
+    const reactions = await getTopicReactions(sb, post.id, (comments ?? []).map((c) => c.id), user.id);
     return {
+      reactions,
       post: { ...post, author: author?.username ?? "kāds", avatar_url: author?.avatar_url ?? null, my_vote: (vote?.value as number) ?? 0 },
       comments: (comments ?? []).map((c) => {
         const a = c.profiles as unknown as { username: string; avatar_url: string | null } | null;
@@ -110,7 +163,9 @@ export async function getTopic(postId: string) {
   const { data: post } = await sb.from("public_posts").select("id, club_id, title, body, tags, score, author, created_at").eq("id", postId).maybeSingle();
   if (!post) return null;
   const { data: comments } = await sb.from("public_comments").select("id, parent_id, author, body, created_at").eq("post_id", postId).order("created_at");
+  const reactions = await getTopicReactions(sb, post.id, (comments ?? []).map((c) => c.id));
   return {
+    reactions,
     post: { ...post, author_id: null, avatar_url: null, my_vote: 0 },
     comments: (comments ?? []).map((c) => ({ ...c, author_id: null, avatar_url: null })) as CommentRow[],
   };

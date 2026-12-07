@@ -10,6 +10,7 @@ import { DEMO_QUESTS } from "./demo/data-quests";
 import type { Ctx } from "./demo/context";
 import { createUsers, nudgeBaseEvents, placeCoverStickers, setupClubs, setupEvents, setupProfiles } from "./demo/seed-people";
 import { seedChat, seedForum, seedReports } from "./demo/seed-content";
+import { seedEmojiReactions } from "./demo/seed-reactions";
 import { seedBackup, seedPastXp, seedPrizes, seedQuestHistory, seedQuests, seedRaffle, seedShips } from "./demo/seed-economy";
 import { resetRandom } from "./demo/rand";
 
@@ -37,6 +38,9 @@ async function seedAll(ctx: Ctx): Promise<void> {
   console.log(`Izlozes dalībnieki: ${await seedRaffle(ctx)}`);
   await seedBackup(ctx);
   console.log(`Uzlīmes uz vākiem: ${await placeCoverStickers(ctx)}`);
+  // Pēdējais solis, lai nejaušības secība iepriekšējiem soļiem paliek tāda pati kā līdz šim.
+  const emoji = await seedEmojiReactions(ctx.db, ctx.now);
+  console.log(`Emoji reakcijas: ${emoji.message} ziņām, ${emoji.post} tēmām, ${emoji.comment} atbildēm`);
 }
 
 // Atbilžu saraksts cilvēkam: tikai uzdevumi, kuru hash sakrīt ar šī faila atbildēm.

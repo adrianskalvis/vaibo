@@ -49,6 +49,12 @@ function impersonation(f: Fixture): Spec[] {
       action: () => a.from("message_reactions").insert({ message_id: own.messageId, user_id: v, sticker_id: f.stickerId }),
     },
     {
+      name: "insert emoji reaction as victim",
+      sql: "select count(*) from emoji_reactions where message_id = $1 and user_id = $2",
+      params: [own.messageId, v],
+      action: () => a.from("emoji_reactions").insert({ message_id: own.messageId, user_id: v, emoji: "🔥" }),
+    },
+    {
       name: "insert vote as victim",
       sql: "select count(*) from votes where post_id = $1 and user_id = $2",
       params: [own.postId, v],
@@ -87,6 +93,30 @@ function privateClubWrites(f: Fixture): Spec[] {
       sql: "select count(*) from message_reactions where message_id = $1 and user_id = $2",
       params: [p.messageId, me],
       action: () => a.from("message_reactions").insert({ message_id: p.messageId, user_id: me, sticker_id: f.stickerId }),
+    },
+    {
+      name: "insert emoji reaction on private message",
+      sql: "select count(*) from emoji_reactions where message_id = $1 and user_id = $2",
+      params: [p.messageId, me],
+      action: () => a.from("emoji_reactions").insert({ message_id: p.messageId, user_id: me, emoji: "🔥" }),
+    },
+    {
+      name: "insert emoji reaction on private post",
+      sql: "select count(*) from emoji_reactions where post_id = $1 and user_id = $2",
+      params: [p.postId, me],
+      action: () => a.from("emoji_reactions").insert({ post_id: p.postId, user_id: me, emoji: "🔥" }),
+    },
+    {
+      name: "insert emoji reaction on private comment",
+      sql: "select count(*) from emoji_reactions where comment_id = $1 and user_id = $2",
+      params: [p.commentId, me],
+      action: () => a.from("emoji_reactions").insert({ comment_id: p.commentId, user_id: me, emoji: "🔥" }),
+    },
+    {
+      name: "delete victim emoji reactions in private club",
+      sql: "select count(*) from emoji_reactions where user_id = $1",
+      params: [f.victimId],
+      action: () => a.from("emoji_reactions").delete().eq("user_id", f.victimId),
     },
     {
       name: "insert vote on private post",
@@ -255,6 +285,24 @@ function ownClubAbuse(f: Fixture): Spec[] {
       action: () => a.from("posts").update({ score: FAKE_SCORE }).eq("id", own.postId),
     },
     {
+      name: "update emoji of own emoji reaction",
+      sql: "select emoji, created_at from emoji_reactions where id = $1",
+      params: [f.ownEmojiReactionId],
+      action: () => a.from("emoji_reactions").update({ emoji: "💀" }).eq("id", f.ownEmojiReactionId),
+    },
+    {
+      name: "insert emoji reaction with is_demo = true",
+      sql: "select count(*) from emoji_reactions where message_id = $1 and is_demo",
+      params: [own.messageId],
+      action: () => a.from("emoji_reactions").insert({ message_id: own.messageId, user_id: f.attackerId, emoji: "🎉", is_demo: true }),
+    },
+    {
+      name: "insert emoji reaction with text instead of emoji",
+      sql: "select count(*) from emoji_reactions where message_id = $1 and user_id = $2",
+      params: [own.messageId, f.attackerId],
+      action: () => a.from("emoji_reactions").insert({ message_id: own.messageId, user_id: f.attackerId, emoji: "<b>x</b>" }),
+    },
+    {
       name: "club admin reassigns post author to victim",
       sql: "select author_id from posts where id = $1",
       params: [own.postId],
@@ -302,6 +350,12 @@ export function anonWrites(f: Fixture): Attempt[] {
       sql: "select count(*) from posts where title = $1",
       params: [marker],
       action: () => n.from("posts").insert({ club_id: f.mainClubId, author_id: f.victimId, title: marker, body: "x" }),
+    },
+    {
+      name: "anon insert emoji reaction",
+      sql: "select count(*) from emoji_reactions where message_id = $1",
+      params: [f.ownClub.messageId],
+      action: () => n.from("emoji_reactions").insert({ message_id: f.ownClub.messageId, user_id: f.victimId, emoji: "🔥" }),
     },
     {
       name: "anon update victim profile",

@@ -26,6 +26,13 @@ export interface ChatReaction {
   sticker_id: string;
 }
 
+export interface ChatEmojiReaction {
+  id: string;
+  message_id: string;
+  user_id: string;
+  emoji: string;
+}
+
 const PAGE = 60;
 
 export async function getChatData(channelId: string) {
@@ -57,11 +64,20 @@ export async function getChatData(channelId: string) {
     .reverse();
 
   const ids = messages.map((m) => m.id);
-  const { data: reactions } = ids.length
-    ? await sb.from("message_reactions").select("message_id, user_id, sticker_id").in("message_id", ids)
-    : { data: [] as ChatReaction[] };
+  const [{ data: reactions }, { data: emojiReactions, error: emojiError }] = ids.length
+    ? await Promise.all([
+        sb.from("message_reactions").select("message_id, user_id, sticker_id").in("message_id", ids),
+        sb.from("emoji_reactions").select("id, message_id, user_id, emoji").in("message_id", ids).order("created_at"),
+      ])
+    : [{ data: [] as ChatReaction[] }, { data: [] as ChatEmojiReaction[], error: null }];
+  if (emojiError) console.error("getChatData emoji", emojiError.message);
 
-  return { messages, authors, reactions: (reactions ?? []) as ChatReaction[] };
+  return {
+    messages,
+    authors,
+    reactions: (reactions ?? []) as ChatReaction[],
+    emojiReactions: (emojiReactions ?? []) as ChatEmojiReaction[],
+  };
 }
 
 export async function getAllStickers(): Promise<Sticker[]> {

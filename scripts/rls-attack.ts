@@ -9,6 +9,7 @@ import { anonReads, attackerReads } from "./attack/cases-read";
 import { anonRpcs, attackerRpcs } from "./attack/cases-rpc";
 import { storageAttempts } from "./attack/cases-storage";
 import { anonWrites, attackerWrites } from "./attack/cases-write";
+import { emojiAttempts } from "./attack/cases-emoji";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -59,6 +60,8 @@ async function main(): Promise<number> {
       ...(await storageAttempts(fixture)),
       // Rakstīšana pēdējā: daži mēģinājumi (ja ir caurums) maina uzbrucēja tiesības savā grupā.
       ...attackerWrites(fixture),
+      // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.
+      ...emojiAttempts(fixture),
     ];
     const rows: Row[] = [];
     for (const attempt of attempts) {
