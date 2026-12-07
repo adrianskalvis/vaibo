@@ -13,6 +13,7 @@ export const metadata: Metadata = { title: "Mani pasākumi" };
 export default async function MyEventsPage() {
   const me = await getMe();
   const events = me ? await getMyEvents() : [];
+  // eslint-disable-next-line react-hooks/purity -- servera lapa renderējas vienreiz katram pieprasījumam
   const now = Date.now();
   const upcoming = events.filter((e) => new Date(e.starts_at).getTime() > now);
 

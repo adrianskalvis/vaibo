@@ -14,7 +14,8 @@ interface RegisterPanelProps {
   myStatus: "confirmed" | "waitlist" | null;
   myPosition: number | null;
   signedIn: boolean;
-  opensAt: string;
+  // Aprēķina serveris: pieprasījuma laiks, Vaibo+ biedri var pieteikties agrāk (datubāze pārbauda precīzi).
+  notOpen: boolean;
 }
 
 // "Iekšā" caur rpc_register. Skaitītājs mainās uzreiz, pēc tam salīdzina ar serveri.
@@ -24,7 +25,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const full = state.taken >= props.seats;
-  const notOpen = new Date(props.opensAt).getTime() > Date.now();
+  const notOpen = props.notOpen;
 
   const join = () =>
     start(async () => {

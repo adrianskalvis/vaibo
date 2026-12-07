@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { ArrowFatDown, ArrowFatUp } from "@phosphor-icons/react";
 import { vote } from "@/lib/actions/forum";
 import { cx } from "@/lib/cx";
@@ -15,7 +15,6 @@ interface VoteButtonsProps {
 }
 
 export function VoteButtons({ postId, score, myVote, canVote, vertical = true }: VoteButtonsProps) {
-  const reduce = useReducedMotion();
   const [state, setState] = useState({ score, mine: myVote });
   const [, start] = useTransition();
 
@@ -42,7 +41,7 @@ export function VoteButtons({ postId, score, myVote, canVote, vertical = true }:
       >
         <ArrowFatUp weight="fill" size={18} />
       </button>
-      <motion.span key={state.score} initial={reduce ? false : { scale: 1.3 }} animate={{ scale: 1 }} className="min-w-6 text-center text-sm font-bold tabular-nums">
+      <motion.span key={state.score} initial={{ scale: 1.3 }} animate={{ scale: 1 }} className="min-w-6 text-center text-sm font-bold tabular-nums">
         {state.score}
       </motion.span>
       <button

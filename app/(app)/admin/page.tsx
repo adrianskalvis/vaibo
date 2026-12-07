@@ -38,6 +38,7 @@ export default async function AdminPage() {
     getDemoCount(),
     getPendingShips(),
   ]);
+  // eslint-disable-next-line react-hooks/purity -- servera lapa renderējas vienreiz katram pieprasījumam
   const backupStale = !backup || !backup.ok || Date.now() - new Date(backup.finished_at).getTime() > BACKUP_STALE_HOURS * 3_600_000;
 
   return (

@@ -1,18 +1,17 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Lightning, Fire } from "@phosphor-icons/react";
 import { cx } from "@/lib/cx";
 
 // Skaitlis īsi palec, kad mainās.
 function Bump({ value }: { value: number }) {
-  const reduce = useReducedMotion();
   return (
     <span className="relative inline-flex overflow-hidden tabular-nums">
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
           key={value}
-          initial={reduce ? false : { y: -10, scale: 1.25 }}
+          initial={{ y: -10, scale: 1.25 }}
           animate={{ y: 0, scale: 1 }}
           exit={{ y: 10, opacity: 0 }}
           transition={{ type: "spring", stiffness: 500, damping: 22 }}

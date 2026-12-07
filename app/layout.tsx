@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { MotionProvider } from "@/components/MotionProvider";
 import { Bricolage_Grotesque, Lexend } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
@@ -32,7 +33,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const theme = (await cookies()).get("theme")?.value === "light" ? "light" : "dark";
   return (
     <html lang="lv" className={`${bricolage.variable} ${lexend.variable} ${theme} h-full`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <MotionProvider>{children}</MotionProvider>
+      </body>
     </html>
   );
 }

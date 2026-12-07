@@ -66,7 +66,9 @@ export async function getChatData(channelId: string) {
 
 export async function getAllStickers(): Promise<Sticker[]> {
   const { sb } = await getSession();
-  const { data } = await sb.from("stickers").select("id, slug, name, rarity, animated, plus_only, image_path").order("slug");
+  // Skats, lai katalogu redz arī viesis (sākumlapa). Tabula stickers viesim ir slēgta.
+  const { data, error } = await sb.from("public_stickers").select("id, slug, name, rarity, animated, plus_only, image_path").order("slug");
+  if (error) console.error("getAllStickers", error.message);
   return (data ?? []) as Sticker[];
 }
 

@@ -35,6 +35,8 @@ export function SearchPanel({ initialQuery, onClose }: { initialQuery: string; o
   };
 
   useEffect(() => {
+    // Meklē, kad mainās vaicājums. setLoading ir šīs pašas ielādes stāvoklis.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void run(initialQuery);
   }, [initialQuery]);
 

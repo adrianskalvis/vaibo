@@ -1,6 +1,6 @@
 import "server-only";
 import { getSession, levelFor } from "@/lib/data/me";
-import type { CoverItem } from "@/components/cover/LaptopCover";
+import type { CoverItem } from "@/lib/stickers";
 import type { CoverBg, Sticker } from "@/lib/types";
 
 export interface PublicProfile {

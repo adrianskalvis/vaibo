@@ -46,9 +46,10 @@ export function SeatMeter({ taken, seats, waitlist = 0, onColor = false, classNa
       >
         <motion.div
           className={cx("h-full rounded-full", onColor ? "bg-on-color" : full ? "bg-kirsis" : "bg-accent")}
-          initial={{ width: reduce ? `${ratio * 100}%` : 0 }}
+          // Sākums 0 gan serverī, gan klientā, lai hidratācija sakrīt. Samazinātai kustībai bez animācijas.
+          initial={{ width: 0 }}
           animate={{ width: `${ratio * 100}%` }}
-          transition={{ type: "spring", stiffness: 120, damping: 22 }}
+          transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 120, damping: 22 }}
         />
       </div>
     </div>

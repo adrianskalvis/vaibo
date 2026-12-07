@@ -64,7 +64,7 @@ export function Onboarding({ username, clubs, firstSticker }: OnboardingProps) {
       setStep(3);
     });
 
-  const slide = reduce ? {} : { initial: { x: 40, opacity: 0 }, animate: { x: 0, opacity: 1 }, exit: { x: -40, opacity: 0 } };
+  const slide = { initial: { x: 40, opacity: 0 }, animate: { x: 0, opacity: 1 }, exit: { x: -40, opacity: 0 } };
   const firstJoined = clubs.find((c) => joined.includes(c.id));
 
   return (

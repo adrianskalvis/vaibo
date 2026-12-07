@@ -151,7 +151,8 @@ async function EventDetail({ id, me }: { id: string; me: Me | null }) {
         myStatus={event.my_status}
         myPosition={event.my_position}
         signedIn={Boolean(me)}
-        opensAt={event.opens_at}
+        // eslint-disable-next-line react-hooks/purity -- servera lapa renderējas vienreiz katram pieprasījumam
+        notOpen={!me?.isPlus && new Date(event.opens_at).getTime() > Date.now()}
       />
       {event.description && (
         <section className="rounded-[20px] bg-surface p-5">

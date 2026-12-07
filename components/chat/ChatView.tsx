@@ -39,7 +39,9 @@ export function ChatView(props: ChatViewProps) {
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const authorsRef = useRef(authors);
-  authorsRef.current = authors;
+  useEffect(() => {
+    authorsRef.current = authors;
+  }, [authors]);
   const stickerById = useMemo(() => new Map(stickers.map((s) => [s.id, s])), [stickers]);
   const myStickers = useMemo(() => stickers.filter((s) => myStickerIds.includes(s.id)), [stickers, myStickerIds]);
 
@@ -282,7 +284,7 @@ function MessageRow(props: MessageRowProps) {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={s.image_path} alt="" width={20} height={20} className="size-5" />
-                  <motion.span key={c.n} initial={reduce ? false : { y: -6 }} animate={{ y: 0 }}>
+                  <motion.span key={c.n} initial={{ y: -6 }} animate={{ y: 0 }}>
                     {c.n}
                   </motion.span>
                 </motion.button>

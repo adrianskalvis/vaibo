@@ -2,19 +2,11 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { stickerSrc, tiltFor, type StickerArt } from "@/components/ui/Sticker";
+import { stickerSrc, defaultPlacement, type CoverItem } from "@/lib/stickers";
+
+export { defaultPlacement, type CoverItem };
 import type { CoverBg } from "@/lib/types";
 import { cx } from "@/lib/cx";
-
-export interface CoverItem {
-  sticker_id: string;
-  x: number;
-  y: number;
-  rotation: number;
-  scale: number;
-  z: number;
-  art: StickerArt;
-}
 
 export const COVER_COLORS: Record<CoverBg, string> = {
   nakts: "#2a2e55",
@@ -87,7 +79,7 @@ export function LaptopCover({ items, bg, editable, selected, onSelect, onMove, d
                 "--holo-mask": `url(${stickerSrc(item.art)})`,
               } as CSSProperties
             }
-            initial={dropIn && !reduce ? { y: -260, opacity: 0, rotate: item.rotation - 30, scale: 1.4 } : false}
+            initial={dropIn ? { y: -260, opacity: 0, rotate: item.rotation - 30, scale: 1.4 } : false}
             animate={{ y: 0, opacity: 1, rotate: item.rotation, scale: 1 }}
             transition={{ type: "spring", stiffness: 260, damping: 18, delay: dropIn ? 0.15 + i * 0.12 : 0 }}
             whileHover={editable && !reduce ? { scale: 1.06, rotate: item.rotation + 4 } : undefined}
@@ -115,19 +107,4 @@ export function LaptopCover({ items, bg, editable, selected, onSelect, onMove, d
         ))}
     </div>
   );
-}
-
-// Jaunas uzlīmes nokrīt netālu no centra, katra nedaudz citur.
-const SPOTS: Array<[number, number]> = [
-  [50, 50],
-  [30, 35],
-  [70, 62],
-  [28, 70],
-  [72, 30],
-  [50, 25],
-];
-
-export function defaultPlacement(art: StickerArt, index: number): Omit<CoverItem, "sticker_id"> {
-  const [x, y] = SPOTS[index % SPOTS.length];
-  return { x, y, rotation: tiltFor(art.slug), scale: 1, z: index, art };
 }

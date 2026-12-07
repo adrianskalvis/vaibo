@@ -14,9 +14,10 @@ export function NewEventButton({ clubId, clubSlug }: { clubId: string; clubSlug:
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(createEvent, null);
 
+  // Pēc veiksmīgas izveides logs aizveras, jo stāvoklis ir "ok". Nav setState efektā.
+  const shown = open && !state?.ok;
   useEffect(() => {
     if (state?.ok && state.data) {
-      setOpen(false);
       router.push(`/g/${clubSlug}/pasakumi/${state.data.id}`);
     }
   }, [state, clubSlug, router]);
@@ -27,7 +28,7 @@ export function NewEventButton({ clubId, clubSlug }: { clubId: string; clubSlug:
         <Plus weight="bold" size={16} aria-hidden />
         Jauns pasākums
       </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Jauns pasākums">
+      <Sheet open={shown} onClose={() => setOpen(false)} title="Jauns pasākums">
         <form action={action} className="space-y-3 pb-3">
           <input type="hidden" name="clubId" value={clubId} />
           <input type="hidden" name="clubSlug" value={clubSlug} />
