@@ -31,6 +31,11 @@ function requireKey(env: Map<string, string>, key: string): string {
   return value;
 }
 
+// Viena vērtība no .env.local testiem. Vērtību neizdrukā.
+export function envValue(key: string): string {
+  return requireKey(readEnv(), key);
+}
+
 export async function connectDb(): Promise<Client> {
   const url = requireKey(readEnv(), "SUPABASE_DB_URL");
   const host = new URL(url).hostname;

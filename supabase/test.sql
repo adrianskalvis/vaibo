@@ -257,3 +257,57 @@ insert into channels (club_id, kind, slug, name) values ((select id from clubs w
 select count(*) > 0 as public_ok from public_channels where club_id = (select id from clubs where slug = 'vtdt-web');
 select count(*) = 0 as private_hidden_ok from public_channels where club_id = (select id from clubs where slug = 'slepena-2');
 rollback;
+
+-- Jauns lietotājs no nodrošinātāja (migrācija v7). Lokāli auth shēmas nav, tāpēc auth.users ir makets.
+begin;
+create schema if not exists auth;
+create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb);
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+
+\echo '43. GitHub: segvārds no user_name, aizņemts vārds dabū piedēkli, avatārs no avatar_url'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a1', 'a@example.com',
+  '{"user_name":"Adrians","avatar_url":"https://avatars.githubusercontent.com/u/1"}', '{"provider":"github"}');
+select username ~ '^adrians-[0-9a-f]{4}$' and avatar_url = 'https://avatars.githubusercontent.com/u/1' as github_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a1';
+
+\echo '44. Discord: diskriminators #0 noņemts, garumzīmes pārveidotas, discord_id saglabāts'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a2', 'k@example.com',
+  '{"name":"Kaķītis#0","full_name":"Kaķītis","provider_id":"998877"}', '{"provider":"discord"}');
+select username = 'kakitis' and discord_id = '998877' as discord_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a2';
+
+\echo '45. Google: tikai pirmais vārds, uzvārds netiek publiskots, avatārs no picture'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a3', 'janis.berzins@example.com',
+  '{"full_name":"Jānis Bērziņš","picture":"https://lh3.googleusercontent.com/a/x"}', '{"provider":"google"}');
+select username ~ '^janis-[0-9a-f]{4}$' and username not like '%berzin%'
+       and avatar_url = 'https://lh3.googleusercontent.com/a/x' as google_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a3';
+
+\echo '46. Otrs konts ar to pašu Discord ID: profils izveidots, discord_id tukšs'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a4', 'k2@example.com',
+  '{"name":"citskakis#0","provider_id":"998877"}', '{"provider":"discord"}');
+select username = 'citskakis' and discord_id is null as dup_discord_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a4';
+
+\echo '47. Vārds tikai no emoji un bez e-pasta: segvārds vaibo-xxxxxx'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a5', null,
+  '{"full_name":"🦊🦊"}', '{"provider":"google"}');
+select username = 'vaibo-000000' as fallback_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a5';
+
+\echo '48. HTML segvārdā: paliek tikai atļautās zīmes'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a6', null,
+  '{"user_name":"<script>alert(1)</script>"}', '{"provider":"github"}');
+select username ~ '^[a-z0-9_.-]{2,32}$' and username not like '%<%' as html_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a6';
+\echo '49. Tikai e-pasts: segvārdā nav e-pasta daļas (vards.uzvards)'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a7', 'liga.ozola@example.com', '{}', '{"provider":"email"}');
+select username ~ '^vaibo-000000(-[0-9a-f]{4})?$' and username not like '%ozola%' as email_private_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a7';
+
+\echo '50. Discord bez name ar pilnu vārdu: tikai pirmais vārds'
+insert into auth.users values ('00000000-0000-0000-0000-0000000000a8', null,
+  '{"full_name":"Līga Ozola","provider_id":"112233"}', '{"provider":"discord"}');
+select username = 'liga' and discord_id = '112233' as discord_first_name_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000a8';
+rollback;

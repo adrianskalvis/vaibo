@@ -6,14 +6,14 @@ import { cleanupTestUsers } from "../scripts/test-cleanup";
 const username = `e2e-${Date.now().toString(36)}`;
 const MESSAGE = `sveiki no testa ${username}`;
 
-// Šodienas atbilde no demo skripta faila. Ja tās nav, tests pārbauda nepareizas atbildes kļūdu.
-function todaysAnswer(): string | null {
+// Atbilde uz parādīto jautājumu no demo skripta faila. Ja tās nav, tests pārbauda nepareizas atbildes kļūdu.
+// Meklē pēc jautājuma teksta: datubāze dienu maina UTC pusnaktī, Rīgā tas ir 02:00.
+function answerFor(question: string): string | null {
   const file = "scripts/demo-quest-answers.md";
-  if (!existsSync(file)) return null;
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Riga" }).format(new Date());
+  if (!existsSync(file) || !question.trim()) return null;
   const line = readFileSync(file, "utf8")
     .split("\n")
-    .find((l) => l.includes(today));
+    .find((l) => l.includes(`| ${question.trim()} |`));
   return line?.match(/`([^`]+)`/)?.[1] ?? null;
 }
 
@@ -78,10 +78,12 @@ test("viesis, ienākšana, grupa, čats, pasākums, uzdevums, balva, vāks", asy
 
   await test.step("šodienas uzdevums", async () => {
     await page.getByRole("button", { name: "Šodienas uzdevums" }).first().click();
-    const answer = todaysAnswer();
+    const dialog = page.getByRole("dialog");
+    // Otrā rindkopa ir jautājums (pirmā ir "Viens uzdevums dienā").
+    const question = await dialog.getByRole("paragraph").nth(1).innerText();
+    const answer = answerFor(question);
     await page.getByLabel("Tava atbilde").fill(answer ?? "noteikti-nepareizi");
     await page.getByRole("button", { name: "Iesniegt" }).click();
-    const dialog = page.getByRole("dialog");
     if (answer) await expect(dialog.getByRole("status")).toBeVisible();
     else await expect(dialog.getByRole("alert")).toBeVisible();
     await page.keyboard.press("Escape");

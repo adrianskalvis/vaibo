@@ -2,15 +2,22 @@
 
 import { createHmac } from "node:crypto";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { flags, serverEnv } from "@/lib/env";
 import { landingPath } from "@/lib/data/landing";
+import {
+  OAUTH_PROVIDERS,
+  PROVIDER_COOKIE,
+  PROVIDER_COOKIE_MAX_AGE_S,
+  getProviderStatus,
+  type OAuthProvider,
+} from "@/lib/auth/providers";
 
-const providers = z.enum(["discord", "github", "google"]);
-const SCOPES: Record<z.infer<typeof providers>, string | undefined> = {
+const providers = z.enum(OAUTH_PROVIDERS);
+const SCOPES: Record<OAuthProvider, string | undefined> = {
   // guilds.join ļauj pievienot lietotāju Vaibo Discord serverim
   discord: "identify email guilds.join",
   github: "read:user user:email",
@@ -18,6 +25,8 @@ const SCOPES: Record<z.infer<typeof providers>, string | undefined> = {
 };
 
 async function origin() {
+  // Produkcijā adrese nāk no konfigurācijas: x-forwarded-host galveni var viltot starpniekserveris.
+  if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_SITE_URL) return serverEnv.siteUrl;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "http";
@@ -26,7 +35,10 @@ async function origin() {
 
 export async function signInWith(provider: string) {
   const parsed = providers.safeParse(provider);
-  if (!parsed.success) redirect("/ienakt?kluda=nodrosinatajs");
+  if (!parsed.success) redirect("/ienakt/kluda?iemesls=nodrosinatajs");
+  // Izslēgtam nodrošinātājam Supabase atbildētu ar JSON {"code":400,...}. Uz turieni nesūtām.
+  const { enabled } = await getProviderStatus();
+  if (!enabled.has(parsed.data)) redirect(`/ienakt/kluda?iemesls=izslegts&kas=${parsed.data}`);
   const sb = await createClient();
   const { data, error } = await sb.auth.signInWithOAuth({
     provider: parsed.data,
@@ -34,8 +46,15 @@ export async function signInWith(provider: string) {
   });
   if (error || !data.url) {
     console.error("signInWith", parsed.data, error?.message);
-    redirect(`/ienakt?kluda=${parsed.data}`);
+    redirect(`/ienakt/kluda?iemesls=sakums&kas=${parsed.data}`);
   }
+  (await cookies()).set(PROVIDER_COOKIE, parsed.data, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: PROVIDER_COOKIE_MAX_AGE_S,
+    path: "/",
+  });
   redirect(data.url);
 }
 

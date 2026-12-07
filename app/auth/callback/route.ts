@@ -1,23 +1,46 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { addToGuild } from "@/lib/discord";
+import { reasonFromCallbackError, type SignInError } from "@/lib/auth/errors";
+import { PROVIDER_COOKIE } from "@/lib/auth/providers";
+
+const LOG_MAX_CHARS = 64;
 
 // OAuth atgriešanās: apmaina kodu pret sesiju. Discord lietotāju pievieno Vaibo serverim.
+// Katra kļūda ved uz /ienakt/kluda ar iemeslu. Nodrošinātāja kļūdas tekstu tālāk nedod.
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
+  const fail = (reason: SignInError) => {
+    const provider = request.cookies.get(PROVIDER_COOKIE)?.value;
+    const kas = provider ? `&kas=${encodeURIComponent(provider)}` : "";
+    const res = NextResponse.redirect(`${origin}/ienakt/kluda?iemesls=${reason}${kas}`);
+    res.cookies.delete(PROVIDER_COOKIE);
+    return res;
+  };
+
+  const providerError = searchParams.get("error");
+  if (providerError) {
+    // Vērtības nāk no URL: īsas un JSON formā, lai žurnālā nevar ielikt jaunas rindas.
+    const clip = (v: string | null) => JSON.stringify((v ?? "").slice(0, LOG_MAX_CHARS));
+    console.error("auth callback provider", clip(providerError), clip(searchParams.get("error_code")));
+    return fail(reasonFromCallbackError(providerError));
+  }
+
   const code = searchParams.get("code");
-  if (!code) return NextResponse.redirect(`${origin}/ienakt?kluda=kods`);
+  if (!code) return fail("kods");
 
   const sb = await createClient();
   const { data, error } = await sb.auth.exchangeCodeForSession(code);
   if (error || !data.session) {
     console.error("auth callback", error?.message);
-    return NextResponse.redirect(`${origin}/ienakt?kluda=sesija`);
+    return fail("sesija");
   }
 
   const { user, session } = data;
   if (user.app_metadata?.provider === "discord" && session.provider_token) {
     await addToGuild(String(user.user_metadata?.provider_id ?? ""), session.provider_token);
   }
-  return NextResponse.redirect(`${origin}/sakums`);
+  const res = NextResponse.redirect(`${origin}/sakums`);
+  res.cookies.delete(PROVIDER_COOKIE);
+  return res;
 }

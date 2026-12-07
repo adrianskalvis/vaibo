@@ -114,6 +114,19 @@ Sākta 07.12. 23:39, beidzas 08.12. 07:39. Darbs pēc `docs/NAKTS_CIKLS.md` un `
 
 Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, jo `docs/DIZAINS.md` sadaļa "Teksti" tās prasa tieši tādā formā.
 
+### Cikls 2 (no 23:51 līdz 00:06): punkts 2, ienākšana bez JSON kļūdām
+- Supabase šobrīd ieslēgti: Discord un GitHub (arī e-pasts). Google izslēgts, poga rāda "drīz". Pārbaudīts ar `GET /auth/v1/settings` un ar `/auth/v1/authorize`: Discord un GitHub atbild 302 uz nodrošinātāju, Google atbild 400 JSON.
+- Pogas pēc Supabase iestatījumiem (`lib/auth/providers.ts`, kešs 60 s). Serveris pārbauda vēlreiz `signInWith`.
+- Kļūdu lapa `/ienakt/kluda` ar 7 iemesliem un pogu "Ienākt vēlreiz". Callback `?error=`, bez koda un ar nederīgu kodu ved uz to. `proxy.ts` pārsūta `/?code=` un `/?error=` uz callback (Supabase Site URL rezerves ceļš).
+- Migrācija v7 `handle_new_user`: Discord bez `#0`, Google tikai pirmais vārds, e-pasta daļa vairs netiek ņemta segvārdam. Palaista Supabase. OAuth lietotāju vēl nav (41 e-pasta konts), tāpēc vecus segvārdus nevajag pārdēvēt.
+- `drosibas-audits`: 0 kritisku un augstu. Izlaboti 4: Discord vārda uzvārds, e-pasta segvārds, žurnāla garums, `redirectTo` produkcijā no `NEXT_PUBLIC_SITE_URL`. Ieteikums `search_path = ''` neizdevās: profiles trigeris, kas pievieno galvenajai grupai, to manto un neatrod `club_members`. Palika `search_path = public`.
+- `db-test.sh` tagad krīt arī uz pārtrauktu transakciju. Pirms tam tukšs `search_path` lauza 8 testus, bet kopsavilkums rādīja 0 kļūdu.
+- `tekstu-redaktors` pārrakstīja 9 tekstus, `dizaina-qa` atrada 5 sīkumus, 4 izlaboti (atzīme 8 px stūri, uzlīme "kafija" "404" vietā, testa saite 44 px, gaišā režīma ekrānuzņēmumi). Kontrasts vismaz 5,88:1.
+- `e2e/flow.spec.ts` krita 00:03: dienas uzdevums datubāzē mainās UTC pusnaktī, tests rēķināja Rīgas datumu. Tests tagad meklē atbildi pēc parādītā jautājuma. Pati kļūda (lietotājs no 00:00 līdz 02:00 redz vakardienas uzdevumu) pierakstīta BACKLOG K sadaļā.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run test:e2e` 3 no 3, `npm run db:test` 0 kļūdu (testi no 43 līdz 50 jauni).
+- Dokumentācija: `IZMAINAS.md` 3. nodaļa, attēli no 6 līdz 10.
+- Nav pārbaudīts: Supabase redirect saraksts. Management API vajag CLI atslēgu no macOS Keychain, un Keychain prasīja apstiprinājumu ekrānā.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
@@ -121,4 +134,6 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - `npx vercel login`, ja gribi priekšskatījumu.
 - Discord, GitHub, Google OAuth atslēgas pēc `docs/DISCORD_SETUP.md`. Callback: `https://elsqsvmolqmyyruogkau.supabase.co/auth/v1/callback`.
 - GitHub repozitorijā: secret `SUPABASE_DB_URL` (sesijas pooler, ar jauno paroli) un variable `BACKUP_ENABLED=true`, lai ieslēgtos ikdienas `pg_dump`.
+- Supabase Dashboard, Authentication, URL Configuration: pārbaudi, ka Redirect URLs sarakstā ir `http://localhost:3000/**`. Naktī to nevarēja nolasīt. Ja nav un Site URL ir `http://localhost:3000`, ienākšana strādā caur `/` rezerves ceļu.
+- Google ienākšana: Supabase Authentication, Providers, Google (Client ID un Secret no Google Cloud). Līdz tam poga rāda "drīz".
 - Sevi padarīt par globālo administratoru: Supabase SQL logā `update profiles set is_global_admin = true where username = 'tavs_segvards';`.

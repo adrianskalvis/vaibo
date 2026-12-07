@@ -28,10 +28,5 @@ export const flags = {
   stripe: isTestStripeKey(serverEnv.stripeSecretKey),
   stripeWebhook: Boolean(serverEnv.stripeWebhookSecret),
   giphy: Boolean(serverEnv.giphyKey),
-  oauth: {
-    discord: Boolean(process.env.DISCORD_CLIENT_ID),
-    github: Boolean(process.env.GITHUB_CLIENT_ID),
-    google: Boolean(process.env.GOOGLE_CLIENT_ID),
-  },
   devLogin: process.env.NODE_ENV === "development",
 };

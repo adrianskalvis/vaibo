@@ -45,8 +45,10 @@ psql_test -f "$ROOT/supabase/test.sql" 2>&1 | tee "$OUT"
 
 FAILS="$(grep -E '^[ tf|]+$' "$OUT" | grep -c 'f' || true)"
 ERRORS="$(grep -c 'ERROR:' "$OUT" || true)"
+# Pārtraukta transakcija nozīmē, ka testi pēc kļūdas neizdrukāja rezultātu. Bez šīs pārbaudes tie izskatītos zaļi.
+ABORTED="$(grep -c 'current transaction is aborted' "$OUT" || true)"
 echo
-echo "Kopsavilkums: f rezultāti: $FAILS, ERROR rindas: $ERRORS (kļūdas testos ar 'jābūt kļūdai' ir gaidītas)"
-if [ "$FAILS" -gt 0 ]; then
+echo "Kopsavilkums: f rezultāti: $FAILS, pārtrauktas transakcijas: $ABORTED, ERROR rindas: $ERRORS (kļūdas testos ar 'jābūt kļūdai' ir gaidītas)"
+if [ "$FAILS" -gt 0 ] || [ "$ABORTED" -gt 0 ]; then
   exit 1
 fi

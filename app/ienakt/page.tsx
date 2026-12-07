@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { DiscordLogo, GithubLogo, GoogleLogo } from "@phosphor-icons/react/dist/ssr";
 import { signInWith } from "@/lib/actions/auth";
 import { flags } from "@/lib/env";
+import { getProviderStatus } from "@/lib/auth/providers";
 import { getMe, getSession } from "@/lib/data/me";
 import { landingPath } from "@/lib/data/landing";
 import { Sticker } from "@/components/ui/Sticker";
@@ -16,19 +17,13 @@ const PROVIDERS = [
   { id: "google", label: "Ienākt ar Google", Icon: GoogleLogo, className: "bg-raised text-text" },
 ] as const;
 
-const ERRORS: Record<string, string> = {
-  discord: "Discord ienākšana vēl nav ieslēgta. Pamēģini citu pogu.",
-  github: "GitHub ienākšana vēl nav ieslēgta. Pamēģini citu pogu.",
-  google: "Google ienākšana vēl nav ieslēgta. Pamēģini citu pogu.",
-  sesija: "Ienākšana neizdevās. Pamēģini vēlreiz.",
-  kods: "Ienākšana tika pārtraukta. Pamēģini vēlreiz.",
-};
+const BUTTON = "flex min-h-16 w-full items-center justify-center gap-3 rounded-[12px] text-lg font-semibold";
 
-export default async function SignInPage({ searchParams }: PageProps<"/ienakt">) {
+export default async function SignInPage() {
   const me = await getMe();
   if (me) redirect(await landingPath((await getSession()).sb, me.id));
-  const { kluda } = await searchParams;
-  const error = typeof kluda === "string" ? ERRORS[kluda] : undefined;
+  const { enabled, reachable } = await getProviderStatus();
+  const error = reachable ? null : "Neizdevās pārbaudīt, kuras pogas strādā. Pārlādē lapu pēc minūtes.";
 
   return (
     <main className="relative grid min-h-dvh place-items-center overflow-hidden px-5 py-10">
@@ -58,19 +53,28 @@ export default async function SignInPage({ searchParams }: PageProps<"/ienakt">)
           </p>
         )}
         <div className="mt-8 space-y-3">
-          {PROVIDERS.map(({ id, label, Icon, className }) => (
-            <form key={id} action={signInWith.bind(null, id)}>
-              <button className={`flex min-h-16 w-full items-center justify-center gap-3 rounded-[12px] text-lg font-semibold transition-transform active:scale-[0.98] ${className}`}>
+          {PROVIDERS.map(({ id, label, Icon, className }) =>
+            enabled.has(id) ? (
+              <form key={id} action={signInWith.bind(null, id)}>
+                <button className={`${BUTTON} transition-transform active:scale-[0.98] ${className}`}>
+                  <Icon weight="fill" size={26} aria-hidden />
+                  {label}
+                </button>
+              </form>
+            ) : (
+              // Izslēgts Supabase: poga redzama, bet nav spiežama, lai neatvērtu JSON kļūdu.
+              <button key={id} type="button" disabled className={`${BUTTON} cursor-not-allowed bg-surface text-muted`}>
                 <Icon weight="fill" size={26} aria-hidden />
                 {label}
+                <span className="rounded-[8px] bg-raised px-2 py-0.5 text-xs font-semibold">drīz</span>
               </button>
-            </form>
-          ))}
+            ),
+          )}
         </div>
         {flags.devLogin && (
           <p className="mt-6 text-center text-sm text-muted">
             Izstrādē:{" "}
-            <Link href="/dev-login" className="font-semibold text-text underline">
+            <Link href="/dev-login" className="inline-flex min-h-11 items-center font-semibold text-text underline">
               testa ienākšana
             </Link>
           </p>
