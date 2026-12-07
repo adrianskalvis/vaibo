@@ -1,0 +1,11 @@
+{
+  "name": "Vaibo",
+  "short_name": "Vaibo",
+  "description": "Grupas jauniešiem, kas programmē.",
+  "lang": "lv",
+  "start_url": "/sakums",
+  "display": "standalone",
+  "background_color": "#15172b",
+  "theme_color": "#15172b",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

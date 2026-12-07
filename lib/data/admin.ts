@@ -1,0 +1,141 @@
+import "server-only";
+import { getSession } from "@/lib/data/me";
+import type { ClubColor } from "@/lib/types";
+
+// Visus vaicājumus aizsargā RLS (is_global_admin). Lapa papildus pārbauda lomu.
+
+export interface ReportRow {
+  id: string;
+  target_type: "post" | "comment" | "profile" | "ship" | "message";
+  target_id: string;
+  reason: string;
+  created_at: string;
+  reporter: string;
+  preview: string;
+  href: string | null;
+}
+
+type Resolver = (ids: string[]) => Promise<Map<string, { preview: string; href: string | null }>>;
+
+async function resolvers(): Promise<Record<ReportRow["target_type"], Resolver>> {
+  const { sb } = await getSession();
+  const map = <T,>(rows: T[] | null, key: (r: T) => string, val: (r: T) => { preview: string; href: string | null }) =>
+    new Map((rows ?? []).map((r) => [key(r), val(r)]));
+  type ClubRef = { slug: string } | null;
+  return {
+    post: async (ids) => {
+      const { data } = await sb.from("posts").select("id, title, clubs(slug)").in("id", ids);
+      return map(data, (r) => r.id, (r) => ({ preview: r.title, href: `/g/${(r.clubs as unknown as ClubRef)?.slug}/forums/${r.id}` }));
+    },
+    comment: async (ids) => {
+      const { data } = await sb.from("comments").select("id, body, post_id, posts(clubs(slug))").in("id", ids);
+      return map(data, (r) => r.id, (r) => {
+        const slug = (r.posts as unknown as { clubs: ClubRef } | null)?.clubs?.slug;
+        return { preview: r.body, href: slug ? `/g/${slug}/forums/${r.post_id}` : null };
+      });
+    },
+    message: async (ids) => {
+      const { data } = await sb.from("messages").select("id, body, channels(slug, clubs(slug))").in("id", ids);
+      return map(data, (r) => r.id, (r) => {
+        const ch = r.channels as unknown as { slug: string; clubs: ClubRef } | null;
+        return { preview: r.body ?? "(uzlīme)", href: ch?.clubs ? `/g/${ch.clubs.slug}/${ch.slug}` : null };
+      });
+    },
+    profile: async (ids) => {
+      const { data } = await sb.from("profiles").select("id, username").in("id", ids);
+      return map(data, (r) => r.id, (r) => ({ preview: r.username, href: `/u/${r.username}` }));
+    },
+    ship: async (ids) => {
+      const { data } = await sb.from("ships").select("id, title, repo_url").in("id", ids);
+      return map(data, (r) => r.id, (r) => ({ preview: r.title, href: r.repo_url }));
+    },
+  };
+}
+
+export async function getOpenReports(): Promise<ReportRow[]> {
+  const { sb } = await getSession();
+  const { data, error } = await sb
+    .from("reports")
+    .select("id, target_type, target_id, reason, created_at, profiles!reports_reporter_id_fkey(username)")
+    .eq("status", "open")
+    .order("created_at")
+    .limit(50);
+  if (error) console.error("getOpenReports", error.message);
+  const rows = data ?? [];
+  const byType = Object.groupBy(rows, (r) => r.target_type as ReportRow["target_type"]);
+  const r = await resolvers();
+  const resolved = new Map<string, { preview: string; href: string | null }>();
+  await Promise.all(
+    Object.entries(byType).map(async ([type, list]) => {
+      const found = await r[type as ReportRow["target_type"]]((list ?? []).map((x) => x.target_id));
+      found.forEach((v, k) => resolved.set(k, v));
+    }),
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    target_type: row.target_type as ReportRow["target_type"],
+    target_id: row.target_id,
+    reason: row.reason,
+    created_at: row.created_at,
+    reporter: (row.profiles as unknown as { username: string } | null)?.username ?? "kāds",
+    preview: resolved.get(row.target_id)?.preview ?? "(izdzēsts)",
+    href: resolved.get(row.target_id)?.href ?? null,
+  }));
+}
+
+export interface CaptainClub {
+  id: string;
+  name: string;
+  slug: string;
+  color: ClubColor;
+  is_main: boolean;
+  admins: Array<{ id: string; username: string }>;
+}
+
+export async function getCaptains(): Promise<CaptainClub[]> {
+  const { sb } = await getSession();
+  const [{ data: clubs }, { data: admins }] = await Promise.all([
+    sb.from("clubs").select("id, name, slug, color, is_main").order("is_main", { ascending: false }).order("name"),
+    sb.from("club_members").select("club_id, user_id, profiles(username)").eq("role", "admin"),
+  ]);
+  return (clubs ?? []).map((c) => ({
+    ...(c as Omit<CaptainClub, "admins">),
+    admins: (admins ?? [])
+      .filter((a) => a.club_id === c.id)
+      .map((a) => ({ id: a.user_id as string, username: (a.profiles as unknown as { username: string } | null)?.username ?? "?" })),
+  }));
+}
+
+export interface PaymentRow {
+  id: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  paid_at: string;
+  username: string;
+}
+
+export async function getPayments(): Promise<PaymentRow[]> {
+  const { sb } = await getSession();
+  const { data } = await sb.from("payments").select("id, amount_cents, currency, status, paid_at, profiles(username)").order("paid_at", { ascending: false }).limit(20);
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    amount_cents: p.amount_cents,
+    currency: p.currency,
+    status: p.status,
+    paid_at: p.paid_at,
+    username: (p.profiles as unknown as { username: string } | null)?.username ?? "?",
+  }));
+}
+
+export async function getLastBackup() {
+  const { sb } = await getSession();
+  const { data } = await sb.from("backup_runs").select("finished_at, ok, size_bytes, note").order("finished_at", { ascending: false }).limit(1).maybeSingle();
+  return data as { finished_at: string; ok: boolean; size_bytes: number | null; note: string | null } | null;
+}
+
+export async function getDemoCount() {
+  const { sb } = await getSession();
+  const { count } = await sb.from("profiles").select("id", { count: "exact", head: true }).eq("is_demo", true);
+  return count ?? 0;
+}

@@ -16,7 +16,7 @@ const lexend = Lexend({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Vaibo", template: "%s · Vaibo" },
+  title: { default: "Vaibo", template: "%s | Vaibo" },
   description: "Grupas jauniešiem, kas programmē. Uztaisi projektu, dabū uzlīmi.",
   icons: { icon: "/icon.svg" },
   manifest: "/manifest.webmanifest",

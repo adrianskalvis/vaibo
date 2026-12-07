@@ -13,7 +13,7 @@ export function InviteForm({ initialCode = "" }: { initialCode?: string }) {
 
   return (
     <form
-      className="flex gap-2"
+      className="flex flex-wrap gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {

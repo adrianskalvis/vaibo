@@ -28,13 +28,24 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           Atrast vēl grupas
         </Link>
       </li>
+      {[
+        { href: "/balvas", label: "Balvas" },
+        { href: "/vaibo-plus", label: "Vaibo+" },
+        ...(me?.profile.is_global_admin ? [{ href: "/admin", label: "Administrēšana" }] : []),
+      ].map((l) => (
+        <li key={l.href}>
+          <Link href={l.href} className="flex min-h-14 items-center gap-3 rounded-[12px] px-2 font-semibold text-muted hover:bg-raised">
+            {l.label}
+          </Link>
+        </li>
+      ))}
     </ul>
   );
 
   return (
     <div className="flex h-dvh overflow-hidden">
       <div className="hidden shrink-0 md:block">
-        <ServerRail clubs={clubs} guest={!me} />
+        <ServerRail clubs={clubs} guest={!me} username={me?.profile.username} isAdmin={me?.profile.is_global_admin} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
       <MobileBar profileHref={me ? `/u/${me.profile.username}` : "/ienakt"} groupsPanel={groupsPanel} />
