@@ -140,7 +140,7 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Lēmums: Vaibo+ statuss ir publisks (`plus_until` lasāms visiem), tāpēc `is_plus` drīkst saukt jebkurš lietotājs.
 - Nekas neizdevās. Adrianam nekas jauns nav jādara.
 
-### Cikls 4 (no 00:27 līdz 01:10): punkts 3, emoji
+### Cikls 4 (no 00:27 līdz 01:07): punkts 3, emoji
 - Emoji izvēlne logā no apakšas: meklēšana latviski un angliski, 9 kategorijas, 24 nesen lietotās (pārlūka `localStorage`). 1811 emoji no `emojibase-data` 18.0.0, līdz Unicode 13.1, bez ādas toņiem. Dati ielādējas tikai pēc pirmās atvēršanas (apmēram 51 KB saspiesti).
 - `:uguns` vai `:fire` atver līdz 8 ieteikumiem, pabeigts `:fire:` uzreiz kļūst par 🔥. Strādā čatā, foruma atbildē un jaunā tēmā. 209 emoji ir latviski vārdi (`lib/emoji/lv.ts`).
 - Emoji reakcijas: čatā blakus uzlīmēm un reāllaikā, 3 ātrās reakcijas virs ziņas, foruma tēmai un katrai atbildei. Viesis redz skaitus. Ziņa ar 1 līdz 6 emoji ir lielāka.
