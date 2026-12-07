@@ -29,6 +29,8 @@ interface OnboardingProps {
 }
 
 const SUGGESTED = 3;
+// Galvenās grupas čats (seed.sql slug "vaibo"). /sakums ir maršruta apstrādātājs, uz to klientā nepārslēdzamies.
+const MAIN_CHAT = "/g/vaibo/cats";
 
 function suggest(clubs: SuggestedClub[], picked: string[]) {
   const score = (c: SuggestedClub) => c.interests.filter((i) => picked.includes(i)).length;
@@ -158,10 +160,10 @@ export function Onboarding({ username, clubs, firstSticker }: OnboardingProps) {
                   owned={[firstSticker]}
                   bg="nakts"
                   saveLabel="Pielīmēt"
-                  onSaved={() => router.push(firstJoined ? `/g/${firstJoined.slug}/cats` : "/sakums")}
+                  onSaved={() => router.push(firstJoined ? `/g/${firstJoined.slug}/cats` : MAIN_CHAT)}
                 />
               ) : (
-                <Button size="xl" onClick={() => router.push("/sakums")}>
+                <Button size="xl" onClick={() => router.push(MAIN_CHAT)}>
                   Uz grupām
                 </Button>
               )}

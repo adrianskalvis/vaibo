@@ -1,0 +1,52 @@
+# Rezerves kopija reizi diennaktī ar pg_dump. Izslēgta, līdz repozitorijā ir:
+#   secret   SUPABASE_DB_URL  (pooler savienojums, ports 5432)
+#   variable BACKUP_ENABLED = true
+# Kopija glabājas kā GitHub artefakts 14 dienas. Rezultātu ieraksta tabulā backup_runs,
+# un administrēšanas lapa to rāda.
+name: backup
+
+on:
+  schedule:
+    - cron: "15 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    if: ${{ vars.BACKUP_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Install pg_dump 17 (servera versija)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: pg_dump
+        id: dump
+        run: |
+          file="vaibo-$(date -u +%Y%m%d-%H%M).dump"
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --format=custom --no-owner --no-privileges --schema=public --file="$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c %s "$file")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.file }}
+          path: ${{ steps.dump.outputs.file }}
+          retention-days: 14
+
+      - name: Record result
+        if: always()
+        run: |
+          ok=${{ steps.dump.outcome == 'success' }}
+          size=${{ steps.dump.outputs.size || 0 }}
+          /usr/lib/postgresql/17/bin/psql "$DB_URL" -v ON_ERROR_STOP=1 -q \
+            -c "insert into backup_runs (ok, size_bytes, note) values ($ok, $size, 'GitHub Action ${{ github.run_id }}')"

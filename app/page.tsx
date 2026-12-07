@@ -14,6 +14,7 @@ import { getPrizes } from "@/lib/data/prizes";
 import { getPublicClubs } from "@/lib/data/clubs";
 import { getAllStickers } from "@/lib/data/chat";
 import { timeAgo } from "@/lib/format";
+import { landingPath } from "@/lib/data/landing";
 import { CLUB_COLORS, type ClubColor } from "@/lib/types";
 
 export const metadata: Metadata = {
@@ -65,7 +66,7 @@ export default async function Home() {
   const main = clubs.find((c) => c.is_main);
   const previewCover = heroArt.slice(0, 3).map((s, i) => ({ sticker_id: s.id, ...defaultPlacement(s, i) }));
   const holo = stickers.find((s) => s.rarity === "holo");
-  const primary = me ? { href: "/sakums", label: "Uz grupām" } : { href: "/ienakt", label: "Ienākt" };
+  const primary = me ? { href: await landingPath((await getSession()).sb, me.id), label: "Uz grupām" } : { href: "/ienakt", label: "Ienākt" };
 
   return (
     <div className="bg-bg">

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { flags, serverEnv } from "@/lib/env";
+import { landingPath } from "@/lib/data/landing";
 
 const providers = z.enum(["discord", "github", "google"]);
 const SCOPES: Record<z.infer<typeof providers>, string | undefined> = {
@@ -61,7 +62,7 @@ export async function devLogin(_: unknown, form: FormData): Promise<{ error: str
   const password = devPassword(email);
   const sb = await createClient();
 
-  let { error } = await sb.auth.signInWithPassword({ email, password });
+  let { data: session, error } = await sb.auth.signInWithPassword({ email, password });
   if (error) {
     const admin = createAdminClient();
     const created = await admin.auth.admin.createUser({
@@ -74,9 +75,12 @@ export async function devLogin(_: unknown, form: FormData): Promise<{ error: str
       console.error("devLogin create", created.error.message);
       return { error: "Neizdevās izveidot testa lietotāju." };
     }
-    ({ error } = await sb.auth.signInWithPassword({ email, password }));
-    if (error) return { error: "Neizdevās ienākt." };
+    ({ data: session, error } = await sb.auth.signInWithPassword({ email, password }));
+    if (error || !session.user) return { error: "Neizdevās ienākt." };
   }
+  // Servera darbība nevar pāradresēt uz maršruta apstrādātāju /sakums: klienta adrese paliktu /sakums,
+  // un nākamā darbība sūtītu POST uz GET maršrutu. Tāpēc galamērķi aprēķina šeit.
   const next = String(form.get("next") || "");
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/sakums");
+  const safeNext = next.startsWith("/") && !next.startsWith("//") && next !== "/sakums" ? next : null;
+  redirect(safeNext ?? (await landingPath(sb, session.user!.id)));
 }

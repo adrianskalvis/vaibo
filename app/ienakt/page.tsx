@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { DiscordLogo, GithubLogo, GoogleLogo } from "@phosphor-icons/react/dist/ssr";
 import { signInWith } from "@/lib/actions/auth";
 import { flags } from "@/lib/env";
-import { getMe } from "@/lib/data/me";
+import { getMe, getSession } from "@/lib/data/me";
+import { landingPath } from "@/lib/data/landing";
 import { Sticker } from "@/components/ui/Sticker";
 
 export const metadata: Metadata = { title: "Ienākt" };
@@ -24,7 +25,8 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function SignInPage({ searchParams }: PageProps<"/ienakt">) {
-  if (await getMe()) redirect("/sakums");
+  const me = await getMe();
+  if (me) redirect(await landingPath((await getSession()).sb, me.id));
   const { kluda } = await searchParams;
   const error = typeof kluda === "string" ? ERRORS[kluda] : undefined;
 
