@@ -1,0 +1,79 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getSession } from "@/lib/data/me";
+import { notifyDiscord } from "@/lib/discord";
+import { FORUM_TAGS } from "@/lib/forum-tags";
+import type { ActionResult } from "@/lib/types";
+
+const topicSchema = z.object({
+  clubId: z.uuid(),
+  clubSlug: z.string().regex(/^[a-z0-9-]{2,40}$/),
+  title: z.string().trim().min(3, "Virsrakstam vajag vismaz 3 zīmes.").max(140, "Virsraksts līdz 140 zīmēm."),
+  body: z.string().trim().min(10, "Pastāsti vairāk. Vismaz 10 zīmes.").max(5000, "Teksts līdz 5000 zīmēm."),
+  tags: z.array(z.enum(FORUM_TAGS)).min(1, "Izvēlies vismaz 1 birku.").max(3, "Ne vairāk kā 3 birkas."),
+});
+
+export async function createTopic(input: z.input<typeof topicSchema>): Promise<ActionResult<{ id: string }>> {
+  const parsed = topicSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Pārbaudi laukus." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { clubId, clubSlug, title, body, tags } = parsed.data;
+  const { data, error } = await sb.from("posts").insert({ club_id: clubId, author_id: user.id, title, body, tags }).select("id").single();
+  if (error) {
+    console.error("createTopic", error.message);
+    return { ok: false, error: error.code === "42501" ? "Rakstīt var tikai grupas biedri." : "Tēma netika saglabāta." };
+  }
+  const path = `/g/${clubSlug}/forums/${data.id}`;
+  await notifyDiscord("tēma", title, path);
+  revalidatePath(`/g/${clubSlug}/forums`);
+  return { ok: true, data: { id: data.id } };
+}
+
+const commentSchema = z.object({
+  postId: z.uuid(),
+  parentId: z.uuid().optional(),
+  body: z.string().trim().min(1, "Tukšu atbildi nevar sūtīt.").max(3000, "Atbilde līdz 3000 zīmēm."),
+  path: z.string().startsWith("/g/"),
+});
+
+export async function addComment(input: z.input<typeof commentSchema>): Promise<ActionResult> {
+  const parsed = commentSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Nepareizi dati." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { error } = await sb.from("comments").insert({
+    post_id: parsed.data.postId,
+    parent_id: parsed.data.parentId ?? null,
+    author_id: user.id,
+    body: parsed.data.body,
+  });
+  if (error) {
+    console.error("addComment", error.message);
+    return { ok: false, error: error.code === "42501" ? "Atbildēt var tikai grupas biedri." : "Atbilde netika saglabāta." };
+  }
+  revalidatePath(parsed.data.path);
+  return { ok: true };
+}
+
+const voteSchema = z.object({ postId: z.uuid(), value: z.union([z.literal(-1), z.literal(0), z.literal(1)]) });
+
+// Balss: 1, -1 vai 0 (noņemt). Rezultātu pārrēķina datubāzes trigeris.
+export async function vote(input: z.input<typeof voteSchema>): Promise<ActionResult> {
+  const parsed = voteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nepareizi dati." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { postId, value } = parsed.data;
+  const { error } =
+    value === 0
+      ? await sb.from("votes").delete().eq("post_id", postId).eq("user_id", user.id)
+      : await sb.from("votes").upsert({ post_id: postId, user_id: user.id, value });
+  if (error) {
+    console.error("vote", error.message);
+    return { ok: false, error: "Balsot var tikai grupas biedri." };
+  }
+  return { ok: true };
+}

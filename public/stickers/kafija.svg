@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><path id="h" fill-rule="evenodd" d="M134 98H150Q170 98 170 118V128Q170 148 150 148H134ZM134 110H148Q158 110 158 120V126Q158 136 148 136H134Z"/><path id="m" d="M42 82V148Q42 172 66 172H112Q136 172 136 148V82Z"/><ellipse id="t" cx="89" cy="82" rx="47" ry="12"/><path id="st" fill="none" d="M70 60C62 52 78 46 70 36M92 56C84 48 100 40 92 28M114 60C106 52 122 46 114 36"/></defs>
+<g transform="translate(100 100) scale(1.024) translate(-99.0 -100.0)">
+<g transform="translate(-7 0)">
+<g fill="#FFFFFF" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"><use href="#h"/><use href="#m"/><use href="#t"/><use href="#st"/></g>
+<g stroke="#15172B" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><use href="#h" fill="#FF5A7A"/><use href="#m" fill="#FF5A7A"/><use href="#t" fill="#F4F5FB"/><ellipse cx="89" cy="82" rx="38" ry="7" fill="#15172B"/><path d="M42 120H136V136H42Z" fill="#FFCB3D"/><use href="#st" stroke-width="6"/></g>
+<circle cx="74" cy="104" r="4.5" fill="#15172B"/><circle cx="104" cy="104" r="4.5" fill="#15172B"/>
+<path d="M83 108Q89 114 95 108" fill="none" stroke="#15172B" stroke-width="4" stroke-linecap="round"/>
+<path d="M54 98V150" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="1"/>
+</g>
+</g>
+</svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><path id="h" d="M45 36H89V58H111V36H155V58H177V102H155V124H133V146H111V168H89V146H67V124H45V102H23V58H45Z"/><clipPath id="c"><use href="#h"/></clipPath></defs>
+<g transform="translate(100 100) scale(0.966) translate(-100.0 -102.0)">
+<g fill="#FFFFFF" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="miter"><use href="#h"/></g>
+<use href="#h" fill="#FF5A7A"/>
+<g fill="#F4F5FB"><rect x="45" y="58" width="22" height="22"/><rect x="67" y="58" width="22" height="22"/><rect x="45" y="80" width="22" height="22"/></g>
+<g clip-path="url(#c)" stroke="#15172B" stroke-width="2.5"><path d="M45 30V170M67 30V170M89 30V170M111 30V170M133 30V170M155 30V170M20 58H180M20 80H180M20 102H180M20 124H180M20 146H180"/></g>
+<use href="#h" fill="none" stroke="#15172B" stroke-width="6" stroke-linejoin="miter"/>
+</g>
+</svg>

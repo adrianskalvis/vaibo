@@ -1,0 +1,37 @@
+// Visi vides mainīgie vienā vietā. Slepenās atslēgas lasa tikai serveris.
+import "server-only";
+
+const read = (name: string) => process.env[name]?.trim() || "";
+
+export const serverEnv = {
+  supabaseUrl: read("NEXT_PUBLIC_SUPABASE_URL"),
+  supabaseAnonKey: read("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
+  serviceRoleKey: read("SUPABASE_SERVICE_ROLE_KEY"),
+  discordBotToken: read("DISCORD_BOT_TOKEN"),
+  discordGuildId: read("DISCORD_GUILD_ID"),
+  discordWebhookUrl: read("DISCORD_WEBHOOK_URL"),
+  stripeSecretKey: read("STRIPE_SECRET_KEY"),
+  stripeWebhookSecret: read("STRIPE_WEBHOOK_SECRET"),
+  stripePricePlus: read("STRIPE_PRICE_VAIBO_PLUS"),
+  stackExchangeKey: read("STACKEXCHANGE_KEY"),
+  giphyKey: read("GIPHY_API_KEY"),
+  siteUrl: read("NEXT_PUBLIC_SITE_URL") || "http://localhost:3000",
+};
+
+const isTestStripeKey = (key: string) => key.startsWith("sk_test_") || key.startsWith("rk_test_");
+
+// Karogi: ja atslēgas nav, funkcija ir gatava, bet izslēgta.
+export const flags = {
+  discordBot: Boolean(serverEnv.discordBotToken && serverEnv.discordGuildId),
+  discordWebhook: serverEnv.discordWebhookUrl.startsWith("https://discord.com/api/webhooks/"),
+  // sk_live_ atslēgu nelietojam nekad
+  stripe: isTestStripeKey(serverEnv.stripeSecretKey),
+  stripeWebhook: Boolean(serverEnv.stripeWebhookSecret),
+  giphy: Boolean(serverEnv.giphyKey),
+  oauth: {
+    discord: Boolean(process.env.DISCORD_CLIENT_ID),
+    github: Boolean(process.env.GITHUB_CLIENT_ID),
+    google: Boolean(process.env.GOOGLE_CLIENT_ID),
+  },
+  devLogin: process.env.NODE_ENV === "development",
+};

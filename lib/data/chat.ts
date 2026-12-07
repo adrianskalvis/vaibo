@@ -1,0 +1,78 @@
+import "server-only";
+import { getSession } from "@/lib/data/me";
+import type { Sticker } from "@/lib/types";
+
+export interface ChatAuthor {
+  username: string;
+  avatar_url: string | null;
+  is_plus: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  channel_id: string;
+  author_id: string;
+  body: string | null;
+  sticker_id: string | null;
+  reply_to: string | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted_at: string | null;
+}
+
+export interface ChatReaction {
+  message_id: string;
+  user_id: string;
+  sticker_id: string;
+}
+
+const PAGE = 60;
+
+export async function getChatData(channelId: string) {
+  const { sb } = await getSession();
+  const { data: rows, error } = await sb
+    .from("messages")
+    .select("id, channel_id, author_id, body, sticker_id, reply_to, created_at, edited_at, deleted_at, profiles(username, avatar_url, plus_until)")
+    .eq("channel_id", channelId)
+    .order("created_at", { ascending: false })
+    .limit(PAGE);
+  if (error) console.error("getChatData", error.message);
+
+  const now = Date.now();
+  const authors: Record<string, ChatAuthor> = {};
+  const messages: ChatMessage[] = (rows ?? [])
+    .map((row) => {
+      const p = row.profiles as unknown as { username: string; avatar_url: string | null; plus_until: string | null } | null;
+      if (p) {
+        authors[row.author_id] = {
+          username: p.username,
+          avatar_url: p.avatar_url,
+          is_plus: Boolean(p.plus_until && new Date(p.plus_until).getTime() > now),
+        };
+      }
+      const { profiles: _ignored, ...message } = row;
+      void _ignored;
+      return message as ChatMessage;
+    })
+    .reverse();
+
+  const ids = messages.map((m) => m.id);
+  const { data: reactions } = ids.length
+    ? await sb.from("message_reactions").select("message_id, user_id, sticker_id").in("message_id", ids)
+    : { data: [] as ChatReaction[] };
+
+  return { messages, authors, reactions: (reactions ?? []) as ChatReaction[] };
+}
+
+export async function getAllStickers(): Promise<Sticker[]> {
+  const { sb } = await getSession();
+  const { data } = await sb.from("stickers").select("id, slug, name, rarity, animated, plus_only, image_path").order("slug");
+  return (data ?? []) as Sticker[];
+}
+
+export async function getMyStickerIds(): Promise<string[]> {
+  const { sb, user } = await getSession();
+  if (!user) return [];
+  const { data } = await sb.from("user_stickers").select("sticker_id").eq("user_id", user.id);
+  return (data ?? []).map((r) => r.sticker_id as string);
+}

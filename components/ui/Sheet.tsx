@@ -1,0 +1,79 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useId, type ReactNode } from "react";
+import { X } from "@phosphor-icons/react";
+
+interface SheetProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+}
+
+const spring = { type: "spring", stiffness: 420, damping: 36 } as const;
+
+// Logs, kas iebrauc no apakšas ar atsperi. Velc uz leju vai Esc, lai aizvērtu.
+export function Sheet({ open, onClose, title, children }: SheetProps) {
+  const titleId = useId();
+  const reduce = useReducedMotion();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center">
+          <motion.div
+            className="absolute inset-0 bg-black/50"
+            initial={{ opacity: reduce ? 1 : 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+          />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            className="relative w-full max-w-lg rounded-t-[20px] bg-surface pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:mb-6 sm:rounded-[20px]"
+            initial={{ y: reduce ? 0 : "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: reduce ? 0 : "100%" }}
+            transition={spring}
+            drag={reduce ? false : "y"}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.6 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 90 || info.velocity.y > 600) onClose();
+            }}
+          >
+            <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-raised" aria-hidden />
+            <div className="flex items-center justify-between px-5 pt-3 pb-2">
+              <h2 id={titleId} className="text-lg font-bold">
+                {title}
+              </h2>
+              <button
+                onClick={onClose}
+                className="grid size-11 place-items-center rounded-[12px] text-muted hover:bg-raised hover:text-text"
+                aria-label="Aizvērt"
+              >
+                <X size={20} weight="bold" />
+              </button>
+            </div>
+            <div className="max-h-[70vh] overflow-y-auto px-5 thin-scroll">{children}</div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}

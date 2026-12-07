@@ -1,0 +1,31 @@
+import { CalendarDots, ChatsCircle, Hash, RocketLaunch } from "@phosphor-icons/react/dist/ssr";
+import { StatusSlot } from "@/components/shell/StatusSlot";
+import { MobileChannels } from "@/components/club/MobileChannels";
+import type { Channel } from "@/lib/types";
+import type { ClubView } from "@/lib/data/clubs";
+
+const icons = { cats: Hash, forums: ChatsCircle, pasakumi: CalendarDots, projekti: RocketLaunch } as const;
+
+interface ClubHeaderProps {
+  club: ClubView;
+  channels: Channel[];
+  kanals: string;
+  title: string;
+  subtitle?: string;
+}
+
+// Kanāla galvene. 390 px: kanāli atveras kā Sheet no apakšas.
+export function ClubHeader({ club, channels, kanals, title, subtitle }: ClubHeaderProps) {
+  const Icon = icons[kanals as keyof typeof icons] ?? Hash;
+  return (
+    <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-line/50 bg-glass px-3 backdrop-blur-xl md:px-4">
+      <MobileChannels club={{ slug: club.slug, name: club.name, color: club.color }} channels={club.canRead ? channels : []}>
+        <Icon weight="fill" size={20} className="shrink-0 text-accent-ink" aria-hidden />
+        <span className="truncate font-display text-[17px] font-bold">{title}</span>
+      </MobileChannels>
+      {subtitle && <span className="hidden truncate text-sm text-muted lg:inline">{subtitle}</span>}
+      <span className="flex-1" />
+      <StatusSlot />
+    </header>
+  );
+}

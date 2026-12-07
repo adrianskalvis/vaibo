@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><path id="tl" d="M56 98H10L24 124L10 150H56Z"/><path id="tr" d="M144 98H190L176 124L190 150H144Z"/><rect id="bd" x="38" y="66" width="124" height="60" rx="4"/></defs>
+<g transform="translate(100 100) scale(0.825) translate(-102 -109)">
+<g transform="rotate(-6 100 104)">
+<g fill="#FFFFFF" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"><use href="#tl"/><use href="#tr"/><use href="#bd"/></g>
+<g stroke="#15172B" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><use href="#tl" fill="#FF5A7A"/><use href="#tr" fill="#FF5A7A"/><path d="M38 126L56 150V126Z M162 126L144 150V126Z" fill="#15172B"/><use href="#bd" fill="#FFCB3D"/></g>
+<g fill="none" stroke="#15172B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M62 92C60 89 57 88 55 88C50 88 48 91 48 94C48 100 62 98 62 105C62 108 59 110 55 110C52 110 49 109 48 106"/>
+<path d="M70 78V110M70 98C70 92 73 89 77 89C81 89 84 92 84 98V110"/>
+<path d="M93 93V110M101 89V122M101 99C101 93 104 89 109 89C114 89 117 93 117 99C117 105 114 110 109 110C104 110 101 106 101 99"/>
+<path d="M131 93V110M145 80V103C145 107 147 110 151 110H154M139 90H153"/>
+</g>
+<circle cx="93" cy="80" r="4.5" fill="#15172B"/><circle cx="131" cy="80" r="4.5" fill="#15172B"/>
+<path d="M48 75H120" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+</g>
+</g>
+</svg>

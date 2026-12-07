@@ -1,0 +1,52 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { CalendarCheck, Compass, SquaresFour, UserCircle } from "@phosphor-icons/react";
+import { Sheet } from "@/components/ui/Sheet";
+import { cx } from "@/lib/cx";
+
+interface MobileBarProps {
+  profileHref: string;
+  // Grupas un kanāli, ko rāda Sheet no apakšas.
+  groupsPanel: ReactNode;
+}
+
+// 390 px: apakšējā josla ar 4 vietām. "Grupas" atver kanālus kā Sheet no apakšas.
+export function MobileBar({ profileHref, groupsPanel }: MobileBarProps) {
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  const item = "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium";
+  const tone = (active: boolean) => (active ? "text-text" : "text-muted");
+
+  return (
+    <>
+      <nav
+        aria-label="Galvenā"
+        className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line/60 bg-glass pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      >
+        <button onClick={() => setOpen(true)} className={cx(item, tone(pathname.startsWith("/g/")))}>
+          <SquaresFour weight="fill" size={24} aria-hidden />
+          Grupas
+        </button>
+        <Link href="/atklat" className={cx(item, tone(pathname.startsWith("/atklat")))}>
+          <Compass weight="fill" size={24} aria-hidden />
+          Atklāt
+        </Link>
+        <Link href="/mani-pasakumi" className={cx(item, tone(pathname.startsWith("/mani-pasakumi")))}>
+          <CalendarCheck weight="fill" size={24} aria-hidden />
+          Pasākumi
+        </Link>
+        <Link href={profileHref} className={cx(item, tone(pathname.startsWith("/u/") || pathname === "/ienakt"))}>
+          <UserCircle weight="fill" size={24} aria-hidden />
+          Profils
+        </Link>
+      </nav>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Grupas un kanāli">
+        <div onClick={(e) => (e.target as HTMLElement).closest("a") && setOpen(false)}>{groupsPanel}</div>
+      </Sheet>
+    </>
+  );
+}

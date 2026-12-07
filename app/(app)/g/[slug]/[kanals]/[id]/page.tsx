@@ -1,0 +1,164 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { ArrowLeft, MapPin, CalendarDots } from "@phosphor-icons/react/dist/ssr";
+import { ClubHeader } from "@/components/club/ClubHeader";
+import { LockedClub } from "@/components/club/LockedClub";
+import { VoteButtons } from "@/components/forum/VoteButtons";
+import { CommentForm } from "@/components/forum/CommentForm";
+import { RegisterPanel } from "@/components/events/RegisterPanel";
+import { ReportButton } from "@/components/ReportButton";
+import { Avatar } from "@/components/ui/Avatar";
+import { ButtonLink } from "@/components/ui/Button";
+import { getChannels, getClub } from "@/lib/data/clubs";
+import { getMe, type Me } from "@/lib/data/me";
+import { getTopic } from "@/lib/data/forum";
+import { getEvent } from "@/lib/data/events";
+import type { ClubView } from "@/lib/data/clubs";
+import { formatLongDate, formatTime, timeAgo } from "@/lib/format";
+
+export async function generateMetadata({ params }: PageProps<"/g/[slug]/[kanals]/[id]">): Promise<Metadata> {
+  const { kanals, id } = await params;
+  if (!z.uuid().safeParse(id).success) return {};
+  if (kanals === "forums") return { title: (await getTopic(id))?.post.title ?? "Tēma" };
+  if (kanals === "pasakumi") return { title: (await getEvent(id))?.title ?? "Pasākums" };
+  return {};
+}
+
+export default async function DetailPage({ params }: PageProps<"/g/[slug]/[kanals]/[id]">) {
+  const { slug, kanals, id } = await params;
+  if (!["forums", "pasakumi"].includes(kanals) || !z.uuid().safeParse(id).success) notFound();
+  const club = await getClub(slug);
+  if (!club) notFound();
+  const [channels, me] = await Promise.all([getChannels(club.id), getMe()]);
+  const title = kanals === "forums" ? "forums" : "pasākumi";
+  const header = <ClubHeader club={club} channels={channels} kanals={kanals} title={title} />;
+  if (!club.canRead) {
+    return (
+      <>
+        {header}
+        <LockedClub club={club} signedIn={Boolean(me)} />
+      </>
+    );
+  }
+  return (
+    <>
+      {header}
+      <div className="mx-auto w-full max-w-3xl flex-1 px-3 py-4 md:px-6">
+        <Link href={`/g/${slug}/${kanals}`} className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted hover:text-text">
+          <ArrowLeft size={16} weight="bold" aria-hidden />
+          Atpakaļ
+        </Link>
+        {kanals === "forums" ? <Topic id={id} club={club} me={me} /> : <EventDetail id={id} me={me} />}
+      </div>
+    </>
+  );
+}
+
+async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | null }) {
+  const data = await getTopic(id);
+  if (!data || data.post.club_id !== club.id) notFound();
+  const { post, comments } = data;
+  const canWrite = Boolean(me && club.isMember);
+  const path = `/g/${club.slug}/forums/${post.id}`;
+  return (
+    <article>
+      <div className="flex gap-3 rounded-[20px] bg-surface p-4 md:p-5">
+        <VoteButtons postId={post.id} score={post.score} myVote={post.my_vote} canVote={canWrite} />
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <Avatar name={post.author} src={post.avatar_url} size={24} />
+            <Link href={`/u/${post.author}`} className="font-semibold text-text hover:underline">
+              {post.author}
+            </Link>
+            {timeAgo(post.created_at)}
+          </p>
+          <h1 className="mt-2 font-display text-2xl leading-tight font-extrabold md:text-3xl">{post.title}</h1>
+          <p className="mt-3 whitespace-pre-wrap break-words">{post.body}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-1.5">
+            {(post.tags ?? []).map((t: string) => (
+              <span key={t} className="rounded-[8px] bg-raised px-2 py-1 text-xs font-medium">
+                {t}
+              </span>
+            ))}
+            <span className="flex-1" />
+            {me && <ReportButton targetType="post" targetId={post.id} />}
+          </div>
+        </div>
+      </div>
+
+      <h2 className="mt-6 mb-3 font-display text-lg font-bold">
+        {comments.length} {comments.length === 1 ? "atbilde" : "atbildes"}
+      </h2>
+      <ol className="space-y-2">
+        {comments.map((c) => (
+          <li key={c.id} className="rounded-[20px] bg-surface p-4">
+            <p className="flex items-center gap-2 text-sm text-muted">
+              <Avatar name={c.author} src={c.avatar_url} size={24} />
+              <Link href={`/u/${c.author}`} className="font-semibold text-text hover:underline">
+                {c.author}
+              </Link>
+              {timeAgo(c.created_at)}
+              <span className="flex-1" />
+              {me && <ReportButton targetType="comment" targetId={c.id} compact />}
+            </p>
+            <p className="mt-2 whitespace-pre-wrap break-words">{c.body}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-4">
+        {canWrite ? (
+          <CommentForm postId={post.id} path={path} />
+        ) : me ? (
+          <p className="rounded-[20px] bg-surface p-4 text-sm text-muted">Atbildēt var grupas biedri. Spied &quot;Iekšā&quot; grupas joslā.</p>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 rounded-[20px] bg-surface p-4">
+            <p className="text-sm">Zini atbildi? Ienāc un uzraksti.</p>
+            <ButtonLink href="/ienakt" size="sm">
+              Ienākt
+            </ButtonLink>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+async function EventDetail({ id, me }: { id: string; me: Me | null }) {
+  const event = await getEvent(id);
+  if (!event) notFound();
+  return (
+    <article className="space-y-4">
+      <div data-color={event.club_color} className="rounded-[20px] bg-accent p-6 text-on-color md:p-8">
+        <p className="flex items-center gap-1.5 font-semibold opacity-80">
+          <CalendarDots weight="fill" size={16} aria-hidden />
+          {formatLongDate(event.starts_at)}, {formatTime(event.starts_at)}
+        </p>
+        <h1 className="mt-2 font-display text-3xl leading-tight font-extrabold md:text-5xl">{event.title}</h1>
+        {event.location && (
+          <p className="mt-3 flex items-center gap-1.5 font-medium opacity-80">
+            <MapPin weight="fill" size={16} aria-hidden />
+            {event.location}
+          </p>
+        )}
+      </div>
+      <RegisterPanel
+        eventId={event.id}
+        seats={event.seats}
+        taken={event.taken}
+        waitlist={event.waitlist}
+        myStatus={event.my_status}
+        myPosition={event.my_position}
+        signedIn={Boolean(me)}
+        opensAt={event.opens_at}
+      />
+      {event.description && (
+        <section className="rounded-[20px] bg-surface p-5">
+          <h2 className="mb-2 font-display text-lg font-bold">Ko darīsim</h2>
+          <p className="whitespace-pre-wrap">{event.description}</p>
+        </section>
+      )}
+    </article>
+  );
+}

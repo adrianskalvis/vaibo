@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><path id="b" fill="none" d="M48 108C48 40 152 40 152 108"/><rect id="l" x="26" y="104" width="38" height="66" rx="17"/><rect id="r" x="136" y="104" width="38" height="66" rx="17"/><rect id="pl" x="56" y="112" width="16" height="50" rx="8"/><rect id="pr" x="128" y="112" width="16" height="50" rx="8"/></defs>
+<g transform="translate(100 100) scale(1.0) translate(-100.0 -105.0)">
+<g fill="#FFFFFF" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"><use href="#b" stroke-width="58"/><use href="#pl"/><use href="#pr"/><use href="#l"/><use href="#r"/></g>
+<use href="#b" stroke="#15172B" stroke-width="35" stroke-linecap="round"/>
+<use href="#b" stroke="#7B5CFA" stroke-width="24" stroke-linecap="round"/>
+<g stroke="#15172B" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><use href="#pl" fill="#15172B"/><use href="#pr" fill="#15172B"/><use href="#l" fill="#FF5A7A"/><use href="#r" fill="#FF5A7A"/><path d="M45 104V90M155 104V90" fill="none" stroke-width="8"/></g>
+<path d="M62 70Q76 52 100 50" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+<path d="M36 122V148M146 122V148" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+</svg>

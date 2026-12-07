@@ -1,0 +1,46 @@
+import { notFound } from "next/navigation";
+import { Globe, LockSimple } from "@phosphor-icons/react/dist/ssr";
+import { ChannelList } from "@/components/shell/ChannelList";
+import { MembersBar } from "@/components/club/MembersBar";
+import { JoinButton } from "@/components/club/JoinButton";
+import { getChannels, getClub, getMembers } from "@/lib/data/clubs";
+import { getMe } from "@/lib/data/me";
+
+// Grupa: kanālu josla, saturs, biedru josla. Grupas krāsa iekrāso aktīvās vietas.
+export default async function ClubLayout({ children, params }: LayoutProps<"/g/[slug]">) {
+  const { slug } = await params;
+  const club = await getClub(slug);
+  if (!club) notFound();
+  const [channels, members, me] = await Promise.all([getChannels(club.id), getMembers(club.id), getMe()]);
+
+  return (
+    <div data-color={club.color} className="flex min-h-0 flex-1">
+      <aside className="hidden w-60 shrink-0 flex-col bg-surface md:flex">
+        <div className="border-b border-line/50 px-4 py-3.5">
+          <p className="flex items-center gap-1.5 truncate font-display text-[17px] font-bold">
+            <span className="size-2.5 shrink-0 rounded-full bg-accent" aria-hidden />
+            {club.name}
+          </p>
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+            {club.visibility === "private" ? <LockSimple weight="fill" size={12} /> : <Globe weight="fill" size={12} />}
+            {club.visibility === "private" ? "Privāta" : "Publiska"}, {club.member_count} biedri
+          </p>
+        </div>
+        <nav aria-label="Kanāli" className="flex-1 overflow-y-auto p-2 thin-scroll">
+          {club.canRead && <ChannelList clubSlug={club.slug} channels={channels} />}
+        </nav>
+        {me && !club.isMember && club.canRead && (
+          <div className="border-t border-line/50 p-3">
+            <JoinButton clubId={club.id} isPrivate={club.visibility === "private"} hasRequested={club.hasRequested} className="[&>button]:w-full" />
+          </div>
+        )}
+      </aside>
+      <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">{children}</main>
+      {club.canRead && (
+        <aside aria-label="Biedri" className="hidden w-60 shrink-0 overflow-y-auto bg-surface thin-scroll xl:block">
+          <MembersBar clubId={club.id} members={members} meId={me?.id ?? null} />
+        </aside>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><path id="t" d="M52 52H182V146L172 140L162 148L152 140L142 148L132 140L122 148L112 140L102 148L92 140L82 148L72 140L62 148L52 146L22 120V80Z"/><path id="f" fill-rule="evenodd" d="M17 0H32V34H35V45H32V62H21V45H0V34ZM21 14V34H11Z"/></defs>
+<g transform="translate(100 100) scale(0.896) translate(-102.0 -99.5)">
+<g transform="rotate(-7 100 100) translate(-2 2)">
+<g fill="#FFFFFF" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"><use href="#t"/></g>
+<g stroke="#15172B" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><use href="#t" fill="#F4F5FB"/><circle cx="40" cy="100" r="10" fill="#4D8DF7"/><circle cx="40" cy="100" r="3.5" fill="#15172B" stroke-width="3"/></g>
+<g fill="#FF5A7A" stroke="#15172B" stroke-width="4.5" stroke-linejoin="round"><use href="#f" x="60" y="68"/><path fill-rule="evenodd" d="M108 68H124Q133 68 133 77V121Q133 130 124 130H108Q99 130 99 121V77Q99 68 108 68ZM111 80V118H121V80Z"/><use href="#f" x="138" y="68"/></g>
+</g>
+</g>
+</svg>

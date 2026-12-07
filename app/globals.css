@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant light (&:where(.light, .light *));
+
+/* Tumšais režīms ir noklusējums. Gaišo ieslēdz klase .light uz <html>. */
+:root {
+  --bg: #15172b;
+  --surface: #1f2240;
+  --raised: #2a2e55;
+  --line: #2f3360;
+  --text: #f4f5fb;
+  --muted: #a9afcf;
+  --on-color: #0e1020;
+  --glass: rgb(21 23 43 / 0.62);
+  --shadow-float: 0 10px 30px rgb(5 6 20 / 0.45);
+
+  --zale: #3fbf7f;
+  --kirsis: #ff5a7a;
+  --saule: #ffcb3d;
+  --debess: #4d8df7;
+  --plume: #8d72fb;
+
+  /* krāsains teksts uz fona */
+  --zale-ink: #3fbf7f;
+  --kirsis-ink: #ff5a7a;
+  --saule-ink: #ffcb3d;
+  --debess-ink: #6a9ff8;
+  --plume-ink: #a08afc;
+
+  --accent: var(--saule);
+  --accent-ink: var(--saule-ink);
+  color-scheme: dark;
+}
+
+.light {
+  --bg: #ffffff;
+  --surface: #f2f3f8;
+  --raised: #e6e8f2;
+  --line: #dcdfec;
+  --text: #0e1020;
+  --muted: #50557a;
+  --glass: rgb(255 255 255 / 0.7);
+  --shadow-float: 0 10px 30px rgb(14 16 32 / 0.16);
+
+  --zale-ink: #1d7a4b;
+  --kirsis-ink: #c0264a;
+  --saule-ink: #8a6400;
+  --debess-ink: #1f5fc8;
+  --plume-ink: #5b3fd6;
+  color-scheme: light;
+}
+
+[data-color="zale"] { --accent: var(--zale); --accent-ink: var(--zale-ink); }
+[data-color="kirsis"] { --accent: var(--kirsis); --accent-ink: var(--kirsis-ink); }
+[data-color="saule"] { --accent: var(--saule); --accent-ink: var(--saule-ink); }
+[data-color="debess"] { --accent: var(--debess); --accent-ink: var(--debess-ink); }
+[data-color="plume"] { --accent: var(--plume); --accent-ink: var(--plume-ink); }
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-on-color: var(--on-color);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-glass: var(--glass);
+  --color-zale: var(--zale);
+  --color-kirsis: var(--kirsis);
+  --color-saule: var(--saule);
+  --color-debess: var(--debess);
+  --color-plume: var(--plume);
+
+  --font-sans: var(--font-lexend), system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-lexend), sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+
+  --shadow-float: var(--shadow-float);
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-color);
+}
+
+/* Uzlīme: balta izgriezta mala ir pašā SVG, ēna tikai šeit. */
+.sticker-shadow {
+  filter: drop-shadow(0 6px 10px rgb(5 6 20 / 0.35)) drop-shadow(0 1px 1px rgb(5 6 20 / 0.25));
+}
+
+/* Holo: krāsu atspīdums seko kursora leņķim (--holo-angle iestata JS). */
+.holo {
+  position: relative;
+  isolation: isolate;
+}
+.holo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: 0.5;
+  background: conic-gradient(from var(--holo-angle, 0deg),
+    #ff5a7a, #ffcb3d, #3fbf7f, #4d8df7, #8d72fb, #ff5a7a);
+  mask: var(--holo-mask) center / contain no-repeat;
+  -webkit-mask: var(--holo-mask) center / contain no-repeat;
+}
+
+.scroll-snap-x {
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.scroll-snap-x::-webkit-scrollbar { display: none; }
+.scroll-snap-x > * { scroll-snap-align: start; }
+
+.thin-scroll { scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,454 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowBendUpLeft, MagnifyingGlass, PaperPlaneRight, Smiley, Sticker as StickerIcon, Trash, X } from "@phosphor-icons/react";
+import { Avatar } from "@/components/ui/Avatar";
+import { Sheet } from "@/components/ui/Sheet";
+import { ReportButton } from "@/components/ReportButton";
+import { SearchPanel } from "@/components/chat/SearchPanel";
+import { getBrowserClient } from "@/lib/supabase/client";
+import { deleteMessage, sendMessage, toggleReaction } from "@/lib/actions/chat";
+import type { ChatAuthor, ChatMessage, ChatReaction } from "@/lib/data/chat";
+import type { Sticker } from "@/lib/types";
+import { cx } from "@/lib/cx";
+
+interface ChatViewProps {
+  channelId: string;
+  channelName: string;
+  initialMessages: ChatMessage[];
+  initialAuthors: Record<string, ChatAuthor>;
+  initialReactions: ChatReaction[];
+  stickers: Sticker[];
+  myStickerIds: string[];
+  me: { id: string; username: string; isAdmin: boolean } | null;
+  canWrite: boolean;
+}
+
+const GROUP_GAP_MS = 5 * 60 * 1000;
+const NEAR_BOTTOM_PX = 200;
+const timeFmt = new Intl.DateTimeFormat("lv-LV", { hour: "2-digit", minute: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat("lv-LV", { day: "numeric", month: "long" });
+
+export function ChatView(props: ChatViewProps) {
+  const { channelId, channelName, stickers, myStickerIds, me, canWrite } = props;
+  const [messages, setMessages] = useState(props.initialMessages);
+  const [authors, setAuthors] = useState(props.initialAuthors);
+  const [reactions, setReactions] = useState(props.initialReactions);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const authorsRef = useRef(authors);
+  authorsRef.current = authors;
+  const stickerById = useMemo(() => new Map(stickers.map((s) => [s.id, s])), [stickers]);
+  const myStickers = useMemo(() => stickers.filter((s) => myStickerIds.includes(s.id)), [stickers, myStickerIds]);
+
+  const scrollToEnd = useCallback(() => {
+    requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
+  }, []);
+
+  useEffect(scrollToEnd, [scrollToEnd]);
+
+  // Realtime: jaunas ziņas, labojumi, reakcijas.
+  useEffect(() => {
+    const sb = getBrowserClient();
+    const ensureAuthor = async (authorId: string) => {
+      if (authorsRef.current[authorId]) return;
+      const { data } = await sb.from("profiles").select("username, avatar_url, plus_until").eq("id", authorId).maybeSingle();
+      if (!data) return;
+      setAuthors((prev) => ({
+        ...prev,
+        [authorId]: {
+          username: data.username,
+          avatar_url: data.avatar_url,
+          is_plus: Boolean(data.plus_until && new Date(data.plus_until) > new Date()),
+        },
+      }));
+    };
+    const channel = sb
+      .channel(`chat:${channelId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `channel_id=eq.${channelId}` }, (payload: { new: unknown; old: unknown }) => {
+        const msg = payload.new as ChatMessage;
+        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+        void ensureAuthor(msg.author_id);
+        const list = listRef.current;
+        if (list && list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX) scrollToEnd();
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `channel_id=eq.${channelId}` }, (payload: { new: unknown; old: unknown }) => {
+        const msg = payload.new as ChatMessage;
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)));
+      })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "message_reactions" }, (payload: { new: unknown; old: unknown }) => {
+        const r = payload.new as ChatReaction;
+        setReactions((prev) =>
+          prev.some((x) => x.message_id === r.message_id && x.user_id === r.user_id && x.sticker_id === r.sticker_id) ? prev : [...prev, r],
+        );
+      })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "message_reactions" }, (payload: { new: unknown; old: unknown }) => {
+        const r = payload.old as Partial<ChatReaction>;
+        if (!r.message_id) return;
+        setReactions((prev) => prev.filter((x) => !(x.message_id === r.message_id && x.user_id === r.user_id && x.sticker_id === r.sticker_id)));
+      })
+      .subscribe();
+    return () => {
+      sb.removeChannel(channel);
+    };
+  }, [channelId, scrollToEnd]);
+
+  const onReact = (messageId: string, stickerId: string) => {
+    if (!me) return;
+    const mine = { message_id: messageId, user_id: me.id, sticker_id: stickerId };
+    const same = (x: ChatReaction) => x.message_id === messageId && x.user_id === me.id && x.sticker_id === stickerId;
+    const had = reactions.some(same);
+    setReactions((prev) => (had ? prev.filter((x) => !same(x)) : [...prev, mine]));
+    void toggleReaction({ messageId, stickerId }).then((res) => {
+      if (!res.ok) setReactions((prev) => (had ? [...prev, mine] : prev.filter((x) => !same(x))));
+    });
+  };
+
+  const onSent = (id: string, body: string, stickerId?: string) => {
+    if (!me) return;
+    const sent: ChatMessage = {
+      id,
+      channel_id: channelId,
+      author_id: me.id,
+      body: body || null,
+      sticker_id: stickerId ?? null,
+      reply_to: replyTo?.id ?? null,
+      created_at: new Date().toISOString(),
+      edited_at: null,
+      deleted_at: null,
+    };
+    setMessages((prev) => (prev.some((m) => m.id === id) ? prev : [...prev, sent]));
+    setAuthors((prev) => (prev[me.id] ? prev : { ...prev, [me.id]: { username: me.username, avatar_url: null, is_plus: false } }));
+    setReplyTo(null);
+    scrollToEnd();
+  };
+
+  const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div ref={listRef} className="flex-1 overflow-y-auto px-2 py-4 thin-scroll md:px-4">
+          {messages.length === 0 ? (
+            <div className="grid h-full place-items-center p-6 text-center">
+              <div>
+                <p className="font-display text-xl font-bold">Te vēl klusums.</p>
+                <p className="mt-1 text-muted">{canWrite ? "Uzraksti pirmais." : "Ienāc grupā, lai rakstītu."}</p>
+              </div>
+            </div>
+          ) : (
+            <ol className="space-y-0.5" aria-live="polite">
+              {messages.map((m, i) => {
+                const prev = messages[i - 1];
+                const newDay = !prev || new Date(prev.created_at).toDateString() !== new Date(m.created_at).toDateString();
+                const grouped =
+                  !newDay &&
+                  prev?.author_id === m.author_id &&
+                  !m.reply_to &&
+                  new Date(m.created_at).getTime() - new Date(prev.created_at).getTime() < GROUP_GAP_MS;
+                const replied = m.reply_to ? byId.get(m.reply_to) : undefined;
+                return (
+                  <li key={m.id}>
+                    {newDay && (
+                      <p className="my-4 flex items-center gap-3 text-xs font-semibold text-muted">
+                        <span className="h-px flex-1 bg-line" />
+                        {dayFmt.format(new Date(m.created_at))}
+                        <span className="h-px flex-1 bg-line" />
+                      </p>
+                    )}
+                    <MessageRow
+                      message={m}
+                      author={authors[m.author_id]}
+                      grouped={grouped}
+                      replied={replied}
+                      repliedAuthor={replied ? authors[replied.author_id] : undefined}
+                      sticker={m.sticker_id ? stickerById.get(m.sticker_id) : undefined}
+                      reactions={reactions.filter((r) => r.message_id === m.id)}
+                      stickerById={stickerById}
+                      myStickers={myStickers}
+                      me={me}
+                      canWrite={canWrite}
+                      onReply={() => setReplyTo(m)}
+                      onReact={(sid) => onReact(m.id, sid)}
+                    />
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+        {canWrite && me ? (
+          <Composer
+            channelId={channelId}
+            channelName={channelName}
+            replyTo={replyTo}
+            replyAuthor={replyTo ? authors[replyTo.author_id]?.username : undefined}
+            onCancelReply={() => setReplyTo(null)}
+            myStickers={myStickers}
+            onSent={onSent}
+            onSearch={(q) => setSearchQuery(q)}
+          />
+        ) : (
+          <p className="border-t border-line/50 p-4 text-center text-sm text-muted">Rakstīt var tikai grupas biedri.</p>
+        )}
+      </div>
+      {searchQuery !== null && <SearchPanel key={searchQuery} initialQuery={searchQuery} onClose={() => setSearchQuery(null)} />}
+    </div>
+  );
+}
+
+interface MessageRowProps {
+  message: ChatMessage;
+  author?: ChatAuthor;
+  grouped: boolean;
+  replied?: ChatMessage;
+  repliedAuthor?: ChatAuthor;
+  sticker?: Sticker;
+  reactions: ChatReaction[];
+  stickerById: Map<string, Sticker>;
+  myStickers: Sticker[];
+  me: ChatViewProps["me"];
+  canWrite: boolean;
+  onReply: () => void;
+  onReact: (stickerId: string) => void;
+}
+
+function countReactions(reactions: ChatReaction[], meId?: string) {
+  const counts = new Map<string, { n: number; mine: boolean }>();
+  for (const r of reactions) {
+    const c = counts.get(r.sticker_id) ?? { n: 0, mine: false };
+    counts.set(r.sticker_id, { n: c.n + 1, mine: c.mine || r.user_id === meId });
+  }
+  return counts;
+}
+
+function MessageRow(props: MessageRowProps) {
+  const { message: m, author, grouped, replied, repliedAuthor, sticker, stickerById, myStickers, me, canWrite, onReply, onReact } = props;
+  const [picker, setPicker] = useState(false);
+  const reduce = useReducedMotion();
+  const name = author?.username ?? "kāds";
+  const deleted = Boolean(m.deleted_at);
+  const counts = countReactions(props.reactions, me?.id);
+  const iconBtn = "grid size-9 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text";
+
+  return (
+    <div className={cx("group relative flex gap-3 rounded-[8px] px-2 hover:bg-surface/70", grouped ? "py-0.5" : "mt-3 pt-1 pb-0.5")}>
+      <div className="w-10 shrink-0">{!grouped && <Avatar name={name} src={author?.avatar_url} size={40} />}</div>
+      <div className="min-w-0 flex-1">
+        {replied && (
+          <p className="mb-0.5 flex items-center gap-1 truncate text-xs text-muted">
+            <ArrowBendUpLeft size={12} aria-hidden />
+            <span className="font-semibold">{repliedAuthor?.username ?? "kāds"}</span>
+            <span className="truncate">{replied.deleted_at ? "ziņa izdzēsta" : (replied.body ?? "uzlīme")}</span>
+          </p>
+        )}
+        {!grouped && (
+          <p className="flex items-baseline gap-2">
+            <span className={cx("font-semibold", author?.is_plus && "text-accent-ink")}>{name}</span>
+            <time className="text-xs text-muted" dateTime={m.created_at}>
+              {timeFmt.format(new Date(m.created_at))}
+            </time>
+          </p>
+        )}
+        {deleted ? (
+          <p className="text-sm text-muted italic">Ziņa izdzēsta.</p>
+        ) : (
+          <>
+            {m.body && <p className="break-words whitespace-pre-wrap">{m.body}</p>}
+            {sticker && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={sticker.image_path} alt={sticker.name} width={96} height={96} className="sticker-shadow mt-1 size-24" />
+            )}
+          </>
+        )}
+        {counts.size > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {[...counts.entries()].map(([sid, c]) => {
+              const s = stickerById.get(sid);
+              if (!s) return null;
+              return (
+                <motion.button
+                  key={sid}
+                  onClick={() => myStickers.some((x) => x.id === sid) && onReact(sid)}
+                  whileTap={reduce ? undefined : { scale: 0.85 }}
+                  className={cx(
+                    "inline-flex min-h-8 items-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold",
+                    c.mine ? "bg-raised text-text ring-2 ring-accent" : "bg-raised text-muted",
+                  )}
+                  aria-label={`${s.name}: ${c.n}`}
+                  aria-pressed={c.mine}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={s.image_path} alt="" width={20} height={20} className="size-5" />
+                  <motion.span key={c.n} initial={reduce ? false : { y: -6 }} animate={{ y: 0 }}>
+                    {c.n}
+                  </motion.span>
+                </motion.button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {!deleted && me && (
+        <div className="absolute -top-3 right-2 hidden items-center gap-0.5 rounded-[12px] bg-raised p-0.5 shadow-[var(--shadow-float)] group-focus-within:flex group-hover:flex">
+          {canWrite && (
+            <>
+              <button onClick={() => setPicker(true)} className={iconBtn} aria-label="Reakcija ar uzlīmi">
+                <Smiley size={18} weight="fill" />
+              </button>
+              <button onClick={onReply} className={iconBtn} aria-label="Atbildēt">
+                <ArrowBendUpLeft size={18} weight="bold" />
+              </button>
+            </>
+          )}
+          {(m.author_id === me.id || me.isAdmin) && (
+            <button onClick={() => void deleteMessage(m.id)} className={iconBtn} aria-label="Dzēst ziņu">
+              <Trash size={18} weight="fill" />
+            </button>
+          )}
+          {m.author_id !== me.id && <ReportButton targetType="message" targetId={m.id} compact />}
+        </div>
+      )}
+      <Sheet open={picker} onClose={() => setPicker(false)} title="Reakcija ar uzlīmi">
+        <StickerGrid
+          stickers={myStickers}
+          onPick={(sid) => {
+            onReact(sid);
+            setPicker(false);
+          }}
+        />
+      </Sheet>
+    </div>
+  );
+}
+
+function StickerGrid({ stickers, onPick }: { stickers: Sticker[]; onPick: (id: string) => void }) {
+  if (stickers.length === 0) {
+    return <p className="pb-4 text-sm text-muted">Tev vēl nav uzlīmju. Izpildi šodienas uzdevumu vai uztaisi projektu.</p>;
+  }
+  return (
+    <div className="grid grid-cols-4 gap-2 pb-4">
+      {stickers.map((s) => (
+        <button key={s.id} onClick={() => onPick(s.id)} className="grid aspect-square place-items-center rounded-[12px] bg-raised p-2 hover:bg-line" aria-label={s.name}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={s.image_path} alt="" width={64} height={64} className="sticker-shadow size-full" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface ComposerProps {
+  channelId: string;
+  channelName: string;
+  replyTo: ChatMessage | null;
+  replyAuthor?: string;
+  onCancelReply: () => void;
+  myStickers: Sticker[];
+  onSent: (id: string, body: string, stickerId?: string) => void;
+  onSearch: (query: string) => void;
+}
+
+const SO_COMMAND = /^\/(so|meklēt|meklet)\s+(.+)/i;
+
+function Composer({ channelId, channelName, replyTo, replyAuthor, onCancelReply, myStickers, onSent, onSearch }: ComposerProps) {
+  const [body, setBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [pending, start] = useTransition();
+  const isCommand = SO_COMMAND.test(body.trim());
+
+  const send = (stickerId?: string) => {
+    const text = body.trim();
+    const cmd = text.match(SO_COMMAND);
+    if (cmd && !stickerId) {
+      onSearch(cmd[2]);
+      setBody("");
+      return;
+    }
+    if (!text && !stickerId) return;
+    start(async () => {
+      const res = await sendMessage({ channelId, body: stickerId ? undefined : text, stickerId, replyTo: replyTo?.id });
+      if (!res.ok || !res.data) return setError(res.error ?? "Neizdevās.");
+      setError(null);
+      if (!stickerId) setBody("");
+      onSent(res.data.id, stickerId ? "" : text, stickerId);
+    });
+  };
+
+  return (
+    <div className="px-2 pb-3 md:px-4">
+      {replyTo && (
+        <div className="flex items-center justify-between rounded-t-[12px] bg-raised/60 px-3 py-1.5 text-xs text-muted">
+          <span>
+            Atbilde <span className="font-semibold text-text">{replyAuthor ?? "kādam"}</span>
+          </span>
+          <button onClick={onCancelReply} className="grid size-7 place-items-center rounded-[8px] hover:bg-line" aria-label="Atcelt atbildi">
+            <X size={14} weight="bold" />
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="px-1 pb-1 text-sm text-[var(--kirsis-ink)]" role="alert">
+          {error}
+        </p>
+      )}
+      <form
+        className={cx("flex items-end gap-1 bg-raised p-1.5", replyTo ? "rounded-b-[12px]" : "rounded-[12px]")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setPicker(true)}
+          className="grid size-10 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text"
+          aria-label="Sūtīt uzlīmi"
+        >
+          <StickerIcon size={22} weight="fill" />
+        </button>
+        <label htmlFor="composer" className="sr-only">
+          Ziņa kanālā {channelName}
+        </label>
+        <textarea
+          id="composer"
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+          rows={1}
+          maxLength={2000}
+          placeholder={`Raksti #${channelName}`}
+          className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 outline-none placeholder:text-muted"
+        />
+        <button
+          type="submit"
+          disabled={pending || !body.trim()}
+          className="grid size-10 shrink-0 place-items-center rounded-[8px] bg-accent text-on-color disabled:bg-transparent disabled:text-muted"
+          aria-label={isCommand ? "Meklēt Stack Overflow" : "Sūtīt"}
+        >
+          {isCommand ? <MagnifyingGlass size={20} weight="bold" /> : <PaperPlaneRight size={20} weight="fill" />}
+        </button>
+      </form>
+      <p className="mt-1 hidden px-1 text-xs text-muted md:block">
+        <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow.
+      </p>
+      <Sheet open={picker} onClose={() => setPicker(false)} title="Sūtīt uzlīmi">
+        <StickerGrid
+          stickers={myStickers}
+          onPick={(sid) => {
+            setPicker(false);
+            send(sid);
+          }}
+        />
+      </Sheet>
+    </div>
+  );
+}

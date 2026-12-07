@@ -1,0 +1,82 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Crown } from "@phosphor-icons/react";
+import { Avatar } from "@/components/ui/Avatar";
+import { getBrowserClient } from "@/lib/supabase/client";
+import { cx } from "@/lib/cx";
+
+export interface MemberItem {
+  user_id: string;
+  username: string;
+  avatar_url: string | null;
+  role: "member" | "admin";
+  is_plus: boolean;
+}
+
+// Labajā malā biedri. Kas ir tiešsaistē, nāk no Realtime klātbūtnes.
+export function MembersBar({ clubId, members, meId }: { clubId: string; members: MemberItem[]; meId: string | null }) {
+  const [online, setOnline] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!meId) return;
+    const sb = getBrowserClient();
+    const channel = sb.channel(`presence:club:${clubId}`, { config: { presence: { key: meId } } });
+    channel
+      .on("presence", { event: "sync" }, () => setOnline(new Set(Object.keys(channel.presenceState()))))
+      .subscribe(async (status: string) => {
+        if (status === "SUBSCRIBED") await channel.track({ at: Date.now() });
+      });
+    return () => {
+      sb.removeChannel(channel);
+    };
+  }, [clubId, meId]);
+
+  const groups = useMemo(() => {
+    const captains = members.filter((m) => m.role === "admin");
+    const rest = members.filter((m) => m.role !== "admin");
+    const on = rest.filter((m) => online.has(m.user_id));
+    const off = rest.filter((m) => !online.has(m.user_id));
+    return [
+      { title: `Kapteiņi (${captains.length}/5)`, items: captains },
+      { title: `Tiešsaistē (${on.length})`, items: on },
+      { title: `Pārējie (${off.length})`, items: off },
+    ].filter((g) => g.items.length > 0);
+  }, [members, online]);
+
+  if (members.length === 0) {
+    return <p className="p-4 text-sm text-muted">Biedrus redz tikai biedri.</p>;
+  }
+
+  return (
+    <div className="space-y-5 p-3">
+      {groups.map((group) => (
+        <section key={group.title}>
+          <h2 className="mb-1.5 px-2 text-xs font-semibold text-muted">{group.title}</h2>
+          <ul className="space-y-0.5">
+            {group.items.map((m) => {
+              const isOnline = online.has(m.user_id);
+              return (
+                <li key={m.user_id}>
+                  <Link href={`/u/${m.username}`} className="flex min-h-11 items-center gap-2.5 rounded-[8px] px-2 hover:bg-raised">
+                    <span className="relative">
+                      <Avatar name={m.username} src={m.avatar_url} size={32} className={isOnline ? "" : "opacity-60"} />
+                      {isOnline && (
+                        <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface bg-zale" aria-label="tiešsaistē" />
+                      )}
+                    </span>
+                    <span className={cx("truncate text-sm font-medium", m.is_plus && "text-accent-ink", !isOnline && "text-muted")}>
+                      {m.username}
+                    </span>
+                    {m.role === "admin" && <Crown weight="fill" size={14} className="shrink-0 text-[var(--saule-ink)]" aria-label="kapteinis" />}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
