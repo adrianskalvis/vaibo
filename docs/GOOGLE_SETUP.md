@@ -22,3 +22,14 @@ Nosaukumi Google konsolē mēdz mainīties. Ja kāds solis izskatās citādi, me
 - Ceļš A: "Upgrade account" ar maksājuma datiem. To dara tikai Adrians pats.
 - Ceļš B: cits Google konts bez ekspress režīma, kurā izveido projektu `Vaibo`.
 - Līdz tam Classroom imports strādā tikai ar maketa atbildēm un poga rāda "drīz".
+
+## Stāvoklis 08.12. 18:35
+- Ekspress režīms apiets caur Firebase: projekts `Vaibo`, ID `vaibo-751aa` (Analytics un Gemini izslēgti).
+- Izdarīts: Classroom API ieslēgts, Google Auth Platform izveidots (External, Testing), testa lietotājs adrians.kalvis2008@gmail.com, 6 tvērumi (openid, userinfo.email, userinfo.profile, classroom.courses.readonly, classroom.student-submissions.students.readonly, classroom.student-submissions.me.readonly), OAuth klients "Vaibo Supabase" ar origin `http://localhost:3000` un Supabase callback adresi.
+- Konsole Classroom tvērumus rāda ar nosaukumu `classroom.student-submissions.*`. Kodā prasi tieši tos tvērumus, kas redzami lapā Data access.
+- Atlicis Adrianam: Client ID un Client secret ielīmēt Supabase lapā pie Google un nospiest Save.
+
+## Stāvoklis 08.12. 18:30
+- Supabase lapā Google ir "Enabled" (Adrians ielīmēja Client ID un Client secret). GitHub un Discord arī ir "Enabled".
+- Vēl nav pārbaudīts ar īstu ienākšanu. Adrians pārbauda pats: `/ienakt`, poga Google, konts adrians.kalvis2008@gmail.com.
+- Testa režīmā Google rāda brīdinājumu par nepārbaudītu lietotni, tas ir gaidāms.
