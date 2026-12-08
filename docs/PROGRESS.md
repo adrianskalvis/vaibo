@@ -195,7 +195,7 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 ### Cikli 8 līdz 16 (no 02:23 līdz 03:48): nekas
 - Visi 9 cikli beidzās pēc 0 minūtēm: "You've hit your 5-hour limit", limits atjaunojās 03:40. Cikls 8 paspēja uzrakstīt `lib/avatar/rules.ts` un migrāciju v15, tās paņēma cikls 17.
 
-### Cikls 17 (no 03:48): punkts 6, profila bilde
+### Cikls 17 (no 03:48 līdz 04:16): punkts 6, profila bilde
 - Profilā avatārs ir poga ar kameras zīmi. Uz tā var ievilkt bildi vai uzklikšķināt. Logs "Profila bilde": ievilkšana vai faila izvēle (JPG, PNG, WebP, GIF līdz 15 MB), savas uzlīmes kā avatārs, "Noņemt bildi".
 - Apgriešana: kvadrāta logs 272 px ar apļa masku, vilkšana ar peli un pirkstu, slīdnis, pogas, ritenītis, bultiņas un + un -. Saglabā 512 x 512 WebP (vai JPEG), pārzīmēts caur `canvas`, tāpēc bez EXIF.
 - `POST /api/avatar`: `Origin`, ienācis lietotājs, līdz 2 MB arī bez `Content-Length`, tips pēc baitiem, atļauto bloku saraksts, kvadrāts no 64 līdz 1024 px, 10 bildes 10 minūtēs. Ieraksta ar servisa atslēgu un izdzēš veco bildi.
