@@ -187,7 +187,7 @@ export function Composer({ channelId, clubId, channelName, replyTo, replyAuthor,
         </button>
       </form>
       <p className="mt-1 hidden px-1 text-xs text-muted md:block">
-        <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow. <kbd className="font-mono">:uguns</kbd> un Enter ieliek 🔥. Failu līdz 10 MB vari ievilkt vai ielīmēt.
+        <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow. Failu līdz 10 MB vari ievilkt vai ielīmēt.
       </p>
       <Sheet open={picker === "sticker"} onClose={close} title="Sūtīt uzlīmi">
         <StickerGrid

@@ -296,6 +296,22 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `drosiba.md` sadaļa "Cikls 24".
 - Nekas neizdevās. Adrianam nekas jauns nav jādara. Nākamais punkts: 9a (privātās ziņas).
 
+### Vakara būve 08.12. no 18:01 līdz 22:01
+Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna. Pirms būves Adrians pievienoja BACKLOG sadaļu A2, maskota failus `public/vaibins/` un `docs/GOOGLE_SETUP.md`. Tie ir commitoti kopā ar šo ciklu atsevišķā commit.
+
+#### Cikls 1 (no 18:01 līdz 18:22): punkts 23, projekti līdz 3 dienā
+- Cēlonis: `ShipForm.tsx` pēc pirmā projekta atstāja `done = true`. Atverot logu vēlreiz, formas vietā bija "Iesniegts." bez laukiem. Datubāze otro projektu neaizliedza. Tagad katra atvēršana sāk ar tukšu formu, un pēc iesniegšanas ir poga "Iesniegt vēl vienu".
+- Migrācija v20: trigeris `ships_guard_insert` (3 iesniegumi Rīgas dienā, P0001 ar norādi `ship_daily_limit`, konsultatīvā slēdzene), unikāls indekss `ships_user_repo_unique` (bez lielajiem burtiem un `.git`), `rpc_ships_left_today`. Migrācija v20b pēc audita: svešs `user_id` 42501 pirms skaitīšanas, `pg_temp` search_path, teksts bez dzimtes. Abas uzliktas Supabase.
+- Forma rāda "Šodien vēl vari iesniegt 2 no 3.". Pēc trešā logs saucas "Šodien vairs nevar iesniegt". Kļūdas pasaka iemeslu: dublikāts, limits, nav grupas biedrs.
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs, 4 zemi. Vidējais un 3 zemie izlaboti ar v20b, 1 zems `drosiba.md`. `tekstu-redaktors` 2 teksti. `dizaina-qa` 9 defekti, 8 izlaboti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 66 no 66, `npm run db:test` 141 tests 0 kļūdu, `npm run db:attack` 367 no 367, `npm run test:e2e` 29 no 29 (8,4 min).
+- Neizdevās pirmajā reizē: DB tests 138 gaidīja 23505 adresei ar beigu slīpsvītru, bet CHECK `ships_repo_url_github` to atsaka ar 23514 jau agrāk. Tests tagad pārbauda `.git` galotni.
+- Lēmums: skaitās visi šodienas iesniegumi, arī noraidītie, citādi noraidītu projektu varētu sūtīt bezgalīgi. Demo rindas neskaitās.
+- Lēmums: limita stāvoklī forma netiek rādīta vispār, tikai teksts un "Aizvērt" (`dizaina-qa`).
+- Neizdevās: gaišā režīma ekrānuzņēmumi. Tēma nāk no lietotnes iestatījuma, ne no pārlūka (tāpat kā cikls 19).
+- Dokumentācija: `IZMAINAS.md` 16. nodaļa, attēli 64 līdz 69, `drosiba.md` sadaļa "Vakara būve 08.12., cikls 1". Ekrānuzņēmumi `docs/screens/projekti/`.
+- Adrianam nekas jauns nav jādara. Projekts "Animals" no 07:04 ir vietā un gaida apstiprinājumu.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
@@ -306,6 +322,5 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Supabase Dashboard, Authentication, URL Configuration: pārbaudi, ka Redirect URLs sarakstā ir `http://localhost:3000/**`. Naktī to nevarēja nolasīt. Ja nav un Site URL ir `http://localhost:3000`, ienākšana strādā caur `/` rezerves ceļu.
 - Google ienākšana: Supabase Authentication, Providers, Google (Client ID un Secret no Google Cloud). Līdz tam poga rāda "drīz".
 - Sevi padarīt par globālo administratoru: Supabase SQL logā `update profiles set is_global_admin = true where username = 'tavs_segvards';`.
-- `CLAUDE.md` sadaļā "Stack" vēl rakstīts "GIPHY Vaibo+ lietotājiem". Pēc BACKLOG punkta 4 GIF ir visiem. Izlabo, ja piekrīti.
 - GIPHY Developers: pārbaudi, vai `GIPHY_API_KEY` ir produkcijas atslēga. "Beta" atslēgai ir 100 pieprasījumi stundā, ar daudziem lietotājiem ar to nepietiks.
 - Storage tīrīšanai GitHub repozitorijā: secrets `NEXT_PUBLIC_SUPABASE_URL` un `SUPABASE_SERVICE_ROLE_KEY`, variable `STORAGE_GC_ENABLED=true`. Līdz tam tīrīšanu var palaist ar roku: `npm run storage:gc -- --apply`.

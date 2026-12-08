@@ -5,6 +5,8 @@ import { z } from "zod";
 import { httpsUrlOk, safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { notifyDiscord } from "@/lib/discord";
+import { getShipsLeftToday } from "@/lib/data/ships";
+import { shipErrorMessage } from "@/lib/ships/limits";
 import type { ActionResult } from "@/lib/types";
 
 const schema = z.object({
@@ -27,7 +29,8 @@ const schema = z.object({
 });
 
 // Projekts gaida apstiprinājumu. Pēc tam: 50 XP un uzlīme "Ship it".
-export async function submitShip(input: z.input<typeof schema>): Promise<ActionResult<{ id: string }>> {
+// Datubāze atļauj 3 iesniegumus Rīgas dienā un vienu repozitoriju vienreiz (migrācija v20).
+export async function submitShip(input: z.input<typeof schema>): Promise<ActionResult<{ id: string; leftToday: number | null }>> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Pārbaudi laukus." };
   const { sb, user } = await getSession();
@@ -46,11 +49,11 @@ export async function submitShip(input: z.input<typeof schema>): Promise<ActionR
     .select("id")
     .single();
   if (error) {
-    console.error("submitShip", error.message);
-    return { ok: false, error: "Projekts netika saglabāts." };
+    console.error("submitShip", error.code, error.message);
+    return { ok: false, error: shipErrorMessage(error) };
   }
   revalidatePath("/", "layout");
-  return { ok: true, data: { id: data.id } };
+  return { ok: true, data: { id: data.id, leftToday: await getShipsLeftToday() } };
 }
 
 // Apstiprina globālais administrators (rpc_review_ship pārbauda tiesības).

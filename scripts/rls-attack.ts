@@ -17,6 +17,7 @@ import { avatarsAttempts, cleanupAvatarsFixture, type AvatarsCreated } from "./a
 import { railAttempts } from "./attack/cases-rail";
 import { softDeleteAttempts } from "./attack/cases-softdelete";
 import { friendsAttempts } from "./attack/cases-friends";
+import { shipLimitAttempts } from "./attack/cases-ships";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -89,6 +90,8 @@ async function main(): Promise<number> {
       ...emojiAttempts(fixture),
       // Ziņojumu un grupu plūdi atstāj rindas, tāpēc pašās beigās.
       ...floodAttempts(fixture),
+      // Projektu limits (v20) pašās beigās: uzbrucējs sasniedz 3 projektus, un pēc tam ievaddatu mēģinājumi vairs neko nepierādītu.
+      ...shipLimitAttempts(fixture),
     ];
     const rows: Row[] = [];
     for (const attempt of attempts) {

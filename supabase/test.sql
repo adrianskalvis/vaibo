@@ -1993,3 +1993,144 @@ reset role;
 select bool_and(state = '42501') and count(*) = 8 as denied_42501_ok from r136;
 select count(*) = 1 as log_untouched_ok from friend_request_log;
 rollback;
+
+-- ============================================================
+-- v20 projektu limiti (supabase/migrations/20261208180000_v20_ship_limits_core.sql un _rls.sql)
+-- ============================================================
+-- Lietotāji: v20-anna (e1) un v20-janis (e2) bez projektiem. Katrs tests savā transakcijā.
+
+\echo '137. Projekti: 3 vienā Rīgas dienā der, 4. P0001 ar hint ship_daily_limit; demo rindas neskaitās; vakardienas (Rīgā 23:59) neskaitās'
+begin;
+insert into profiles (id, username) values
+  ('00000000-0000-0000-0000-0000000000e1', 'v20-anna'),
+  ('00000000-0000-0000-0000-0000000000e2', 'v20-janis');
+insert into ships (user_id, title, repo_url, is_demo, created_at) values
+  ('00000000-0000-0000-0000-0000000000e1', 'Demo projekts', 'https://github.com/v20/demo', true, now()),
+  ('00000000-0000-0000-0000-0000000000e1', 'Vakardienas projekts', 'https://github.com/v20/vakar', false,
+   (vaibo_today()::timestamp at time zone 'Europe/Riga') - interval '1 minute');
+select pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Pirmais', 'https://github.com/v20/a')$$) = 'ok'
+   and pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Otrais', 'https://github.com/v20/b')$$) = 'ok'
+   and pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Trešais', 'https://github.com/v20/c')$$) = 'ok' as three_ok;
+select pg_temp.try_msg($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Ceturtais', 'https://github.com/v20/d')$$)
+       = 'P0001 Šodien jau ir iesniegti 3 projekti. Nākamo varēsi iesniegt rīt.' as fourth_rejected_ok;
+create or replace function pg_temp.try_hint(p_sql text) returns text
+language plpgsql as $$
+declare v_hint text;
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  get stacked diagnostics v_hint = pg_exception_hint;
+  return v_hint;
+end $$;
+select pg_temp.try_hint($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Ceturtais', 'https://github.com/v20/d')$$) = 'ship_daily_limit' as hint_ok;
+select vaibo_ships_today('00000000-0000-0000-0000-0000000000e1') = 3 as count_today_ok,
+       (select count(*) from ships where user_id = '00000000-0000-0000-0000-0000000000e1') = 5 as rows_ok,
+       pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e2', 'Cits cilvēks', 'https://github.com/v20/d')$$) = 'ok' as other_user_ok,
+       pg_temp.try_sql($$insert into ships (user_id, title, repo_url, is_demo) values ('00000000-0000-0000-0000-0000000000e1', 'Demo pēc limita', 'https://github.com/v20/demo2', true)$$) = 'ok' as demo_bypass_ok;
+rollback;
+
+\echo '138. Projekti: tas pats repo_url no viena lietotāja 23505 (arī ar lieliem burtiem un galotni .git); cits lietotājs to pašu var; noraidīts projekts arī skaitās'
+begin;
+insert into profiles (id, username) values
+  ('00000000-0000-0000-0000-0000000000e1', 'v20-anna'),
+  ('00000000-0000-0000-0000-0000000000e2', 'v20-janis');
+insert into ships (user_id, title, repo_url, status) values ('00000000-0000-0000-0000-0000000000e1', 'Noraidīts', 'https://github.com/v20/bots', 'rejected');
+select array[
+         pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Atkal', 'https://github.com/v20/bots')$$),
+         pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Atkal', 'https://github.com/V20/Bots')$$),
+         pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Atkal', 'https://github.com/v20/bots.git')$$)]
+       = array['23505','23505','23505'] as duplicate_rejected_ok;
+select pg_temp.try_msg($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Atkal', 'https://github.com/v20/bots')$$)
+       like '23505 %ships_user_repo_unique%' as constraint_name_ok;
+select pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e2', 'Jāņa kopija', 'https://github.com/v20/bots')$$) = 'ok' as other_user_same_repo_ok,
+       vaibo_ships_today('00000000-0000-0000-0000-0000000000e1') = 1 as rejected_counts_ok;
+rollback;
+
+\echo '139. Projekti: slikta adrese joprojām 23514, ne 23505 un ne P0001 (CHECK pirms unikālā indeksa); vaibo_repo_key'
+begin;
+insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000000e1', 'v20-anna');
+insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Labs', 'https://github.com/v20/x');
+select pg_temp.try_sql($$insert into ships (user_id, title, repo_url, demo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Labs', 'https://github.com/v20/x', 'javascript:alert(1)')$$) = '23514' as check_first_ok,
+       vaibo_repo_key('https://github.com/Elza/Bots.GIT/') = 'https://github.com/elza/bots'
+   and vaibo_repo_key('https://github.com/elza/git') = 'https://github.com/elza/git' as repo_key_ok;
+rollback;
+
+\echo '140. v20 rls: rpc_ships_left_today authenticated 3, 2, 0; anon 42501; vaibo_ships_today un trigera funkcija pārlūkam 42501'
+begin;
+insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000000e1', 'v20-anna');
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+grant usage on schema auth to anon, authenticated;
+create or replace function public.require_uid() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Vispirms ienāc';
+  end if;
+  return auth.uid();
+end $$;
+\ir migrations/20261208180100_v20_ship_limits_rls.sql
+\ir migrations/20261208180300_v20b_ship_limits_hardening_rls.sql
+create temp table r140 (label text, state text);
+grant insert, select on r140 to anon, authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', true);
+set local role authenticated;
+select rpc_ships_left_today() = 3 as left_three_ok;
+reset role;
+insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Viens', 'https://github.com/v20/1');
+set local role authenticated;
+select rpc_ships_left_today() = 2 as left_two_ok;
+reset role;
+insert into ships (user_id, title, repo_url) values
+  ('00000000-0000-0000-0000-0000000000e1', 'Divi', 'https://github.com/v20/2'),
+  ('00000000-0000-0000-0000-0000000000e1', 'Trīs', 'https://github.com/v20/3');
+set local role authenticated;
+select rpc_ships_left_today() = 0 as left_zero_ok;
+insert into r140 values
+  ('count_foreign', pg_temp.try_sql($$select vaibo_ships_today('00000000-0000-0000-0000-000000000002')$$));
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r140 values
+  ('anon_rpc', pg_temp.try_sql($$select rpc_ships_left_today()$$)),
+  ('anon_count', pg_temp.try_sql($$select vaibo_ships_today('00000000-0000-0000-0000-0000000000e1')$$));
+reset role;
+select bool_and(state = '42501') and count(*) = 3 as denied_42501_ok from r140;
+select not has_function_privilege('authenticated', 'ships_guard_insert()', 'execute')
+   and not has_function_privilege('authenticated', 'vaibo_ship_daily_limit()', 'execute')
+   and not has_function_privilege('authenticated', 'vaibo_jwt_sub()', 'execute') as helpers_revoked_ok;
+rollback;
+
+\echo '141. v20b: svešs user_id 42501 pirms limita (arī ja svešajam jau 3); JWT no request.jwt.claims; 4 rindas vienā insert P0001 un 0 rindu; bez JWT pārbaude neattiecas'
+begin;
+insert into profiles (id, username) values
+  ('00000000-0000-0000-0000-0000000000e1', 'v20-anna'),
+  ('00000000-0000-0000-0000-0000000000e2', 'v20-janis');
+insert into ships (user_id, title, repo_url)
+select '00000000-0000-0000-0000-0000000000e2', 'Jāņa ' || g, 'https://github.com/v20/j' || g from generate_series(1, 3) g;
+grant insert on ships to authenticated;
+create temp table r141 (label text, state text);
+grant insert, select on r141 to authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', true);
+set local role authenticated;
+insert into r141 values
+  ('foreign_full', pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e2', 'Svešs', 'https://github.com/v20/svess')$$)),
+  ('foreign_empty', pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-000000000003', 'Svešs', 'https://github.com/v20/svess')$$)),
+  ('bulk_four', pg_temp.try_sql($$insert into ships (user_id, title, repo_url) select '00000000-0000-0000-0000-0000000000e1', 'Masā ' || g, 'https://github.com/v20/m' || g from generate_series(1, 4) g$$));
+select set_config('request.jwt.claim.sub', '', true);
+select set_config('request.jwt.claims', '{"role":"authenticated","sub":"00000000-0000-0000-0000-0000000000e1"}', true);
+insert into r141 values
+  ('claims_foreign', pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e2', 'Svešs', 'https://github.com/v20/svess')$$)),
+  ('claims_own', pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-0000000000e1', 'Savs', 'https://github.com/v20/savs')$$));
+reset role;
+select set_config('request.jwt.claims', '', true);
+select string_agg(label || '=' || state, ', ' order by label) as states from r141;
+select (select array_agg(state order by label) from r141)
+       = array['P0001','42501','ok','42501','42501'] as states_ok;
+select (select count(*) from ships where user_id = '00000000-0000-0000-0000-0000000000e1') = 1 as bulk_left_no_rows_ok,
+       (select count(*) from ships where user_id = '00000000-0000-0000-0000-0000000000e2') = 3 as victim_untouched_ok,
+       pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-000000000003', 'Serveris', 'https://github.com/v20/serv')$$) = 'ok' as no_jwt_ok;
+rollback;

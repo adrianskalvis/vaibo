@@ -57,6 +57,18 @@ export async function getShips(opts: { clubSlug?: string; limit?: number } = {})
   return [...pending, ...approved];
 }
 
+// Cik projektu ienākušais lietotājs šodien vēl var iesniegt (rpc_ships_left_today, Rīgas diena). null: nevar nolasīt.
+export async function getShipsLeftToday(): Promise<number | null> {
+  const { sb, user } = await getSession();
+  if (!user) return null;
+  const { data, error } = await sb.rpc("rpc_ships_left_today");
+  if (error) {
+    console.error("getShipsLeftToday", error.message);
+    return null;
+  }
+  return typeof data === "number" ? data : null;
+}
+
 export async function getPendingShips() {
   const { sb } = await getSession();
   const { data } = await sb

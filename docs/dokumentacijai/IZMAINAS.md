@@ -499,3 +499,35 @@ Izstrādes režīmā (`npm run dev`) Next.js ekrāna apakšējā kreisajā stūr
 
 ### Attēli
 Jauni attēli netika uzņemti. Apakšējā josla telefonā redzama 60. attēlā (`atteli/60-profils-390.png`).
+
+## 16. Projektu iesniegšana: līdz 3 dienā
+
+### Ko tas dod lietotājam
+Grupas kanālā "projekti" lietotājs ar pogu "Iesniegt projektu" atver logu un ieraksta nosaukumu, GitHub saiti, demo saiti un aprakstu. Līdz šim pēc pirmā projekta logs palika stāvoklī "Iesniegts". Atverot to vēlreiz, formas vairs nebija, un otru projektu varēja iesniegt tikai pēc lapas pārlādes. Adrians šo kļūdu atrada, kad mēģināja iesniegt otro projektu. Tagad katra atvēršana sāk ar tukšu formu, un pēc iesniegšanas logā ir poga "Iesniegt vēl vienu".
+
+Formā ir rinda "Šodien vēl vari iesniegt 2 no 3.". Pēc trešā projekta logs saucas "Šodien vairs nevar iesniegt" un pasaka: "Šodien jau ir iesniegti 3 projekti. Nākamo varēsi iesniegt rīt.". Diena sākas Rīgas pusnaktī. Ja lietotājs to pašu GitHub repozitoriju iesniedz otrreiz, kļūda saka: "Šis GitHub repozitorijs no tevis jau ir iesniegts. Iesniedz citu.". Lielie burti un galotne `.git` neko nemaina, jo GitHub adreses nav reģistrjutīgas.
+
+### Kā tas uzbūvēts
+- Migrācija v20 (`supabase/migrations/20261208180000_v20_ship_limits_core.sql` un `..._rls.sql`): trigeris `ships_guard_insert` pirms katras jaunas rindas tabulā `ships` saskaita lietotāja šodienas iesniegumus pēc Rīgas laika (`vaibo_ships_today`, `vaibo_today`). Ja to jau ir 3, trigeris atsaka ar kļūdu P0001 un norādi `ship_daily_limit`. Skaitās arī noraidītie projekti. Demo rindas (`is_demo`) neskaitās, un pārlūks šo kolonnu ielikt nevar. Trigeris paņem lietotāja konsultatīvo slēdzeni, tāpēc divi vienlaicīgi pieprasījumi nevar abi būt "trešais".
+- Unikāls indekss `ships_user_repo_unique` uz `(user_id, vaibo_repo_key(repo_url))`. Funkcija `vaibo_repo_key` pārvērš adresi mazajos burtos un noņem `.git` un beigu slīpsvītru.
+- `rpc_ships_left_today()` atgriež, cik projektu ienākušais lietotājs šodien vēl var iesniegt. Tā skaita tikai paša iesniegumus. Palīgfunkcijas pārlūkam nav izsaucamas.
+- Migrācija v20b (`20261208180200_v20b_ship_limits_hardening_core.sql` un `..._rls.sql`) pēc drošības audita: trigeris vispirms pārbauda, vai `user_id` ir pats lietotājs. Agrāk ar svešu `user_id` varēja no kļūdas koda uzzināt, vai cits cilvēks šodien jau iesniedzis 3 projektus. Visām funkcijām `search_path` beidzas ar `pg_temp`. Teksts ir bez dzimtes.
+- `lib/ships/limits.ts`: limits 3 un datubāzes kļūdu pārvēršana tekstā (23505 dublikāts, `ship_daily_limit`, 42501 nav grupas biedrs). `lib/actions/ships.ts` (`submitShip` atgriež arī atlikumu), `lib/data/ships.ts` (`getShipsLeftToday`), `components/ships/ShipForm.tsx` (tukša forma katrā atvēršanā, trīs stāvokļi ar savu virsrakstu), `components/club/views/ProjectsChannel.tsx`.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 23 un Adriana lēmums 08.12. 09:10 "Projektus var iesniegt līdz 3 dienā". `CLAUDE.md`: noteikumi dzīvo datubāzē, tāpēc limitu un dublikātu pārbauda trigeris un indekss, un forma tikai parāda atlikumu.
+
+### Kā tas pārbaudīts
+- `e2e/projekti.spec.ts`: jauns lietotājs iesniedz pirmo projektu, aizver logu, atver to vēlreiz un iesniedz otro (tieši šis ceļš agrāk nestrādāja). Pēc tam tas pats repozitorijs ar lielajiem burtiem dod dublikāta kļūdu, trešais projekts iet cauri, un ceturtajā atvēršanā formas vairs nav.
+- `supabase/test.sql` testi 137 līdz 141: 3 projekti der un ceturtais dod P0001 ar norādi `ship_daily_limit` (137), dublikāts ar lielajiem burtiem un `.git` dod 23505, cits lietotājs to pašu repozitoriju var iesniegt (138), slikta adrese joprojām dod CHECK kļūdu 23514 (139), `rpc_ships_left_today` atgriež 3, 2 un 0, viesim un svešam skaitam 42501 (140), svešs `user_id` dod 42501 neatkarīgi no svešā skaita, 4 rindas vienā vaicājumā dod P0001 un 0 rindu (141).
+- `lib/ships/limits.test.ts`: 2 vienībtesti kļūdu tekstiem un atlikuma tekstam.
+- `npm run db:attack`: 7 jauni mēģinājumi (`scripts/attack/cases-ships.ts`): ceturtais projekts, ar `is_demo`, ar vakardienas datumu, sava projekta pārcelšana uz vakardienu, sava projekta dzēšana, svešs skaits, viesa atlikums. Visi atteikti.
+- Aģents `drosibas-audits`: 0 kritisku, 0 augstu, 1 vidējs un 4 zemi. Vidējais un 3 zemie izlaboti ar v20b, 1 zems aprakstīts `drosiba.md`. Aģents `tekstu-redaktors` pārrakstīja 2 kļūdu tekstus. Aģents `dizaina-qa` atrada 9 defektus, 8 izlaboti.
+
+### Attēli
+- 64. attēls. Projekta forma ar atlikumu "3 no 3" telefonā, 390 px (`atteli/64-projekts-forma-390.png`).
+- 65. attēls. Projekta forma datorā, 1440 px (`atteli/65-projekts-forma-1440.png`).
+- 66. attēls. Logs "Projekts iesniegts" ar pogām "Aizvērt" un "Iesniegt vēl vienu" telefonā, 390 px (`atteli/66-projekts-iesniegts-390.png`).
+- 67. attēls. Logs "Projekts iesniegts" datorā, 1440 px (`atteli/67-projekts-iesniegts-1440.png`).
+- 68. attēls. Logs "Šodien vairs nevar iesniegt" telefonā, 390 px (`atteli/68-projekts-limits-390.png`).
+- 69. attēls. Logs "Šodien vairs nevar iesniegt" un 3 gaidošie projekti datorā, 1440 px (`atteli/69-projekts-limits-1440.png`).

@@ -316,3 +316,20 @@ Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus pu
 ### Atstāts
 - Smilškaste un skolotāja loma joprojām netika pārbaudītas, jo šo funkciju vēl nav.
 - Lomu gājiens privātajām ziņām (punkts 9a) jādara nākamajā K ciklā pēc tam, kad 9a būs uzbūvēts.
+
+## Vakara būve 08.12., cikls 1 (no 18:01): projektu limits (BACKLOG punkts 23)
+Jauna datubāzes piekļuve: trigeris `ships_guard_insert`, unikāls indekss `ships_user_repo_unique` un `rpc_ships_left_today` (migrācijas v20 un v20b). Aģents `drosibas-audits` pārbaudīja 5 ceļus, kā apiet limitu: `is_demo`, `created_at`, atjaunināšanu, vienlaicīgus pieprasījumus un rpc. Neviens neiet cauri.
+
+| Smagums | Atradums | Stāvoklis |
+| --- | --- | --- |
+| Vidējs | BEFORE trigeris izpildās pirms RLS. Ar svešu `user_id` kļūdas kods atklāja, vai cits cilvēks šodien iesniedzis 3 projektus. | Izlabots v20b: svešs `user_id` uzreiz 42501. Tests 141. |
+| Zems | Nebija testa 4 rindām vienā vaicājumā. | Tests 141: P0001 un 0 rindu. |
+| Zems | `search_path` bez `pg_temp`. | Izlabots v20b. |
+| Zems | `vaibo_ship_daily_limit` bija izsaucama viesim. | Izlabots v20b. `vaibo_repo_key` paliek, jo tā ir tīra funkcija bez datiem. |
+| Zems | Tiešs PostgREST 23505 atgriež `details` ar paša lietotāja ID un adresi. | Atstāts: tie ir paša dati, servera darbība rāda tikai fiksētu tekstu. |
+
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:test` | testi 137 līdz 141, 0 kļūdu |
+| `npm run db:attack` | 367 mēģinājumi, visi atteikti, jauni 7 (`scripts/attack/cases-ships.ts`) |
+| `e2e/projekti.spec.ts` | 2 projekti pēc kārtas, dublikāts, limits |
