@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { fileReport } from "@/lib/actions/report";
 import { cx } from "@/lib/cx";
 
-type Target = "post" | "comment" | "profile" | "ship" | "message";
+type Target = "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission";
 
 const REASONS = ["Apvainojums vai mobings", "Surogātpasts", "Personīgi dati", "Nepiedienīgs saturs"];
 

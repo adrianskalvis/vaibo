@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Crown } from "@phosphor-icons/react";
+import { ChalkboardTeacher, Crown } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { cx } from "@/lib/cx";
@@ -16,7 +16,8 @@ export interface MemberItem {
 }
 
 // Labajā malā biedri. Kas ir tiešsaistē, nāk no Realtime klātbūtnes.
-export function MembersBar({ clubId, members, meId }: { clubId: string; members: MemberItem[]; meId: string | null }) {
+// Klasē administratori ir skolotāji: cita nozīmīte un virsraksts (BACKLOG punkts 13).
+export function MembersBar({ clubId, members, meId, isClass = false }: { clubId: string; members: MemberItem[]; meId: string | null; isClass?: boolean }) {
   const [online, setOnline] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -39,11 +40,11 @@ export function MembersBar({ clubId, members, meId }: { clubId: string; members:
     const on = rest.filter((m) => online.has(m.user_id));
     const off = rest.filter((m) => !online.has(m.user_id));
     return [
-      { title: `Kapteiņi (${captains.length}/5)`, items: captains },
+      { title: isClass ? `Skolotāji (${captains.length}/5)` : `Kapteiņi (${captains.length}/5)`, items: captains },
       { title: `Tiešsaistē (${on.length})`, items: on },
       { title: `Pārējie (${off.length})`, items: off },
     ].filter((g) => g.items.length > 0);
-  }, [members, online]);
+  }, [members, online, isClass]);
 
   if (members.length === 0) {
     return (
@@ -76,7 +77,10 @@ export function MembersBar({ clubId, members, meId }: { clubId: string; members:
                     <span className={cx("truncate text-sm font-medium", m.is_plus && "text-accent-ink", !isOnline && "text-muted")}>
                       {m.username}
                     </span>
-                    {m.role === "admin" && <Crown weight="fill" size={14} className="shrink-0 text-[var(--saule-ink)]" aria-label="kapteinis" />}
+                    {m.role === "admin" && isClass && (
+                      <ChalkboardTeacher weight="fill" size={14} className="shrink-0 text-[var(--debess-ink)]" aria-label="skolotājs" />
+                    )}
+                    {m.role === "admin" && !isClass && <Crown weight="fill" size={14} className="shrink-0 text-[var(--saule-ink)]" aria-label="kapteinis" />}
                   </Link>
                 </li>
               );

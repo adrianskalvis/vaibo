@@ -34,7 +34,7 @@ function ErrorText({ text }: { text: string | null }) {
   );
 }
 
-const REMOVE_LABEL = { message: "Dzēst ziņu", post: "Dzēst tēmu", comment: "Dzēst atbildi" } as const;
+const REMOVE_LABEL = { message: "Dzēst ziņu", post: "Dzēst tēmu", comment: "Dzēst atbildi", assignment: "Dzēst uzdevumu" } as const;
 type Removable = keyof typeof REMOVE_LABEL;
 
 // Ziņu, tēmu un atbildi dzēš no šejienes ar apstiprinājumu, tāpat kā forumā.

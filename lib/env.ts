@@ -15,6 +15,9 @@ export const serverEnv = {
   stripePricePlus: read("STRIPE_PRICE_VAIBO_PLUS"),
   stackExchangeKey: read("STACKEXCHANGE_KEY"),
   giphyKey: read("GIPHY_API_KEY"),
+  // Google Classroom piekļuves atjaunošanai (lib/classroom/tokens.ts). Tās pašas vērtības ir Supabase Google iestatījumos.
+  googleClientId: read("GOOGLE_CLIENT_ID"),
+  googleClientSecret: read("GOOGLE_CLIENT_SECRET"),
   siteUrl: read("NEXT_PUBLIC_SITE_URL") || "http://localhost:3000",
 };
 

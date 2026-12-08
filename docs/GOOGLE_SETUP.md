@@ -33,3 +33,12 @@ Nosaukumi Google konsolē mēdz mainīties. Ja kāds solis izskatās citādi, me
 - Supabase lapā Google ir "Enabled" (Adrians ielīmēja Client ID un Client secret). GitHub un Discord arī ir "Enabled".
 - Vēl nav pārbaudīts ar īstu ienākšanu. Adrians pārbauda pats: `/ienakt`, poga Google, konts adrians.kalvis2008@gmail.com.
 - Testa režīmā Google rāda brīdinājumu par nepārbaudītu lietotni, tas ir gaidāms.
+
+## Stāvoklis 08.12. 19:30 (vakara cikls 3, punkts 13 uztaisīts)
+- Classroom imports ir lietotnē: klases grupā skolotājs redz joslu "Google Classroom" ar pogu "Piesaistīt Google Classroom".
+- Tvērumi: kods prasa `classroom.courses.readonly` un `classroom.coursework.students.readonly`. Google `courseWork.list` pieņem tikai `classroom.coursework.*` tvērumus (https://developers.google.com/workspace/classroom/reference/rest/v1/courses.courseWork/list). Tvērumi `classroom.student-submissions.*` ir citi, un uzdevumu sarakstu ar tiem nevar nolasīt. Iepriekšējais teikums "prasi tieši tos, kas redzami lapā" vairs neder.
+- Adrianam jāizdara:
+  1. Google Auth Platform, "Data Access": pievieno `https://www.googleapis.com/auth/classroom.coursework.students.readonly` un `https://www.googleapis.com/auth/classroom.coursework.me.readonly`. `student-submissions` tvērumus var atstāt vai noņemt.
+  2. Supabase Dashboard, Authentication, Sign In / Providers (vai "Auth settings"): ieslēdz "Allow manual linking". Bez tā `linkIdentity` atbild ar kļūdu, un poga parāda "Google piesaiste neizdevās".
+  3. Pārbaude: izveido jaunu grupu ar veidu "Klase", kanālā "uzdevumi" spied "Piesaistīt Google Classroom", apstiprini atļaujas, izvēlies savu Classroom kursu un spied "Ielādēt uzdevumus".
+  4. Automātiskai sinhronizācijai reizi stundā GitHub repozitorijā: secrets `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` un variable `CLASSROOM_SYNC_ENABLED=true`. Ar roku: `npm run classroom:sync`.

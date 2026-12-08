@@ -77,6 +77,7 @@ const createSchema = z.object({
   description: safeText({ max: 200 }).optional(),
   color: z.enum(CLUB_COLORS),
   visibility: z.enum(["public", "private"]),
+  kind: z.enum(["group", "class"]).default("group"),
 });
 
 function slugify(name: string) {
@@ -97,6 +98,7 @@ export async function createClub(_: unknown, form: FormData): Promise<ActionResu
     description: form.get("description") || undefined,
     color: form.get("color"),
     visibility: form.get("visibility"),
+    kind: form.get("kind") || undefined,
   });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Pārbaudi laukus." };
   const { sb, user } = await getSession();
@@ -108,12 +110,14 @@ export async function createClub(_: unknown, form: FormData): Promise<ActionResu
 
   // Bez .select() pie insert: RETURNING pārbauda read_clubs ar can_read_club(id), un tā vēl neredz
   // tikko ievietoto grupu tajā pašā vaicājumā. Tad PostgREST atbildēja ar RLS kļūdu (atrasts 08.12., cikls 3).
-  const { error } = await sb.from("clubs").insert({ ...parsed.data, slug, created_by: user.id });
+  // Klase vienmēr ir privāta: skolēni ir nepilngadīgi, un iesniegumi nav publiski (migrācija v22).
+  const visibility = parsed.data.kind === "class" ? "private" : parsed.data.visibility;
+  const { error } = await sb.from("clubs").insert({ ...parsed.data, visibility, slug, created_by: user.id });
   if (error) return { ok: false, error: dbError("createClub", error.message) };
   const { data: club } = await sb.from("clubs").select("id, slug").eq("slug", slug).single();
   if (!club) return { ok: false, error: dbError("createClub", "grupa izveidota, bet nav nolasāma") };
 
   // Autoru par kapteini padara datubāzes trigeris uz clubs.
   revalidatePath("/", "layout");
-  redirect(`/g/${club.slug}/cats`);
+  redirect(`/g/${club.slug}/${parsed.data.kind === "class" ? "uzdevumi" : "cats"}`);
 }

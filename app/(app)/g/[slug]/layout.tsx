@@ -25,7 +25,7 @@ export default async function ClubLayout({ children, params }: LayoutProps<"/g/[
           </p>
           <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
             {club.visibility === "private" ? <LockSimple weight="fill" size={12} /> : <Globe weight="fill" size={12} />}
-            {club.visibility === "private" ? "Privāta" : "Publiska"}, {club.member_count} biedri
+            {club.kind === "class" ? "Klase" : club.visibility === "private" ? "Privāta" : "Publiska"}, {club.member_count} biedri
           </p>
         </div>
         <nav aria-label="Kanāli" className="flex-1 overflow-y-auto p-2 thin-scroll">
@@ -40,7 +40,7 @@ export default async function ClubLayout({ children, params }: LayoutProps<"/g/[
       <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">{children}</main>
       {club.canRead && (
         <aside aria-label="Biedri" className="hidden w-60 shrink-0 overflow-y-auto bg-surface thin-scroll xl:block">
-          <MembersBar clubId={club.id} members={members} meId={me?.id ?? null} />
+          <MembersBar clubId={club.id} members={members} meId={me?.id ?? null} isClass={club.kind === "class"} />
         </aside>
       )}
     </div>

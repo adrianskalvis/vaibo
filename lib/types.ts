@@ -21,13 +21,17 @@ export interface Club {
   visibility: Visibility;
   interests: string[];
   is_main: boolean;
+  // "class": klase ar skolotājiem (administratori) un kanālu "uzdevumi" (migrācija v22).
+  kind: ClubKind;
   member_count?: number;
 }
+
+export type ClubKind = "group" | "class";
 
 export interface Channel {
   id: string;
   club_id: string;
-  kind: "chat" | "forum";
+  kind: "chat" | "forum" | "assignments";
   slug: string;
   name: string;
   position: number;

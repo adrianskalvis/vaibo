@@ -23,6 +23,8 @@ export default defineConfig({
     command: "npm run dev",
     port: PORT,
     reuseExistingServer: true,
+    // Classroom imports e2e testos lieto maketa atbildes (lib/classroom/fixtures.ts). Produkcijā tas nekad neieslēdzas.
+    env: { CLASSROOM_MOCK: "1" },
     timeout: 120_000,
   },
 });

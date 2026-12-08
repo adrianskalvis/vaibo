@@ -6,7 +6,7 @@ import type { ClubColor } from "@/lib/types";
 
 export interface ReportRow {
   id: string;
-  target_type: "post" | "comment" | "profile" | "ship" | "message";
+  target_type: "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission";
   target_id: string;
   reason: string;
   created_at: string;
@@ -67,6 +67,27 @@ async function resolvers(): Promise<Record<ReportRow["target_type"], Resolver>> 
     ship: async (ids) => {
       const { data } = await sb.from("ships").select("id, title, repo_url").in("id", ids);
       return map(data, (r) => r.id, (r) => ({ preview: r.title, href: r.repo_url }));
+    },
+    // Klases uzdevums (migrācija v22). Globālais administrators lasa arī privātu klasi.
+    assignment: async (ids) => {
+      const { data } = await sb.from("assignments").select("id, title, deleted_at, clubs(slug)").in("id", ids);
+      return map(data, (r) => r.id, (r) => ({
+        preview: r.title,
+        href: r.deleted_at ? null : `/g/${(r.clubs as unknown as ClubRef)?.slug}/uzdevumi?u=${r.id}`,
+        deleted: Boolean(r.deleted_at),
+      }));
+    },
+    // Iesniegums un skolotāja komentārs (migrācija v22b). Iesniegumu nedzēš, tikai aizver ziņojumu.
+    submission: async (ids) => {
+      const { data } = await sb
+        .from("assignment_submissions")
+        .select("id, body, feedback, assignment_id, assignments(clubs(slug))")
+        .in("id", ids);
+      return map(data, (r) => r.id, (r) => {
+        const slug = (r.assignments as unknown as { clubs: ClubRef } | null)?.clubs?.slug;
+        const text = [r.body && `Skolēns: ${r.body}`, r.feedback && `Skolotājs: ${r.feedback}`].filter(Boolean).join(" · ");
+        return { preview: text || "(bez teksta)", href: slug ? `/g/${slug}/uzdevumi?u=${r.assignment_id}` : null };
+      });
     },
   };
 }

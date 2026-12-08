@@ -328,6 +328,23 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna. Pirms būves Adrians
 - Dokumentācija: `IZMAINAS.md` 17. nodaļa, attēli 70 līdz 89 (arī gaišais režīms), `drosiba.md` sadaļa "Vakara būve 08.12., cikls 2". Ekrānuzņēmumi `docs/screens/maskots/`.
 - Adrianam nekas jauns nav jādara. Nākamais punkts pēc Adriana piezīmes 18:29: 13 (klase un Classroom imports), K cikli izlaisti, kamēr 13 nav pabeigts.
 
+#### Cikls 3 (no 18:50 līdz 19:43): punkts 13, klase un Classroom imports
+- Lēmums: cikls 3 dalās ar 3, bet Adriana piezīme 18:29 saka K ciklus izlaist, kamēr 13 nav pabeigts. Tāpēc šis cikls ir punkts 13. Punkts 13 tagad ir pabeigts, un nākamie K cikli notiek kā parasti.
+- Klase: veids "Klase" jaunas grupas formā, vienmēr privāta, kanāls "uzdevumi", administratori ir skolotāji (līdz 5) ar nozīmīti biedru joslā.
+- Uzdevumi: skolotājs veido, labo un dzēš (nosaukums, apraksts, termiņš Rīgas laikā, saite, fails). Skolēns redz 4 statusus, iesniedz tekstu, saiti un failu vai atzīmē "Izdarīts", var atsaukt līdz vērtējumam. Skolotājs redz katru skolēnu un ieraksta vērtējumu un komentāru.
+- Atgādinājumi: tabula `notifications`, funkcija `vaibo_send_assignment_reminders`, `pg_cron` darbs `vaibo-assignment-reminders` ik pēc 10 minūtēm (Supabase ieslēgts). Josla "Tuvojas termiņš" kanāla augšā. Zvaniņš būs punktā 10.
+- Classroom: `lib/classroom/` (tvērumi, API klients, tokenu glabāšana un atjaunošana, sinhronizācija), piesaiste ar `linkIdentity`, kursa izvēle, "Sinhronizēt", "Atsaistīt" ar Google atsaukšanu, `npm run classroom:sync` un GitHub Action reizi stundā. Testi ar maketa atbildēm (`CLASSROOM_MOCK=1` tikai Playwright dev serverim).
+- Migrācijas v22 un v22b uzliktas Supabase. Demo: `npm run demo:class`, klase "Programmēšana 2. kurss" ar 10 biedriem, 6 uzdevumiem un 11 iesniegumiem.
+- `drosibas-audits` 0 kritisku, 1 augsts, 3 vidēji, 4 zemi. Augstais (privāta saruna ar nepilngadīgo bez "Ziņot"), 2 vidēji un 1 zems izlaboti, pārējie `drosiba.md`. `tekstu-redaktors` 13 teksti. `dizaina-qa` 9 obligāti defekti un 5 gaumes jautājumi, obligātie visi izlaboti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 92 no 92, `npm run db:test` 170 testi 0 kļūdu, `npm run db:attack` 399 no 399, `npm run test:e2e` 44 no 44 (9,4 min).
+- Neizdevās pirmajā reizē: forma "Klase" nesūtīja lauku `visibility` (paslēptais lauks bija paslēptajā izvēlē). Classroom maketa uzdevums "Kalkulators ar funkcijām" sakrita ar testa atlasītāju, tagad kartīti meklē pēc precīza virsraksta.
+- Lēmums: Classroom tvērumi ir `classroom.coursework.*`, jo `courseWork.list` nepieņem `classroom.student-submissions.*` (pārbaudīts Google dokumentācijā). Termiņš bez laika ir 23:59 Rīgas laikā.
+- Lēmums: atgādinājuma teksts ir "Termiņš tuvāko 24 stundu laikā" un "Termiņš tuvāko 2 stundu laikā". Josla par vienu uzdevumu rāda tikai 2 h atgādinājumu.
+- Lēmums: 07:22 palaistais `next dev` portā 3000 tika apturēts, jo e2e vajag dev serveri ar Classroom maketu. Pēc testiem `npm run dev` palaists no jauna.
+- Nav izdarīts: iesniegt darbnīcas projektu (punkts 11), skolēna paša Classroom imports, Google tokenu šifrēšana (nākamais K cikls).
+- Dokumentācija: `IZMAINAS.md` 18. nodaļa, attēli 90 līdz 99, `drosiba.md` sadaļa "Vakara būve 08.12., cikls 3", `GOOGLE_SETUP.md` sadaļa "Stāvoklis 08.12. 19:30". Ekrānuzņēmumi `docs/screens/klase/`.
+- Adrianam jāizdara: Google tvērumi un "Allow manual linking" (sarakstā zemāk). Nākamais punkts: 24 (`/help`).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
@@ -340,3 +357,4 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna. Pirms būves Adrians
 - Sevi padarīt par globālo administratoru: Supabase SQL logā `update profiles set is_global_admin = true where username = 'tavs_segvards';`.
 - GIPHY Developers: pārbaudi, vai `GIPHY_API_KEY` ir produkcijas atslēga. "Beta" atslēgai ir 100 pieprasījumi stundā, ar daudziem lietotājiem ar to nepietiks.
 - Storage tīrīšanai GitHub repozitorijā: secrets `NEXT_PUBLIC_SUPABASE_URL` un `SUPABASE_SERVICE_ROLE_KEY`, variable `STORAGE_GC_ENABLED=true`. Līdz tam tīrīšanu var palaist ar roku: `npm run storage:gc -- --apply`.
+- Classroom (punkts 13): Google Auth Platform "Data Access" pievieno `classroom.coursework.students.readonly` un `classroom.coursework.me.readonly`. Supabase Authentication ieslēdz "Allow manual linking". Tad klasē "Piesaistīt Google Classroom" ar savu kontu. Stundas sinhronizācijai GitHub: secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (un esošie Supabase), variable `CLASSROOM_SYNC_ENABLED=true`. Sīkāk `docs/GOOGLE_SETUP.md`.

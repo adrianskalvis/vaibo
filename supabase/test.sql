@@ -2247,3 +2247,684 @@ select not has_function_privilege('authenticated', 'vaibo_grant_vaibins(uuid)', 
    and not has_function_privilege('anon', 'sticker_on_sticker()', 'execute') as revoked_ok;
 select cardinality(pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1')) = 0 as nothing_granted_ok;
 rollback;
+
+-- ============================================================
+-- v22: klases, uzdevumi, iesniegumi, atgādinājumi, Classroom (BACKLOG 13).
+-- pg_temp.u(nosaukums) dod testa ID: t skolotāja, s1 un s2 skolēni, o svešais (citas klases skolotājs),
+-- admin globālais administrators, c1 klase, c2 parasta grupa, c3 cita klase, a1 uzdevums klasē c1.
+-- ============================================================
+create or replace function pg_temp.u(p text) returns uuid
+language sql immutable as $$
+  select (case p
+    when 't'     then '00000000-0000-0000-0000-0000000022a1'
+    when 's1'    then '00000000-0000-0000-0000-0000000022b1'
+    when 's2'    then '00000000-0000-0000-0000-0000000022b2'
+    when 'o'     then '00000000-0000-0000-0000-0000000022c1'
+    when 'admin' then '00000000-0000-0000-0000-000000000001'
+    when 'c1'    then '22000000-0000-0000-0000-0000000000c1'
+    when 'c2'    then '22000000-0000-0000-0000-0000000000c2'
+    when 'c3'    then '22000000-0000-0000-0000-0000000000c3'
+    when 'a1'    then '22000000-0000-0000-0000-0000000000a1'
+  end)::uuid
+$$;
+
+create or replace function pg_temp.v22_fixture() returns void
+language plpgsql as $$
+begin
+  insert into profiles (id, username) values
+    (pg_temp.u('t'), 'v22-skolotaja'), (pg_temp.u('s1'), 'v22-skolens-1'),
+    (pg_temp.u('s2'), 'v22-skolens-2'), (pg_temp.u('o'), 'v22-svesais');
+  insert into clubs (id, slug, name, kind, created_by) values
+    (pg_temp.u('c1'), 'v22-klase', 'Programmēšana 2', 'class', pg_temp.u('t')),
+    (pg_temp.u('c2'), 'v22-grupa', 'Parasta grupa', 'group', pg_temp.u('t')),
+    (pg_temp.u('c3'), 'v22-cita-klase', 'Cita klase', 'class', pg_temp.u('o'));
+  insert into club_members (club_id, user_id) values
+    (pg_temp.u('c1'), pg_temp.u('s1')), (pg_temp.u('c1'), pg_temp.u('s2'));
+  insert into assignments (id, club_id, title, due_at, created_by)
+  values (pg_temp.u('a1'), pg_temp.u('c1'), 'Pirmais uzdevums', now() + interval '3 days', pg_temp.u('t'));
+end $$;
+
+-- Faila rinda: ceļš {grupa}/{augšupielādētājs}/{id}.txt kā v14.
+create or replace function pg_temp.v22_file(p_id uuid, p_club uuid, p_uploader uuid) returns uuid
+language sql as $$
+  insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes)
+  values (p_id, p_uploader, p_club, p_club::text || '/' || p_uploader::text || '/' || p_id::text || '.txt',
+          'darbs.txt', 'text/plain', 10)
+  returning id
+$$;
+
+\echo '148. v22 clubs.kind: noklusējums group; klase vienmēr private; kind maiņa P0001; galvenā grupa nevar būt klase 23514; klase uz public 23514'
+begin;
+select pg_temp.v22_fixture();
+select (select kind from clubs where id = pg_temp.u('c2')) = 'group' as default_group_ok,
+       (select kind from clubs where is_main) = 'group' as main_group_ok;
+select pg_temp.try_sql($$insert into clubs (slug, name, kind, visibility) values ('v22-publiska', 'Publiska klase', 'class', 'public')$$) = 'ok'
+   and (select visibility from clubs where slug = 'v22-publiska') = 'private' as class_forced_private_ok;
+select pg_temp.try_msg($$update clubs set kind = 'group' where id = '22000000-0000-0000-0000-0000000000c1'$$)
+       = 'P0001 Grupas veidu pēc izveides mainīt nevar.' as kind_immutable_ok,
+       pg_temp.try_msg($$update clubs set kind = 'class' where id = '22000000-0000-0000-0000-0000000000c2'$$)
+       = 'P0001 Grupas veidu pēc izveides mainīt nevar.' as group_to_class_ok,
+       pg_temp.try_sql($$update clubs set kind = 'class' where is_main$$) = 'P0001' as main_update_ok,
+       pg_temp.try_msg($$insert into clubs (slug, name, kind, is_main) values ('v22-galvena', 'Galvenā klase', 'class', true)$$)
+       like '23514 %clubs_main_not_class%' as main_not_class_ok,
+       pg_temp.try_msg($$update clubs set visibility = 'public' where id = '22000000-0000-0000-0000-0000000000c1'$$)
+       like '23514 %clubs_class_private%' as class_stays_private_ok,
+       pg_temp.try_sql($$insert into clubs (slug, name, kind) values ('v22-cits', 'Cits veids', 'kurss')$$) = '23514' as bad_kind_ok;
+rollback;
+
+\echo '149. v22 kanāli: klasei čats, forums un uzdevumi (position 2); parastai grupai 2 kanāli; assignments kanāls parastā grupā P0001'
+begin;
+select pg_temp.v22_fixture();
+select (select array_agg(kind || ':' || slug || ':' || name || ':' || position order by position) from channels where club_id = pg_temp.u('c1'))
+       = array['chat:cats:čats:0', 'forum:forums:forums:1', 'assignments:uzdevumi:uzdevumi:2'] as class_channels_ok,
+       (select count(*) from channels where club_id = pg_temp.u('c2')) = 2
+   and not exists (select 1 from channels where club_id = pg_temp.u('c2') and kind = 'assignments') as group_two_channels_ok;
+select pg_temp.try_msg($$insert into channels (club_id, kind, slug, name) values ('22000000-0000-0000-0000-0000000000c2', 'assignments', 'uzd', 'uzd')$$)
+       = 'P0001 Uzdevumu kanāls ir tikai klases grupā.' as group_assignments_channel_rejected_ok,
+       pg_temp.try_sql($$update channels set kind = 'assignments' where club_id = '22000000-0000-0000-0000-0000000000c2' and slug = 'forums'$$) = 'P0001' as group_kind_update_rejected_ok;
+rollback;
+
+\echo '150. v22 vaibo_is_teacher: klases administrators true, skolēns false, parastas grupas administrators false; sestais skolotājs kļūda'
+begin;
+select pg_temp.v22_fixture();
+select vaibo_is_teacher(pg_temp.u('c1'), pg_temp.u('t')) as teacher_ok,
+       not vaibo_is_teacher(pg_temp.u('c1'), pg_temp.u('s1')) as student_not_teacher_ok,
+       not vaibo_is_teacher(pg_temp.u('c2'), pg_temp.u('t')) as group_admin_not_teacher_ok,
+       not vaibo_is_teacher(pg_temp.u('c1'), pg_temp.u('o')) as outsider_not_teacher_ok;
+insert into club_members (club_id, user_id, role)
+select pg_temp.u('c1'), id, 'admin' from profiles where username in ('anna', 'janis', 'elza', 'karlis');
+select pg_temp.try_msg($$update club_members set role = 'admin' where club_id = '22000000-0000-0000-0000-0000000000c1' and user_id = '00000000-0000-0000-0000-0000000022b1'$$)
+       like '%5 admini%' as sixth_teacher_rejected_ok;
+rollback;
+
+\echo '151. v22 assignments noteikumi: parastā grupā P0001; virsraksts 2 un 141 zīme, http saite, svešs Classroom domēns, classroom bez work_id 23514; work_id klasē vienreiz 23505'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.try_msg($$insert into assignments (club_id, title) values ('22000000-0000-0000-0000-0000000000c2', 'Grupas uzdevums')$$)
+       = 'P0001 Uzdevumi ir tikai klases grupā.' as group_rejected_ok;
+select array[
+  pg_temp.try_sql($$insert into assignments (club_id, title) values ('22000000-0000-0000-0000-0000000000c1', 'ab')$$),
+  pg_temp.try_sql(format('insert into assignments (club_id, title) values (%L, %L)', pg_temp.u('c1'), repeat('a', 141))),
+  pg_temp.try_sql(format('insert into assignments (club_id, title, description) values (%L, %L, %L)', pg_temp.u('c1'), 'Garš apraksts', repeat('a', 4001))),
+  pg_temp.try_sql($$insert into assignments (club_id, title, link_url) values ('22000000-0000-0000-0000-0000000000c1', 'Saite', 'http://example.com')$$),
+  pg_temp.try_sql($$insert into assignments (club_id, title, link_url) values ('22000000-0000-0000-0000-0000000000c1', 'Saite', 'javascript:alert(1)')$$),
+  pg_temp.try_sql($$insert into assignments (club_id, title, source, classroom_work_id, classroom_link) values ('22000000-0000-0000-0000-0000000000c1', 'Classroom', 'classroom', '1', 'https://evil.example/classroom.google.com/')$$),
+  pg_temp.try_sql($$insert into assignments (club_id, title, source) values ('22000000-0000-0000-0000-0000000000c1', 'Classroom', 'classroom')$$),
+  pg_temp.try_sql($$insert into assignments (club_id, title, source) values ('22000000-0000-0000-0000-0000000000c1', 'Avots', 'github')$$)]
+  = array['23514','23514','23514','23514','23514','23514','23514','23514'] as checks_ok;
+select pg_temp.try_sql(format('insert into assignments (club_id, title, description, link_url) values (%L, %L, %L, %L)',
+         pg_temp.u('c1'), repeat('a', 140), repeat('b', 4000), 'https://example.com/uzd')) = 'ok' as limits_ok;
+insert into assignments (club_id, title, source, classroom_work_id, classroom_link)
+values (pg_temp.u('c1'), 'No Classroom', 'classroom', '777', 'https://classroom.google.com/c/1/a/777');
+select pg_temp.try_msg($$insert into assignments (club_id, title, source, classroom_work_id) values ('22000000-0000-0000-0000-0000000000c1', 'Dublikāts', 'classroom', '777')$$)
+       like '23505 %assignments_classroom_work_unique%' as work_id_unique_ok,
+       pg_temp.try_sql($$insert into assignments (club_id, title, source, classroom_work_id) values ('22000000-0000-0000-0000-0000000000c3', 'Cita klase', 'classroom', '777')$$) = 'ok' as other_class_same_work_ok;
+rollback;
+
+\echo '152. v22 tikai skolotājs veido, labo un dzēš: skolēns 42501, svešais veido 42501 un labo P0001 (neatklāj), skolotājs var; dzēsts uzdevums mīksti'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.try_msg($$select assignment_create('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000c1', 'Skolēna uzdevums', null, null, null, null)$$)
+       = '42501 Uzdevumus var veidot tikai skolotājs.' as student_create_denied_ok,
+       pg_temp.try_msg($$select assignment_create('00000000-0000-0000-0000-0000000022c1', '22000000-0000-0000-0000-0000000000c1', 'Svešs uzdevums', null, null, null, null)$$)
+       = '42501 Uzdevumus var veidot tikai skolotājs.' as outsider_create_denied_ok,
+       pg_temp.try_msg($$select assignment_create('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000c2', 'Grupā', null, null, null, null)$$)
+       = '42501 Uzdevumus var veidot tikai skolotājs.' as group_admin_create_denied_ok;
+select assignment_create(pg_temp.u('t'), pg_temp.u('c1'), 'Otrais uzdevums', 'Apraksts', now() + interval '1 day', 'https://example.com', null) is not null as teacher_create_ok,
+       (select created_by from assignments where title = 'Otrais uzdevums') = pg_temp.u('t') as created_by_ok;
+select pg_temp.try_msg($$select assignment_update('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000a1', 'Skolēns labo', null, null, null, null)$$)
+       = '42501 Uzdevumus var labot tikai skolotājs.' as student_update_denied_ok,
+       pg_temp.try_msg($$select assignment_update('00000000-0000-0000-0000-0000000022c1', '22000000-0000-0000-0000-0000000000a1', 'Svešais labo', null, null, null, null)$$)
+       = 'P0001 Uzdevums nav atrasts.' as outsider_update_hidden_ok,
+       pg_temp.try_msg($$select assignment_delete('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000a1')$$)
+       = '42501 Uzdevumus var dzēst tikai skolotājs.' as student_delete_denied_ok;
+select assignment_update(pg_temp.u('t'), pg_temp.u('a1'), 'Labots uzdevums', null, null, null, null);
+select (select title from assignments where id = pg_temp.u('a1')) = 'Labots uzdevums'
+   and (select due_at from assignments where id = pg_temp.u('a1')) is null as teacher_update_ok;
+select assignment_delete(pg_temp.u('t'), pg_temp.u('a1'));
+select (select deleted_at from assignments where id = pg_temp.u('a1')) is not null as soft_deleted_ok,
+       pg_temp.try_msg($$select assignment_update('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000a1', 'Atkal', null, null, null, null)$$)
+       = 'P0001 Uzdevums nav atrasts.' as deleted_not_editable_ok;
+rollback;
+
+\echo '153. v22 iesniegšana un vērtēšana: skolēns iesniedz, skolotājs un svešais nevar; vērtē tikai skolotājs; bez iesnieguma P0001; pēc vērtējuma nevar mainīt un atsaukt'
+begin;
+select pg_temp.v22_fixture();
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Mans risinājums', 'https://github.com/s1/darbs', null) = 'submitted' as student_submit_ok,
+       pg_temp.try_msg($$select assignment_submit('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000a1', 'x', null, null)$$)
+       = '42501 Skolotājs darbu neiesniedz.' as teacher_submit_denied_ok,
+       pg_temp.try_msg($$select assignment_submit('00000000-0000-0000-0000-0000000022c1', '22000000-0000-0000-0000-0000000000a1', 'x', null, null)$$)
+       = 'P0001 Uzdevums nav atrasts.' as outsider_submit_hidden_ok,
+       pg_temp.try_sql($$insert into assignment_submissions (assignment_id, user_id) values ('22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022a1')$$) = '42501' as teacher_direct_insert_denied_ok;
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Labots risinājums', null, null) = 'submitted' as resubmit_status_ok;
+select (select body from assignment_submissions where user_id = pg_temp.u('s1')) = 'Labots risinājums' as resubmit_ok,
+       pg_temp.try_sql($$select assignment_submit('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000a1', null, 'ftp://x', null)$$) = '23514' as bad_link_ok;
+select pg_temp.try_msg($$select assignment_grade('00000000-0000-0000-0000-0000000022b2', '22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b1', '10', null)$$)
+       = '42501 Vērtēt var tikai skolotājs.' as student_grade_denied_ok,
+       pg_temp.try_msg($$select assignment_grade('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b2', '10', null)$$)
+       = 'P0001 Skolēns vēl nav iesniedzis.' as grade_missing_ok,
+       pg_temp.try_msg($$select assignment_grade('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b1', ' ', '')$$)
+       = 'P0001 Ieraksti vērtējumu vai komentāru.' as grade_empty_ok,
+       pg_temp.try_sql(format('select assignment_grade(%L, %L, %L, %L, null)', pg_temp.u('t'), pg_temp.u('a1'), pg_temp.u('s1'), repeat('9', 21))) = '23514' as grade_too_long_ok;
+select assignment_grade(pg_temp.u('t'), pg_temp.u('a1'), pg_temp.u('s1'), '9', 'Labi, pievieno testus.');
+select (select graded_by from assignment_submissions where user_id = pg_temp.u('s1')) = pg_temp.u('t') as graded_by_ok,
+       pg_temp.try_msg($$select assignment_submit('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000a1', 'Vēlreiz', null, null)$$)
+       = 'P0001 Darbs jau ir novērtēts.' as no_resubmit_after_grade_ok,
+       pg_temp.try_msg($$select assignment_unsubmit('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000a1')$$)
+       = 'P0001 Darbs jau ir novērtēts.' as no_unsubmit_after_grade_ok,
+       pg_temp.try_msg($$update assignment_submissions set body = 'Slepeni labots' where user_id = '00000000-0000-0000-0000-0000000022b1'$$)
+       = 'P0001 Darbs jau ir novērtēts.' as direct_edit_after_grade_ok,
+       pg_temp.try_msg($$update assignment_submissions set graded_at = null where user_id = '00000000-0000-0000-0000-0000000022b1'$$)
+       like '23514 %assignment_submissions_graded_check%' as grade_needs_graded_at_ok;
+select assignment_delete(pg_temp.u('t'), pg_temp.u('a1'));
+select pg_temp.try_msg($$select assignment_submit('00000000-0000-0000-0000-0000000022b2', '22000000-0000-0000-0000-0000000000a1', 'Par vēlu', null, null)$$)
+       = 'P0001 Uzdevums nav atrasts.' as deleted_not_submittable_ok;
+rollback;
+
+\echo '154. v22 vaibo_assignment_status: graded, submitted, late, not_started (arī bez termiņa); atsaukts iesniegums atkal not_started'
+begin;
+select pg_temp.v22_fixture();
+insert into assignments (id, club_id, title, due_at) values
+  ('22000000-0000-0000-0000-0000000000a2', pg_temp.u('c1'), 'Nokavēts', now() - interval '1 hour'),
+  ('22000000-0000-0000-0000-0000000000a3', pg_temp.u('c1'), 'Bez termiņa', null);
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Darbs', null, null);
+select assignment_submit(pg_temp.u('s2'), pg_temp.u('a1'), 'Darbs', null, null);
+select assignment_grade(pg_temp.u('t'), pg_temp.u('a1'), pg_temp.u('s1'), '10', null);
+select vaibo_assignment_status(pg_temp.u('a1'), pg_temp.u('s1')) = 'graded' as graded_ok,
+       vaibo_assignment_status(pg_temp.u('a1'), pg_temp.u('s2')) = 'submitted' as submitted_ok,
+       vaibo_assignment_status('22000000-0000-0000-0000-0000000000a2', pg_temp.u('s1')) = 'late' as late_ok,
+       vaibo_assignment_status('22000000-0000-0000-0000-0000000000a3', pg_temp.u('s1')) = 'not_started' as no_due_not_started_ok;
+select assignment_unsubmit(pg_temp.u('s2'), pg_temp.u('a1'));
+select vaibo_assignment_status(pg_temp.u('a1'), pg_temp.u('s2')) = 'not_started' as unsubmit_not_started_ok,
+       pg_temp.try_msg($$select assignment_unsubmit('00000000-0000-0000-0000-0000000022b2', '22000000-0000-0000-0000-0000000000a1')$$)
+       = 'P0001 Darbs nav iesniegts.' as unsubmit_twice_ok;
+rollback;
+
+\echo '155. v22 iesniegšanas limits: 30 stundā der, 31. P0001; ieraksti vecāki par stundu neskaitās'
+begin;
+select pg_temp.v22_fixture();
+insert into assignment_submit_log (user_id, created_at)
+select pg_temp.u('s1'), now() - interval '2 hours' from generate_series(1, 50);
+select count(*) filter (where r = 'ok') = 30 as thirty_ok
+from (select pg_temp.try_sql(format('select assignment_submit(%L, %L, %L, null, null)', pg_temp.u('s1'), pg_temp.u('a1'), 'Mēģinājums ' || g)) as r
+      from generate_series(1, 30) g) x;
+select pg_temp.try_msg($$select assignment_submit('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000a1', 'Vēl', null, null)$$)
+       = 'P0001 Pārāk daudz iesniegumu. Pamēģini pēc stundas.' as thirty_first_rejected_ok,
+       (select count(*) from assignment_submit_log where user_id = pg_temp.u('s1')) = 30 as old_rows_pruned_ok,
+       assignment_submit(pg_temp.u('s2'), pg_temp.u('a1'), 'Cits skolēns', null, null) = 'submitted' as other_user_ok;
+rollback;
+
+\echo '156. v22 atgādinājumi: 24 h un 2 h logi, skolotājs un iesniegušais netiek atgādināti, demo un izdzēsts izlaists, otrā palaišana 0, saite un virsraksts'
+begin;
+select pg_temp.v22_fixture();
+insert into assignments (id, club_id, title, due_at, is_demo) values
+  ('22000000-0000-0000-0000-0000000000d1', pg_temp.u('c1'), 'Rīt', now() + interval '20 hours', false),
+  ('22000000-0000-0000-0000-0000000000d2', pg_temp.u('c1'), 'Drīz', now() + interval '1 hour', false),
+  ('22000000-0000-0000-0000-0000000000d3', pg_temp.u('c1'), 'Pagājis', now() - interval '1 hour', false),
+  ('22000000-0000-0000-0000-0000000000d4', pg_temp.u('c1'), 'Demo rīt', now() + interval '20 hours', true),
+  ('22000000-0000-0000-0000-0000000000d5', pg_temp.u('c1'), 'Izdzēsts rīt', now() + interval '20 hours', false);
+update assignments set deleted_at = now() where id = '22000000-0000-0000-0000-0000000000d5';
+select assignment_submit(pg_temp.u('s1'), '22000000-0000-0000-0000-0000000000d1', 'Gatavs', null, null);
+create temp table t156 as select vaibo_send_assignment_reminders() as n;
+select (select n from t156) = 5 as first_run_five_ok,
+       vaibo_send_assignment_reminders() = 0 as second_run_zero_ok,
+       (select count(*) from notifications where assignment_id::text like '22000000-0000-0000-0000-0000000000d%') = 5 as five_rows_ok;
+select (select array_agg(p.username || ':' || n.kind || ':' || a.title order by p.username, a.title, n.kind)
+        from notifications n join profiles p on p.id = n.user_id join assignments a on a.id = n.assignment_id
+        where a.club_id = pg_temp.u('c1'))
+       = array['v22-skolens-1:assignment_due_24h:Drīz', 'v22-skolens-1:assignment_due_2h:Drīz',
+               'v22-skolens-2:assignment_due_24h:Drīz', 'v22-skolens-2:assignment_due_2h:Drīz',
+               'v22-skolens-2:assignment_due_24h:Rīt'] as who_and_what_ok,
+       not exists (select 1 from notifications where user_id = pg_temp.u('t')) as teacher_not_reminded_ok,
+       (select title from notifications where user_id = pg_temp.u('s2') and kind = 'assignment_due_24h'
+          and assignment_id = '22000000-0000-0000-0000-0000000000d1') = 'Termiņš tuvāko 24 stundu laikā: Rīt' as title_24h_ok,
+       (select title from notifications where user_id = pg_temp.u('s2') and kind = 'assignment_due_2h') = 'Termiņš tuvāko 2 stundu laikā: Drīz' as title_2h_ok,
+       (select link from notifications where user_id = pg_temp.u('s2') and kind = 'assignment_due_2h')
+       = '/g/v22-klase/uzdevumi?u=22000000-0000-0000-0000-0000000000d2' as link_ok;
+select vaibo_send_assignment_reminders(now() + interval '19 hours') = 1 as later_2h_window_ok;
+select exists (select 1 from notifications where user_id = pg_temp.u('s2') and kind = 'assignment_due_2h'
+               and assignment_id = '22000000-0000-0000-0000-0000000000d1') as later_row_ok;
+rollback;
+
+\echo '157. v22 Classroom: divreiz importēts nedublējas un atjauno; skolotāja izdzēstais paliek izdzēsts; garums nogriezts; sveša saite null; last_synced_at; slikts ievads P0001'
+begin;
+select pg_temp.v22_fixture();
+select vaibo_classroom_upsert(pg_temp.u('c1'), 'kurss1', jsonb_build_array(
+  jsonb_build_object('work_id', '101', 'title', 'Pirmais Classroom', 'description', 'Apraksts', 'due_at', '2026-12-20T21:59:00Z',
+                     'link', 'https://classroom.google.com/c/kurss1/a/101/details'),
+  jsonb_build_object('work_id', '102', 'title', E'Otrais\nar rindu​', 'description', repeat('d', 5000), 'due_at', null,
+                     'link', 'https://evil.example/phish'),
+  jsonb_build_object('work_id', '103', 'title', repeat('t', 200)),
+  jsonb_build_object('work_id', '104', 'title', 'X'))) = 4 as first_import_ok;
+select (select count(*) from assignments where club_id = pg_temp.u('c1') and source = 'classroom') = 4 as four_rows_ok,
+       (select title from assignments where classroom_work_id = '102') = 'Otrais ar rindu' as title_cleaned_ok,
+       (select char_length(description) from assignments where classroom_work_id = '102') = 4000 as description_cut_ok,
+       (select classroom_link from assignments where classroom_work_id = '102') is null as foreign_link_null_ok,
+       (select char_length(title) from assignments where classroom_work_id = '103') = 140 as title_cut_ok,
+       (select title from assignments where classroom_work_id = '104') = 'Classroom uzdevums X' as short_title_ok,
+       (select due_at from assignments where classroom_work_id = '101') = '2026-12-20T21:59:00Z'::timestamptz as due_ok,
+       (select last_synced_at is not null and course_id = 'kurss1' from classroom_links where club_id = pg_temp.u('c1')) as synced_ok;
+select assignment_delete(pg_temp.u('t'), (select id from assignments where classroom_work_id = '101'));
+select vaibo_classroom_upsert(pg_temp.u('c1'), 'kurss1', jsonb_build_array(
+  jsonb_build_object('work_id', '101', 'title', 'Pirmais pārsaukts'),
+  jsonb_build_object('work_id', '102', 'title', 'Vecais nosaukums'),
+  jsonb_build_object('work_id', '102', 'title', 'Otrais pārsaukts'))) = 2 as second_import_ok;
+select (select count(*) from assignments where club_id = pg_temp.u('c1') and source = 'classroom') = 4 as no_duplicates_ok,
+       (select title from assignments where classroom_work_id = '101') = 'Pirmais pārsaukts' as title_updated_ok,
+       (select deleted_at from assignments where classroom_work_id = '101') is not null as teacher_deletion_kept_ok,
+       (select title from assignments where classroom_work_id = '102') = 'Otrais pārsaukts' as last_duplicate_wins_ok;
+select pg_temp.try_msg($$select vaibo_classroom_upsert('22000000-0000-0000-0000-0000000000c2', 'kurss1', '[]')$$)
+       = 'P0001 Classroom var piesaistīt tikai klases grupai' as group_rejected_ok,
+       pg_temp.try_sql($$select vaibo_classroom_upsert('22000000-0000-0000-0000-0000000000c1', 'kurss1', '[{"work_id":"../x"}]')$$) = 'P0001' as bad_work_id_ok,
+       pg_temp.try_sql($$select vaibo_classroom_upsert('22000000-0000-0000-0000-0000000000c1', 'kurss1', '{"work_id":"1"}')$$) = 'P0001' as not_array_ok;
+rollback;
+
+\echo '158. v22 paziņojumi: notifications_mark_read tikai savus (visus vai pēc ID); saite tikai relatīva; veids no saraksta'
+begin;
+select pg_temp.v22_fixture();
+insert into notifications (user_id, kind, assignment_id, title, link) values
+  (pg_temp.u('s1'), 'assignment_due_24h', pg_temp.u('a1'), 'A', '/g/v22-klase/uzdevumi'),
+  (pg_temp.u('s1'), 'assignment_due_2h', pg_temp.u('a1'), 'B', '/g/v22-klase/uzdevumi'),
+  (pg_temp.u('s2'), 'assignment_due_24h', pg_temp.u('a1'), 'C', '/g/v22-klase/uzdevumi');
+select notifications_mark_read(pg_temp.u('s1'), array[(select id from notifications where user_id = pg_temp.u('s2'))]) = 0 as foreign_id_zero_ok,
+       notifications_mark_read(pg_temp.u('s1'), array[(select id from notifications where title = 'A')]) = 1 as by_id_ok;
+select notifications_mark_read(pg_temp.u('s1')) = 1 as rest_ok,
+       (select read_at from notifications where user_id = pg_temp.u('s2')) is null as other_unread_ok;
+select array[
+  pg_temp.try_sql($$insert into notifications (user_id, kind, assignment_id, title, link) values ('00000000-0000-0000-0000-0000000022b2', 'assignment_due_2h', '22000000-0000-0000-0000-0000000000a1', 'x', '//evil.example')$$),
+  pg_temp.try_sql($$insert into notifications (user_id, kind, assignment_id, title, link) values ('00000000-0000-0000-0000-0000000022b2', 'assignment_due_2h', '22000000-0000-0000-0000-0000000000a1', 'x', 'https://evil.example')$$),
+  pg_temp.try_sql($$insert into notifications (user_id, kind, assignment_id, title, link) values ('00000000-0000-0000-0000-0000000022b2', 'assignment_due_2h', '22000000-0000-0000-0000-0000000000a1', 'x', '/\evil.example')$$),
+  pg_temp.try_sql($$insert into notifications (user_id, kind, assignment_id, title, link) values ('00000000-0000-0000-0000-0000000022b2', 'nezinams', '22000000-0000-0000-0000-0000000000a1', 'x', '/g')$$),
+  pg_temp.try_sql($$insert into notifications (user_id, kind, title, link) values ('00000000-0000-0000-0000-0000000022b2', 'assignment_due_2h', 'x', '/g')$$)]
+  = array['23514','23514','23514','23514','23514'] as link_and_kind_checks_ok;
+rollback;
+
+\echo '159. v22 faili: uzdevuma failu redz klase, iesnieguma failu tikai iesniedzējs, skolotājs un globālais administrators; svešu failu pievienot nevar; Storage tīrīšana tos nedzēš'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.v22_file('22000000-0000-0000-0000-0000000000f1', pg_temp.u('c1'), pg_temp.u('t'));
+select pg_temp.v22_file('22000000-0000-0000-0000-0000000000f2', pg_temp.u('c1'), pg_temp.u('s1'));
+select pg_temp.v22_file('22000000-0000-0000-0000-0000000000f3', pg_temp.u('c1'), pg_temp.u('s2'));
+select pg_temp.v22_file('22000000-0000-0000-0000-0000000000f4', pg_temp.u('c3'), pg_temp.u('o'));
+select pg_temp.v22_file('22000000-0000-0000-0000-0000000000f5', pg_temp.u('c1'), pg_temp.u('s1'));
+update attachments set created_at = now() - interval '3 days' where id::text like '22000000-0000-0000-0000-0000000000f%';
+select array[
+  pg_temp.try_msg($$select assignment_create('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000c1', 'Ar skolēna failu', null, null, null, '22000000-0000-0000-0000-0000000000f2')$$),
+  pg_temp.try_msg($$select assignment_create('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000c1', 'Ar citas klases failu', null, null, null, '22000000-0000-0000-0000-0000000000f4')$$),
+  pg_temp.try_msg($$select assignment_submit('00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000a1', null, null, '22000000-0000-0000-0000-0000000000f3')$$)]
+  = array['P0001 Šo failu šeit pievienot nevar', 'P0001 Šo failu šeit pievienot nevar', 'P0001 Šo failu šeit pievienot nevar'] as foreign_files_rejected_ok;
+select assignment_update(pg_temp.u('t'), pg_temp.u('a1'), 'Ar failu', null, null, null, '22000000-0000-0000-0000-0000000000f1');
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), null, null, '22000000-0000-0000-0000-0000000000f2') = 'submitted' as own_file_ok;
+select pg_temp.try_msg($$insert into messages (channel_id, author_id, attachment_id) select id, '00000000-0000-0000-0000-0000000022b1', '22000000-0000-0000-0000-0000000000f2' from channels where club_id = '22000000-0000-0000-0000-0000000000c1' and kind = 'chat'$$)
+       like '%jau pievienoji citur%' as reuse_in_message_rejected_ok;
+select attachment_in_use('22000000-0000-0000-0000-0000000000f1') and attachment_in_use('22000000-0000-0000-0000-0000000000f2') as in_use_ok,
+       (select array_agg(id order by id) from attachments_gc_candidates() where id::text like '22000000-0000-0000-0000-0000000000f%')
+       = array['22000000-0000-0000-0000-0000000000f3', '22000000-0000-0000-0000-0000000000f4', '22000000-0000-0000-0000-0000000000f5']::uuid[] as gc_keeps_class_files_ok;
+select attachment_visible('22000000-0000-0000-0000-0000000000f1', pg_temp.u('s2')) as classmate_sees_assignment_file_ok,
+       not attachment_visible('22000000-0000-0000-0000-0000000000f1', pg_temp.u('o')) as outsider_no_assignment_file_ok,
+       not attachment_visible('22000000-0000-0000-0000-0000000000f1', null) as anon_no_assignment_file_ok,
+       attachment_visible('22000000-0000-0000-0000-0000000000f2', pg_temp.u('s1')) as uploader_sees_submission_ok,
+       not attachment_visible('22000000-0000-0000-0000-0000000000f2', pg_temp.u('s2')) as classmate_no_submission_file_ok,
+       attachment_visible('22000000-0000-0000-0000-0000000000f2', pg_temp.u('t')) as teacher_sees_submission_ok,
+       attachment_visible('22000000-0000-0000-0000-0000000000f2', pg_temp.u('admin')) as global_admin_sees_submission_ok,
+       not attachment_visible('22000000-0000-0000-0000-0000000000f2', pg_temp.u('o')) as outsider_no_submission_file_ok;
+select assignment_delete(pg_temp.u('t'), pg_temp.u('a1'));
+select not attachment_visible('22000000-0000-0000-0000-0000000000f1', pg_temp.u('s2')) as deleted_assignment_file_hidden_ok,
+       attachment_visible('22000000-0000-0000-0000-0000000000f1', pg_temp.u('t')) as teacher_sees_deleted_file_ok;
+rollback;
+
+\echo '160. v22 Ziņot: klases biedrs var ziņot par uzdevumu, svešais un par izdzēstu P0001; administrators "Noņemt" mīksti dzēš uzdevumu'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.try_sql($$insert into reports (reporter_id, target_type, target_id, reason) values ('00000000-0000-0000-0000-0000000022b1', 'assignment', '22000000-0000-0000-0000-0000000000a1', 'Uzdevumā ir aizskaroša saite')$$) = 'ok' as member_report_ok,
+       pg_temp.try_msg($$insert into reports (reporter_id, target_type, target_id, reason) values ('00000000-0000-0000-0000-0000000022c1', 'assignment', '22000000-0000-0000-0000-0000000000a1', 'Svešs ziņojums')$$)
+       = 'P0001 Uzdevums nav atrasts.' as outsider_report_hidden_ok,
+       pg_temp.try_msg($$insert into reports (reporter_id, target_type, target_id, reason) values ('00000000-0000-0000-0000-0000000022b1', 'assignment', gen_random_uuid(), 'Neesošs uzdevums')$$)
+       = 'P0001 Uzdevums nav atrasts.' as missing_report_ok,
+       pg_temp.try_sql($$insert into reports (reporter_id, target_type, target_id, reason) values ('00000000-0000-0000-0000-0000000022b1', 'profile', '00000000-0000-0000-0000-0000000022c1', 'Profils joprojām der')$$) = 'ok' as other_types_unchanged_ok;
+select (moderate_report((select id from reports where target_type = 'assignment'), pg_temp.u('admin'), 'remove')->>'target_removed')::boolean as removed_ok;
+select (select deleted_at from assignments where id = pg_temp.u('a1')) is not null as assignment_soft_deleted_ok;
+select pg_temp.try_msg($$insert into reports (reporter_id, target_type, target_id, reason) values ('00000000-0000-0000-0000-0000000022b2', 'assignment', '22000000-0000-0000-0000-0000000000a1', 'Jau izdzēsts')$$)
+       = 'P0001 Uzdevums nav atrasts.' as deleted_report_hidden_ok;
+rollback;
+
+\echo '161. v22 delete_demo_data: dzēš demo klases uzdevumus un iesniegumus un atgriež skaitus; īstie paliek'
+begin;
+select pg_temp.v22_fixture();
+insert into profiles (id, username, is_demo) values ('00000000-0000-0000-0000-0000000022d1', 'v22-demo-skolens', true);
+insert into clubs (id, slug, name, kind, created_by, is_demo) values
+  ('22000000-0000-0000-0000-0000000000e1', 'v22-demo-klase', 'Demo klase', 'class', pg_temp.u('t'), true);
+insert into club_members (club_id, user_id) values ('22000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000022d1');
+insert into assignments (id, club_id, title, is_demo) values
+  ('22000000-0000-0000-0000-0000000000e2', '22000000-0000-0000-0000-0000000000e1', 'Demo uzdevums', true),
+  ('22000000-0000-0000-0000-0000000000e3', '22000000-0000-0000-0000-0000000000e1', 'Demo uzdevums 2', true);
+insert into assignment_submissions (assignment_id, user_id, body, grade, graded_at, is_demo) values
+  ('22000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000022d1', 'Demo darbs', '8', now(), true);
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Īsts darbs', null, null);
+create temp table t161 as select delete_demo_data() as r;
+select ((select r from t161)->>'assignments')::int = 2 and ((select r from t161)->>'assignment_submissions')::int = 1 as counts_ok,
+       not exists (select 1 from assignments where is_demo) and not exists (select 1 from assignment_submissions where is_demo) as demo_gone_ok,
+       exists (select 1 from assignments where id = pg_temp.u('a1'))
+   and exists (select 1 from assignment_submissions where user_id = pg_temp.u('s1')) as real_rows_kept_ok;
+rollback;
+
+-- RLS testiem: Supabase maketi kā 119 un 140, plus Supabase noklusējuma tiesības jaunām tabulām un funkcijām,
+-- lai pārbaude pierāda, ka v22 rls fails tās atņem.
+create or replace function pg_temp.v22_supabase() returns void
+language plpgsql as $$
+begin
+  create schema if not exists auth;
+  create or replace function auth.uid() returns uuid language sql stable as $f$
+    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+  $f$;
+  grant usage on schema auth to anon, authenticated;
+  create or replace function public.require_uid() returns uuid
+  language plpgsql stable security definer set search_path = public as $f$
+  begin
+    if auth.uid() is null then
+      raise exception 'Vispirms ienāc';
+    end if;
+    return auth.uid();
+  end $f$;
+  create or replace function public.is_global_admin() returns boolean
+  language sql stable security definer set search_path = public as $f$
+    select coalesce((select is_global_admin from profiles where id = auth.uid()), false)
+  $f$;
+  create or replace function public.is_member(p_club uuid) returns boolean
+  language sql stable security definer set search_path = public as $f$
+    select exists (select 1 from club_members where club_id = p_club and user_id = auth.uid())
+  $f$;
+  grant all on assignments, assignment_submissions, assignment_submit_log, notifications,
+    classroom_tokens, classroom_links to anon, authenticated;
+  grant execute on all functions in schema public to anon, authenticated;
+  -- v9 kolonnu tiesības grupām.
+  revoke insert, update on clubs from anon, authenticated;
+  grant insert (slug, name, description, color, visibility, interests, created_by) on clubs to authenticated;
+  grant update (name, description, color, visibility, interests) on clubs to authenticated;
+  grant select on clubs to authenticated;
+end $$;
+
+create or replace function pg_temp.v22_as(p_user text) returns void
+language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce(pg_temp.u(p_user)::text, ''), true)
+$$;
+
+\echo '162. v22 rls lasīšana: skolēns redz savas klases neizdzēstos uzdevumus un tikai savu iesniegumu; skolotājs visus; svešā klase 0; paziņojumi tikai savi; classroom_links tikai skolotājs'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.v22_supabase();
+\ir migrations/20261208190100_v22_classes_rls.sql
+insert into assignments (id, club_id, title, deleted_at) values
+  ('22000000-0000-0000-0000-0000000000a4', pg_temp.u('c1'), 'Izdzēsts', now()),
+  ('22000000-0000-0000-0000-0000000000a5', pg_temp.u('c3'), 'Citas klases', null);
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Skolēna 1 darbs', null, null);
+select assignment_submit(pg_temp.u('s2'), pg_temp.u('a1'), 'Skolēna 2 darbs', null, null);
+insert into notifications (user_id, kind, assignment_id, title, link) values
+  (pg_temp.u('s1'), 'assignment_due_24h', pg_temp.u('a1'), 'S1', '/g/v22-klase/uzdevumi'),
+  (pg_temp.u('s2'), 'assignment_due_24h', pg_temp.u('a1'), 'S2', '/g/v22-klase/uzdevumi');
+insert into classroom_links (club_id, course_id) values (pg_temp.u('c1'), 'kurss1');
+insert into classroom_tokens (user_id, access_token, expires_at) values (pg_temp.u('t'), 'ya29.slepens', now() + interval '1 hour');
+select pg_temp.v22_as('s1');
+set local role authenticated;
+select (select array_agg(title order by title) from assignments) = array['Pirmais uzdevums'] as student_sees_own_class_ok,
+       (select array_agg(body) from assignment_submissions) = array['Skolēna 1 darbs'] as student_sees_only_own_submission_ok,
+       (select array_agg(title) from notifications) = array['S1'] as own_notifications_ok,
+       (select count(*) from classroom_links) = 0 as student_no_classroom_link_ok;
+reset role;
+select pg_temp.v22_as('t');
+set local role authenticated;
+select (select count(*) from assignments) = 2 as teacher_sees_deleted_ok,
+       (select count(*) from assignment_submissions) = 2 as teacher_sees_all_submissions_ok,
+       (select count(*) from classroom_links) = 1 as teacher_sees_link_ok,
+       (select count(*) from notifications) = 0 as teacher_no_foreign_notifications_ok;
+reset role;
+select pg_temp.v22_as('o');
+set local role authenticated;
+select (select array_agg(title) from assignments) = array['Citas klases'] as outsider_only_own_class_ok,
+       (select count(*) from assignment_submissions) = 0 as outsider_no_submissions_ok;
+reset role;
+select pg_temp.v22_as('admin');
+set local role authenticated;
+select (select count(*) from assignments where club_id = pg_temp.u('c1')) = 2
+   and (select count(*) from assignment_submissions) = 2 as global_admin_sees_all_ok;
+reset role;
+rollback;
+
+\echo '163. v22 rls rakstīšana un tiesības: tieši insert, update, delete 42501; classroom_tokens authenticated un anon 42501; anon visas tabulas 42501; iekšējās funkcijas 42501'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.v22_supabase();
+\ir migrations/20261208190100_v22_classes_rls.sql
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Darbs', null, null);
+insert into classroom_tokens (user_id, access_token, expires_at) values (pg_temp.u('t'), 'ya29.slepens', now() + interval '1 hour');
+create temp table r163 (label text, state text);
+grant insert, select on r163 to anon, authenticated;
+select pg_temp.v22_as('t');
+set local role authenticated;
+insert into r163 values
+  ('insert_assignment', pg_temp.try_sql($$insert into assignments (club_id, title) values ('22000000-0000-0000-0000-0000000000c1', 'Tiešs')$$)),
+  ('update_assignment', pg_temp.try_sql($$update assignments set title = 'Tiešs' where id = '22000000-0000-0000-0000-0000000000a1'$$)),
+  ('delete_assignment', pg_temp.try_sql($$delete from assignments where id = '22000000-0000-0000-0000-0000000000a1'$$)),
+  ('grade_direct', pg_temp.try_sql($$update assignment_submissions set grade = '10', graded_at = now() where user_id = '00000000-0000-0000-0000-0000000022b1'$$)),
+  ('tokens_teacher', pg_temp.try_sql($$select * from classroom_tokens$$)),
+  ('tokens_insert', pg_temp.try_sql($$insert into classroom_tokens (user_id, access_token, expires_at) values ('00000000-0000-0000-0000-0000000022a1', 'x', now())$$)),
+  ('links_insert', pg_temp.try_sql($$insert into classroom_links (club_id, course_id) values ('22000000-0000-0000-0000-0000000000c1', 'x')$$)),
+  ('upsert', pg_temp.try_sql($$select vaibo_classroom_upsert('22000000-0000-0000-0000-0000000000c1', 'x', '[]')$$)),
+  ('reminders', pg_temp.try_sql($$select vaibo_send_assignment_reminders()$$)),
+  ('core_create', pg_temp.try_sql($$select assignment_create('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000c1', 'Kodols', null, null, null, null)$$)),
+  ('core_status', pg_temp.try_sql($$select vaibo_assignment_status('22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b1')$$)),
+  ('core_teacher', pg_temp.try_sql($$select vaibo_is_teacher('22000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000022b1')$$)),
+  ('core_visible', pg_temp.try_sql($$select attachment_visible(gen_random_uuid(), '00000000-0000-0000-0000-0000000022b1')$$)),
+  ('submit_log', pg_temp.try_sql($$select * from assignment_submit_log$$));
+reset role;
+select pg_temp.v22_as('s1');
+set local role authenticated;
+insert into r163 values
+  ('insert_submission_as_other', pg_temp.try_sql($$insert into assignment_submissions (assignment_id, user_id, body) values ('22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b2', 'Viltots')$$)),
+  ('update_own_submission', pg_temp.try_sql($$update assignment_submissions set body = 'Tiešs' where user_id = '00000000-0000-0000-0000-0000000022b1'$$)),
+  ('insert_notification', pg_temp.try_sql($$insert into notifications (user_id, kind, assignment_id, title, link) values ('00000000-0000-0000-0000-0000000022b1', 'assignment_due_2h', '22000000-0000-0000-0000-0000000000a1', 'x', '/x')$$)),
+  ('tokens_student', pg_temp.try_sql($$select * from classroom_tokens$$)),
+  ('update_kind', pg_temp.try_sql($$update clubs set kind = 'group' where id = '22000000-0000-0000-0000-0000000000c1'$$));
+reset role;
+select pg_temp.v22_as('');
+set local role anon;
+insert into r163 values
+  ('anon_assignments', pg_temp.try_sql($$select * from assignments$$)),
+  ('anon_submissions', pg_temp.try_sql($$select * from assignment_submissions$$)),
+  ('anon_notifications', pg_temp.try_sql($$select * from notifications$$)),
+  ('anon_tokens', pg_temp.try_sql($$select * from classroom_tokens$$)),
+  ('anon_links', pg_temp.try_sql($$select * from classroom_links$$)),
+  ('anon_rpc_create', pg_temp.try_sql($$select rpc_create_assignment('22000000-0000-0000-0000-0000000000c1', 'Viesis')$$)),
+  ('anon_rpc_submit', pg_temp.try_sql($$select rpc_submit_assignment('22000000-0000-0000-0000-0000000000a1')$$)),
+  ('anon_reminders', pg_temp.try_sql($$select vaibo_send_assignment_reminders()$$));
+reset role;
+select string_agg(label || '=' || state, ', ' order by label) filter (where state <> '42501') as not_42501 from r163;
+select bool_and(state = '42501') and count(*) = 27 as denied_42501_ok from r163;
+select (select body from assignment_submissions where user_id = pg_temp.u('s1')) = 'Darbs'
+   and not exists (select 1 from assignment_submissions where user_id = pg_temp.u('s2'))
+   and (select title from assignments where id = pg_temp.u('a1')) = 'Pirmais uzdevums' as state_unchanged_ok;
+select has_function_privilege('authenticated', 'rpc_create_assignment(uuid, text, text, timestamptz, text, uuid)', 'execute')
+   and has_function_privilege('authenticated', 'rpc_update_assignment(uuid, text, text, timestamptz, text, uuid)', 'execute')
+   and has_function_privilege('authenticated', 'rpc_delete_assignment(uuid)', 'execute')
+   and has_function_privilege('authenticated', 'rpc_submit_assignment(uuid, text, text, uuid)', 'execute')
+   and has_function_privilege('authenticated', 'rpc_unsubmit_assignment(uuid)', 'execute')
+   and has_function_privilege('authenticated', 'rpc_grade_submission(uuid, uuid, text, text)', 'execute')
+   and has_function_privilege('authenticated', 'rpc_mark_notifications_read(bigint[])', 'execute') as rpc_authenticated_ok,
+       not has_function_privilege('anon', 'rpc_create_assignment(uuid, text, text, timestamptz, text, uuid)', 'execute')
+   and not has_function_privilege('anon', 'rpc_grade_submission(uuid, uuid, text, text)', 'execute')
+   and not has_function_privilege('anon', 'rpc_mark_notifications_read(bigint[])', 'execute')
+   and not has_function_privilege('anon', 'is_teacher(uuid)', 'execute') as rpc_anon_denied_ok,
+       has_function_privilege('service_role', 'vaibo_classroom_upsert(uuid, text, jsonb)', 'execute')
+   and has_function_privilege('service_role', 'vaibo_send_assignment_reminders(timestamptz)', 'execute')
+   and has_table_privilege('service_role', 'classroom_tokens', 'select') as service_role_ok,
+       (select relrowsecurity from pg_class where oid = 'classroom_tokens'::regclass)
+   and not exists (select 1 from pg_policies where tablename in ('classroom_tokens', 'assignment_submit_log'))
+   and not exists (select 1 from pg_policies where tablename in ('assignments', 'assignment_submissions', 'notifications', 'classroom_links')
+                   and cmd <> 'SELECT') as policies_select_only_ok;
+rollback;
+
+\echo '164. v22 rls rpc: skolēns veido 42501, skolotājs veido; skolēns iesniedz un vērtē 42501; skolotājs vērtē; atkārtota iesniegšana P0001; paziņojumi atzīmēti tikai savi; jauna klase caur kind kolonnu'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.v22_supabase();
+\ir migrations/20261208190100_v22_classes_rls.sql
+insert into notifications (user_id, kind, assignment_id, title, link) values
+  (pg_temp.u('s1'), 'assignment_due_24h', pg_temp.u('a1'), 'S1', '/g/v22-klase/uzdevumi'),
+  (pg_temp.u('s2'), 'assignment_due_24h', pg_temp.u('a1'), 'S2', '/g/v22-klase/uzdevumi');
+select pg_temp.v22_as('s1');
+set local role authenticated;
+select pg_temp.try_msg($$select rpc_create_assignment('22000000-0000-0000-0000-0000000000c1', 'Skolēna uzdevums')$$)
+       = '42501 Uzdevumus var veidot tikai skolotājs.' as student_rpc_create_denied_ok,
+       rpc_submit_assignment(pg_temp.u('a1'), 'Darbs caur rpc') = 'submitted' as student_rpc_submit_ok,
+       pg_temp.try_msg($$select rpc_grade_submission('22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b1', '10')$$)
+       = '42501 Vērtēt var tikai skolotājs.' as student_rpc_grade_denied_ok,
+       rpc_mark_notifications_read() = 1 as student_marks_own_ok;
+reset role;
+select pg_temp.v22_as('t');
+set local role authenticated;
+select rpc_create_assignment(pg_temp.u('c1'), 'Skolotāja uzdevums', null, now() + interval '1 day') is not null as teacher_rpc_create_ok;
+select rpc_grade_submission(pg_temp.u('a1'), pg_temp.u('s1'), '9', 'Labi');
+select (select count(*) from assignment_submissions where graded_at is not null) = 1 as teacher_rpc_grade_ok;
+select pg_temp.try_sql($$insert into clubs (slug, name, kind, created_by) values ('v22-jauna-klase', 'Jauna klase', 'class', '00000000-0000-0000-0000-0000000022a1')$$) = 'ok' as kind_insert_grant_ok;
+reset role;
+select (select visibility from clubs where slug = 'v22-jauna-klase') = 'private'
+   and vaibo_is_teacher((select id from clubs where slug = 'v22-jauna-klase'), pg_temp.u('t')) as new_class_teacher_ok,
+       (select read_at from notifications where user_id = pg_temp.u('s2')) is null as other_notification_unread_ok;
+select pg_temp.v22_as('s1');
+set local role authenticated;
+select pg_temp.try_msg($$select rpc_submit_assignment('22000000-0000-0000-0000-0000000000a1', 'Pēc vērtējuma')$$)
+       = 'P0001 Darbs jau ir novērtēts.' as rpc_resubmit_after_grade_ok,
+       pg_temp.try_msg($$select rpc_unsubmit_assignment('22000000-0000-0000-0000-0000000000a1')$$)
+       = 'P0001 Darbs jau ir novērtēts.' as rpc_unsubmit_after_grade_ok;
+reset role;
+rollback;
+
+-- ============================================================
+-- v22b: klases pēc drošības audita.
+-- ============================================================
+\echo '165. v22b assignment_submissions.id: ir katrai rindai, unikāls, atkārtota iesniegšana to nemaina'
+begin;
+select pg_temp.v22_fixture();
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Pirmais', null, null);
+select assignment_submit(pg_temp.u('s2'), pg_temp.u('a1'), 'Otrais', null, null);
+create temp table t165 as select id from assignment_submissions where user_id = pg_temp.u('s1');
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Labots', null, null);
+select (select id from assignment_submissions where user_id = pg_temp.u('s1')) = (select id from t165) as id_stable_ok,
+       (select count(distinct id) from assignment_submissions where assignment_id = pg_temp.u('a1')) = 2 as ids_distinct_ok,
+       pg_temp.try_msg(format('update assignment_submissions set id = %L where user_id = %L',
+         (select id from t165), pg_temp.u('s2'))) like '23505 %assignment_submissions_id_key%' as id_unique_ok,
+       (select attnotnull from pg_attribute where attrelid = 'assignment_submissions'::regclass and attname = 'id') as id_not_null_ok;
+rollback;
+
+\echo '166. v22b Ziņot par iesniegumu: iesniedzējs, skolotājs un globālais administrators var; klasesbiedrs, svešais un neesošs P0001; "Noņemt" P0001, "Noraidīt" der'
+begin;
+select pg_temp.v22_fixture();
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Darbs', null, null);
+create temp table t166 as select id from assignment_submissions where user_id = pg_temp.u('s1');
+create or replace function pg_temp.v22b_report(p_reporter text) returns text
+language sql as $$
+  select pg_temp.try_msg(format(
+    'insert into reports (reporter_id, target_type, target_id, reason) values (%L, %L, %L, %L)',
+    pg_temp.u(p_reporter), 'submission', (select id from t166), 'Komentārā ir aizvainojums'))
+$$;
+select pg_temp.v22b_report('s1') = 'ok' as submitter_ok,
+       pg_temp.v22b_report('t') = 'ok' as teacher_ok,
+       pg_temp.v22b_report('admin') = 'ok' as global_admin_ok,
+       pg_temp.v22b_report('s2') = 'P0001 Iesniegums nav atrasts.' as classmate_refused_ok,
+       pg_temp.v22b_report('o') = 'P0001 Iesniegums nav atrasts.' as outsider_refused_ok,
+       pg_temp.try_msg(format('insert into reports (reporter_id, target_type, target_id, reason) values (%L, %L, %L, %L)',
+         pg_temp.u('s1'), 'submission', gen_random_uuid(), 'Neesošs')) = 'P0001 Iesniegums nav atrasts.' as missing_refused_ok;
+select pg_temp.try_msg(format('select moderate_report(%L, %L, %L)',
+         (select id from reports where target_type = 'submission' limit 1), pg_temp.u('admin'), 'remove'))
+       = 'P0001 Iesniegumu šeit noņemt nevar. Noraidi ziņojumu vai bloķē lietotāju.' as remove_refused_ok,
+       (moderate_report((select id from reports where target_type = 'submission' limit 1), pg_temp.u('admin'), 'dismiss')->>'status') = 'dismissed' as dismiss_ok;
+select exists (select 1 from assignment_submissions where id = (select id from t166)) as submission_kept_ok;
+rollback;
+
+\echo '167. v22b vērtēšana starp bloķētiem: skolēns bloķē skolotāju vai skolotājs skolēnu P0001; vērtējums netiek ierakstīts; citu skolēnu vērtē'
+begin;
+select pg_temp.v22_fixture();
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Darbs', null, null);
+select assignment_submit(pg_temp.u('s2'), pg_temp.u('a1'), 'Darbs', null, null);
+select block_user(pg_temp.u('s1'), pg_temp.u('t'));
+select pg_temp.try_msg(format('select assignment_grade(%L, %L, %L, %L, %L)', pg_temp.u('t'), pg_temp.u('a1'), pg_temp.u('s1'), '5', 'Komentārs'))
+       = 'P0001 Šim skolēnam vērtējumu ierakstīt nevar.' as student_blocked_teacher_ok;
+select unblock_user(pg_temp.u('s1'), pg_temp.u('t'));
+select block_user(pg_temp.u('t'), pg_temp.u('s1'));
+select pg_temp.try_msg(format('select assignment_grade(%L, %L, %L, %L, %L)', pg_temp.u('t'), pg_temp.u('a1'), pg_temp.u('s1'), '5', 'Komentārs'))
+       = 'P0001 Šim skolēnam vērtējumu ierakstīt nevar.' as teacher_blocked_student_ok,
+       (select graded_at from assignment_submissions where user_id = pg_temp.u('s1')) is null as not_graded_ok;
+select pg_temp.try_sql(format('select assignment_grade(%L, %L, %L, %L, null)', pg_temp.u('t'), pg_temp.u('a1'), pg_temp.u('s2'), '9')) = 'ok' as other_student_graded_ok;
+rollback;
+
+\echo '168. v22b core bez rls faila: ar Supabase noklusējuma tiesībām authenticated un anon nevar izsaukt nevienu iekšējo funkciju; atkārtota palaišana droša'
+begin;
+grant execute on all functions in schema public to anon, authenticated;
+\ir migrations/20261208191000_v22b_classes_hardening_core.sql
+select count(*) = 0 as internal_revoked_ok,
+       string_agg(p.oid::regprocedure::text, ', ') as still_executable
+from pg_proc p
+where p.pronamespace = 'public'::regnamespace
+  and p.proname in ('vaibo_is_teacher', 'assignment_club_id', 'vaibo_check_class_attachment', 'vaibo_attachment_cleared',
+                    'guard_club_kind', 'guard_channel_kind', 'guard_assignment', 'guard_assignment_submission',
+                    'guard_report_target', 'vaibo_assignment_status', 'vaibo_assignment_for_teacher',
+                    'assignment_create', 'assignment_update', 'assignment_delete', 'assignment_grade',
+                    'assignment_submit', 'assignment_unsubmit', 'notifications_mark_read',
+                    'vaibo_send_assignment_reminders', 'vaibo_classroom_upsert', 'moderate_report',
+                    'attachment_in_use', 'attachment_visible')
+  and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'));
+rollback;
+
+\echo '169. v22b uzdevumu limits: 30 stundā der, 31. P0001; Classroom imports un vecāki uzdevumi neskaitās; cits skolotājs var'
+begin;
+select pg_temp.v22_fixture();
+insert into assignments (club_id, title, created_by, created_at)
+select pg_temp.u('c1'), 'Vecs ' || g, pg_temp.u('t'), now() - interval '2 hours' from generate_series(1, 10) g;
+select vaibo_classroom_upsert(pg_temp.u('c1'), 'kurss1',
+  (select jsonb_agg(jsonb_build_object('work_id', 'w' || g, 'title', 'Classroom ' || g)) from generate_series(1, 40) g));
+update classroom_links set linked_by = pg_temp.u('t') where club_id = pg_temp.u('c1');
+update assignments set created_by = pg_temp.u('t') where source = 'classroom';
+select count(*) filter (where r = 'ok') = 29 as twenty_nine_more_ok
+from (select pg_temp.try_sql(format('select assignment_create(%L, %L, %L, null, null, null, null)',
+        pg_temp.u('t'), pg_temp.u('c1'), 'Jauns ' || g)) as r from generate_series(1, 29) g) x;
+select pg_temp.try_msg(format('select assignment_create(%L, %L, %L, null, null, null, null)', pg_temp.u('t'), pg_temp.u('c1'), 'Pārāk daudz'))
+       = 'P0001 Pārāk daudz uzdevumu stundā. Pagaidi.' as thirty_first_refused_ok,
+       (select count(*) from assignments where created_by = pg_temp.u('t') and source = 'vaibo' and created_at > now() - interval '1 hour') = 30 as thirty_recent_ok,
+       pg_temp.try_sql(format('select assignment_create(%L, %L, %L, null, null, null, null)', pg_temp.u('o'), pg_temp.u('c3'), 'Cits skolotājs')) = 'ok' as other_teacher_ok;
+rollback;
+
+\echo '170. v22b rls: rpc_grade_submission bloķētam skolēnam P0001; skolēns caur PostgREST ziņo par klasesbiedra iesniegumu P0001, par savu der; iekšējās funkcijas 42501'
+begin;
+select pg_temp.v22_fixture();
+select pg_temp.v22_supabase();
+\ir migrations/20261208190100_v22_classes_rls.sql
+\ir migrations/20261208191100_v22b_classes_hardening_rls.sql
+select assignment_submit(pg_temp.u('s1'), pg_temp.u('a1'), 'Darbs', null, null);
+select assignment_submit(pg_temp.u('s2'), pg_temp.u('a1'), 'Darbs', null, null);
+select block_user(pg_temp.u('s1'), pg_temp.u('t'));
+grant insert (reporter_id, target_type, target_id, reason) on reports to authenticated;
+create temp table r170 (label text, state text);
+grant insert, select on r170 to authenticated;
+select pg_temp.v22_as('t');
+set local role authenticated;
+insert into r170 values
+  ('grade_blocked', pg_temp.try_msg($$select rpc_grade_submission('22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b1', '5')$$)),
+  ('grade_other', pg_temp.try_msg($$select rpc_grade_submission('22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b2', '9')$$)),
+  ('core_grade', pg_temp.try_msg($$select assignment_grade('00000000-0000-0000-0000-0000000022a1', '22000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000022b1', '5', null)$$));
+reset role;
+-- Klasesbiedra iesnieguma ID skolēns caur RLS neredz. Uzbrucējs to var uzminēt vai noplūdināt, tāpēc ID dod pagaidu tabula.
+create temp table t170 as select id from assignment_submissions where user_id = pg_temp.u('s1');
+grant select on t170 to authenticated;
+select pg_temp.v22_as('s2');
+set local role authenticated;
+insert into r170 values
+  ('report_own', pg_temp.try_msg(format('insert into reports (reporter_id, target_type, target_id, reason) values (%L, %L, %L, %L)',
+     pg_temp.u('s2'), 'submission', (select id from assignment_submissions where user_id = pg_temp.u('s2')), 'Komentārs mani aizskar'))),
+  ('report_classmate', pg_temp.try_msg(format('insert into reports (reporter_id, target_type, target_id, reason) values (%L, %L, %L, %L)',
+     pg_temp.u('s2'), 'submission', (select id from t170), 'Klasesbiedra darbs')));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r170;
+select (select array_agg(state order by label) from r170)
+       = array['42501 permission denied for function assignment_grade', 'P0001 Šim skolēnam vērtējumu ierakstīt nevar.', 'ok',
+               'P0001 Iesniegums nav atrasts.', 'ok'] as states_ok;
+rollback;

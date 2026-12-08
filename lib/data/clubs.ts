@@ -3,7 +3,7 @@ import { cache } from "react";
 import { getMe, getSession } from "@/lib/data/me";
 import type { Channel, Club, ClubColor } from "@/lib/types";
 
-export const CLUB_COLUMNS = "id, slug, name, description, color, visibility, interests, is_main";
+export const CLUB_COLUMNS = "id, slug, name, description, color, visibility, interests, is_main, kind";
 
 export interface MyClub extends Club {
   role: "member" | "admin";
@@ -53,7 +53,7 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
   let hasRequested = false;
   let joinedAt: string | null = null;
   let isGlobalAdmin = false;
-  let full: Club = pub as Club;
+  let full: Club = { ...(pub as Omit<Club, "kind">), kind: "group" };
 
   if (user) {
     const { data: member } = await sb

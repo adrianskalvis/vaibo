@@ -1,0 +1,46 @@
+# Google Classroom uzdevumu imports reizi stundā (BACKLOG punkts 13, migrācija v22).
+# Katrai grupai ar piesaistītu kursu ielasa publicētos uzdevumus ar piesaistītāja Google piekļuvi.
+# Izslēgta, līdz repozitorijā ir:
+#   secret   NEXT_PUBLIC_SUPABASE_URL
+#   secret   SUPABASE_SERVICE_ROLE_KEY
+#   secret   GOOGLE_CLIENT_ID
+#   secret   GOOGLE_CLIENT_SECRET
+#   variable CLASSROOM_SYNC_ENABLED = true
+# Žurnālā ir tikai grupas ID sākums un skaiti, ne nosaukumi un ne atslēgas.
+name: classroom-sync
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: classroom-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: ${{ vars.CLASSROOM_SYNC_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Classroom imports
+        env:
+          # production izslēdz maketu (CLASSROOM_MOCK) pat tad, ja tas kādreiz nonāktu vidē.
+          NODE_ENV: production
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: npm run classroom:sync

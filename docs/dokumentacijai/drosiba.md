@@ -348,3 +348,17 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v21, jauno projektu vaicājumu
 | `npm run db:test` | testi 142 līdz 147, 0 kļūdu |
 | `npm run db:attack` | 369 mēģinājumi, visi atteikti, jauni 2 (`scripts/attack/cases-rpc.ts`) |
 | `app/icon.svg` | nav `script`, `href`, `foreignObject` un `on*` atribūtu |
+
+## Vakara būve 08.12., cikls 3: klase, uzdevumi un Classroom (migrācijas v22 un v22b)
+Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgriešanās ceļu un jaunās darbības. Atradumi: 0 kritisku, 1 augsts, 3 vidēji, 4 zemi.
+
+| Smagums | Atradums | Kas izdarīts |
+| --- | --- | --- |
+| Augsts | Iesnieguma teksts un skolotāja komentārs ir privāta saruna starp skolotāju un nepilngadīgo bez "Ziņot" un bez bloķēšanas pārbaudes. Klasi var izveidot jebkurš. | Izlabots ar v22b: iesniegumam ir "Ziņot" (abām pusēm), vērtējumu bloķētam skolēnam ierakstīt nevar. |
+| Vidējs | Ja v22 tiesību fails nebūtu uzlikts, iekšējās funkcijas ar lietotāja ID būtu izsaucamas no pārlūka. | Izlabots ar v22b: tiesības atņemtas jau pamata failā. |
+| Vidējs | Google piekļuves tokeni datubāzē glabājas atklātā tekstā (tabula tikai servisa atslēgai). | Atstāts: šifrēšana ar Supabase Vault vai atsevišķu atslēgu ir nākamajam K ciklam. Tabulā šobrīd ir 0 rindu. |
+| Vidējs | Sinhronizācija lietoja piesaistītāja Google piekļuvi arī pēc tam, kad cilvēks vairs nav skolotājs. Nebija pogas "Atsaistīt". | Izlabots: `syncClub` pārbauda, ka piesaistītājs joprojām ir klases skolotājs. Poga "Atsaistīt" dzēš piesaisti un tokenus un atsauc Google piekļuvi. |
+| Zems | Atgriešanās ceļš saglabā Google tokenu, ja kontam ir jebkura Google identitāte. | Atstāts: Classroom piesaistes ceļu sāk tikai klases skolotāja poga, un PKCE neļauj iesmērēt svešu kodu. |
+| Zems | `rpc_create_assignment` bez ātruma limita. | Izlabots ar v22b: 30 uzdevumi stundā. |
+| Zems | Kursu saraksta un sinhronizācijas limits ir servera atmiņā. | Atstāts: Google pats ierobežo pieprasījumus, un darbības ir tikai skolotājiem. |
+| Zems | GitHub Action darbības piespraustas pēc taga, `npm ci` palaiž instalēšanas skriptus. | Atstāts: tāpat kā `backup.yml` un `storage-gc.yml`. Visas trīs jāpiesprauž pēc SHA vienā K ciklā. |

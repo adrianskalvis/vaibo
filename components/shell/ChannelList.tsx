@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDots, ChatsCircle, Hash, RocketLaunch } from "@phosphor-icons/react";
+import { CalendarDots, ChatsCircle, ClipboardText, Hash, RocketLaunch } from "@phosphor-icons/react";
 import type { Channel } from "@/lib/types";
 import { cx } from "@/lib/cx";
 
@@ -11,7 +11,7 @@ export const VIRTUAL_CHANNELS = [
   { slug: "projekti", name: "projekti", icon: "ship" },
 ] as const;
 
-const icons = { chat: Hash, forum: ChatsCircle, event: CalendarDots, ship: RocketLaunch };
+const icons = { chat: Hash, forum: ChatsCircle, assignments: ClipboardText, event: CalendarDots, ship: RocketLaunch };
 
 export function channelItems(channels: Channel[]) {
   return [...channels.map((c) => ({ slug: c.slug, name: c.name, icon: c.kind as string })), ...VIRTUAL_CHANNELS];

@@ -1,10 +1,10 @@
-import { CalendarDots, ChatsCircle, Hash, RocketLaunch } from "@phosphor-icons/react/dist/ssr";
+import { CalendarDots, ChatsCircle, ClipboardText, Hash, RocketLaunch } from "@phosphor-icons/react/dist/ssr";
 import { StatusSlot } from "@/components/shell/StatusSlot";
 import { MobileChannels } from "@/components/club/MobileChannels";
 import type { Channel } from "@/lib/types";
 import type { ClubView } from "@/lib/data/clubs";
 
-const icons = { cats: Hash, forums: ChatsCircle, pasakumi: CalendarDots, projekti: RocketLaunch } as const;
+const icons = { cats: Hash, forums: ChatsCircle, pasakumi: CalendarDots, projekti: RocketLaunch, uzdevumi: ClipboardText } as const;
 
 interface ClubHeaderProps {
   club: ClubView;

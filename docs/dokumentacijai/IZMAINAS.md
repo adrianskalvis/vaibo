@@ -581,3 +581,55 @@ Uzlīmju katalogā ir 6 Vaibiņa uzlīmes. Tās nopelna, krājot citas uzlīmes:
 - 87. attēls. 404 lapa gaišajā režīmā datorā, 1440 px (`atteli/87-maskots-404-gaiss-1440.png`).
 - 88. attēls. Ienākšanas lapa gaišajā režīmā telefonā, 390 px (`atteli/88-maskots-ienakt-gaiss-390.png`).
 - 89. attēls. Ienākšanas lapa gaišajā režīmā datorā, 1440 px (`atteli/89-maskots-ienakt-gaiss-1440.png`).
+
+## 18. Klase, uzdevumi un Google Classroom imports
+
+### Ko tas dod lietotājam
+Veidojot jaunu grupu, tagad var izvēlēties veidu "Grupa" vai "Klase". Klase vienmēr ir privāta, jo skolēni ir nepilngadīgi un iesniegtie darbi nav publiski. Klasei ir tie paši kanāli kā grupai un vēl kanāls "uzdevumi". Klases izveidotājs ir skolotājs. Biedru joslā skolotājiem ir sava sadaļa "Skolotāji" un nozīmīte, un klasē var būt līdz 5 skolotājiem (tas pats noteikums kā grupas administratoriem).
+
+Skolotājs kanālā "uzdevumi" spiež "Jauns uzdevums" un ieraksta nosaukumu, aprakstu, termiņu Rīgas laikā, saiti un pielikumu. Uzdevumu var labot un dzēst. Pie katra uzdevuma ir poga "Iesniegumi: N no M", kas atver visu klases skolēnu sarakstu ar statusu, iesniegto tekstu, saiti un failu. Katram iesniegumam skolotājs ieraksta vērtējumu (piemēram "9" vai "ieskaitīts") un komentāru.
+
+Skolēns redz uzdevumus pēc termiņa: tuvākais augšā, bez termiņa beigās. Katram uzdevumam ir statuss: "Nav sākts", "Iesniegts", "Novērtēts" vai "Nokavēts". Ar pogu "Atzīmēt kā izdarītu" skolēns atzīmē paveikto vienā klikšķī. Ar pogu "Iesniegt darbu" var pievienot komentāru, saiti un failu līdz 10 MB. Iesniegto darbu redz tikai pats skolēns un skolotāji, klasesbiedri to neredz. Kamēr darbs nav novērtēts, to var atsaukt. Pēc vērtēšanas kartītē ir vērtējums un skolotāja komentārs.
+
+24 stundas un 2 stundas pirms termiņa skolēns, kurš vēl nav iesniedzis, saņem atgādinājumu. Tas parādās joslā "Tuvojas termiņš" kanāla augšā. Saite atgādinājumā atver sarakstu tieši pie uzdevuma. Zvaniņš visai lietotnei būs punktā 10.
+
+Skolotājs klasē redz joslu "Google Classroom". Poga "Piesaistīt Google Classroom" piesaista skolotāja Google kontu Vaibo kontam un prasa atļauju lasīt kursus un uzdevumus. Pēc tam skolotājs izvēlas savu Classroom kursu, un tā publicētie uzdevumi ienāk Vaibo ar nosaukumu, aprakstu, termiņu un saiti "Atvērt Classroom". Šādiem uzdevumiem ir zīme "no Classroom". Poga "Sinhronizēt" ielasa izmaiņas uzreiz, un GitHub Action to dara reizi stundā. Atkārtots imports uzdevumus nedublē, un skolotāja izdzēstu uzdevumu atpakaļ neliek. Poga "Atsaistīt" noņem kursu un atsauc Google piekļuvi, ielādētie uzdevumi paliek. Uzdevumi strādā arī bez Google: Classroom ir papildu ērtība.
+
+Pie skolotāja komentāra un pie iesnieguma ir "Ziņot", jo tā ir saruna starp pieaugušo un nepilngadīgo. Ja skolēns un skolotājs viens otru bloķējuši, vērtējumu ierakstīt nevar.
+
+### Kā tas uzbūvēts
+- Migrācija v22 (`supabase/migrations/20261208190000_v22_classes_core.sql` un `..._rls.sql`):
+  - `clubs.kind` (`group` vai `class`). Pēc izveides veidu mainīt nevar, galvenā grupa nevar būt klase, un klase vienmēr ir privāta (CHECK `clubs_class_private`).
+  - Kanāla veids `assignments`. Jaunai klasei trigeris izveido kanālu "uzdevumi".
+  - Tabulas `assignments` (nosaukums, apraksts, termiņš UTC, saite, pielikums, avots `vaibo` vai `classroom`, Classroom ID un saite, mīkstā dzēšana) un `assignment_submissions` (teksts, saite, fails, iesniegšanas laiks, vērtējums, komentārs, vērtētājs).
+  - Funkcijas `vaibo_is_teacher`, `vaibo_assignment_status` un `rpc_create_assignment`, `rpc_update_assignment`, `rpc_delete_assignment`, `rpc_submit_assignment` (līdz 30 stundā), `rpc_unsubmit_assignment`, `rpc_grade_submission`, `rpc_mark_notifications_read`. Pārlūks šajās tabulās tieši neraksta.
+  - Tabula `notifications` un funkcija `vaibo_send_assignment_reminders`. Supabase `pg_cron` darbs `vaibo-assignment-reminders` to palaiž ik pēc 10 minūtēm. Unikāls `(user_id, assignment_id, kind)` neļauj atgādinājumam atkārtoties.
+  - Tabulas `classroom_tokens` (Google piekļuve, tikai servisa atslēgai) un `classroom_links` (kurss klasei, lasa tikai skolotāji) un funkcija `vaibo_classroom_upsert`, kas importē pēc unikāla Classroom uzdevuma ID.
+  - Iesnieguma failu redz tikai iesniedzējs, skolotāji un globālais administrators (`attachment_visible`). Uzdevumu un iesniegumu failus Storage tīrīšana nedzēš (`attachment_in_use`). "Ziņot" pieņem arī uzdevumu.
+- Migrācija v22b (`supabase/migrations/20261208191000_v22b_classes_hardening_core.sql` un `..._rls.sql`): iesniegumam `id` un ziņojuma veids `submission`, vērtēšana atteikta, ja ir bloķēšana, iekšējo funkciju tiesības atņemtas jau pamata failā, 30 uzdevumi stundā vienam skolotājam.
+- Lietotne: `lib/data/assignments.ts`, `lib/actions/assignments.ts`, `lib/actions/classroom.ts`, komponentes mapē `components/assignments/` un `components/club/views/AssignmentsChannel.tsx`. Termiņu no Rīgas laika uz UTC pārvērš `lib/assignments/time.ts`, statusus rēķina `lib/assignments/status.ts` (tie paši noteikumi kā datubāzē).
+- Classroom: `lib/classroom/` (tvērumi, Google atbilžu pārbaude ar zod, API klients ar lapošanu un 10 s laika limitu, piekļuves glabāšana un atjaunošana, sinhronizācija), `scripts/classroom-sync.ts` (`npm run classroom:sync`) un `.github/workflows/classroom-sync.yml` (reizi stundā). Piesaiste notiek ar Supabase `linkIdentity` (Google, `access_type=offline`, `prompt=consent`), un atgriešanās ceļš `app/auth/callback/route.ts` Google piekļuvi saglabā tikai serverī. Tvērumi: `classroom.courses.readonly` un `classroom.coursework.students.readonly`, jo `courseWork.list` pieņem tikai `classroom.coursework.*` tvērumus. Termiņš bez laika ir 23:59 Rīgas laikā.
+- Demo: `npm run demo:class` izveido klasi "Programmēšana 2. kurss" ar skolotāju, 10 biedriem, 6 uzdevumiem un 11 iesniegumiem visos 4 statusos.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 13 un Adriana piezīmes 08.12. 17:52 un 18:29 (Classroom imports ir šīs būves daļa, punkts 13 ir galvenais). Klienta kartīte TL-E0EBB431: vairāki administratori (līdz 5 skolotājiem klasē) un biedru relācijas. `CLAUDE.md`: noteikumi dzīvo datubāzē, jutīgās tabulās raksta tikai `rpc_*`, katram publicētam ierakstam ir "Ziņot".
+
+### Kā tas pārbaudīts
+- `e2e/klase.spec.ts` (10 testi): skolotājs izveido klasi un redz nozīmīti, izveido 2 uzdevumus ar termiņu, ielādē 3 uzdevumus no Classroom maketa un otrā sinhronizācijā tie nedublējas. Skolēns redz statusus "Nokavēts" un "Nav sākts", saņem atgādinājumus (divas palaišanas pēc kārtas dod tikai 3, skolotājam 0), iesniedz darbu ar komentāru un saiti, atzīmē otru kā izdarītu un paslēpj atgādinājumus. Skolotājs redz iesniegumu un novērtē. Skolēns redz vērtējumu, un atsaukt vairs nevar. 390 px platumā nav horizontālas ritjoslas. Gaišajā režīmā abi skati uzņemti 390 un 1440 px. Skolotājs atsaista Classroom, un ielādētie uzdevumi paliek.
+- `lib/assignments/assignments.test.ts` (8 vienībtesti) un `lib/classroom/parse.test.ts` (14 vienībtesti): Rīgas laiks ziemā un vasarā, nederīgi datumi, visi 4 statusi, kārtība, Classroom termiņi ar un bez laika, melnraksti, sveša saite, lapošana.
+- `supabase/test.sql` testi 148 līdz 170 (23 jauni): klases veids un kanāls, tikai skolotājs veido un vērtē, iesniegumu redz tikai autors un skolotāji, visi 4 statusi, atgādinājumu logi un dublikāti, Classroom imports bez dublikātiem, failu redzamība, "Ziņot", bloķēts skolēns, 30 uzdevumi stundā, iekšējās funkcijas pārlūkam slēgtas.
+- `npm run db:attack`: 399 mēģinājumi, visi atteikti (`scripts/attack/cases-classes.ts`), arī svešas klases uzdevumu lasīšana, iesniegšana cita vārdā, vērtēšana kā skolēnam, `classroom_tokens` lasīšana un ziņojums par klasesbiedra iesniegumu.
+- Aģents `drosibas-audits`: 0 kritisku, 1 augsts, 3 vidēji, 4 zemi. Augstais, 2 vidējie un 1 zemais izlaboti (migrācija v22b, pārbaude `syncClub`, poga "Atsaistīt"), pārējie aprakstīti `drosiba.md`.
+- Aģents `tekstu-redaktors` pārrakstīja 13 tekstus 7 failos. Aģents `dizaina-qa` atrada 9 obligātus defektus un 5 gaumes jautājumus. Visi obligātie un 3 gaumes jautājumi ir izlaboti.
+
+### Attēli
+- 90. attēls. Jaunas grupas forma ar izvēlēto veidu "Klase" datorā, 1440 px (`atteli/90-klase-jauna-1440.png`).
+- 91. attēls. Skolotāja skats kanālā "uzdevumi" ar Classroom joslu telefonā, 390 px (`atteli/91-klase-skolotajs-390.png`).
+- 92. attēls. Skolotāja skats kanālā "uzdevumi" ar Classroom joslu un skolotāja nozīmīti biedru joslā datorā, 1440 px (`atteli/92-klase-skolotajs-1440.png`).
+- 93. attēls. Logs "Iesniegumi" ar skolēna darbu un vērtējuma formu datorā, 1440 px (`atteli/93-klase-iesniegumi-1440.png`).
+- 94. attēls. Skolēna skats ar statusiem telefonā, 390 px (`atteli/94-klase-skolens-390.png`).
+- 95. attēls. Skolēna skats ar joslu "Tuvojas termiņš" datorā, 1440 px (`atteli/95-klase-skolens-1440.png`).
+- 96. attēls. Skolotāja skats gaišajā režīmā telefonā, 390 px (`atteli/96-klase-skolotajs-gaiss-390.png`).
+- 97. attēls. Skolotāja skats gaišajā režīmā datorā, 1440 px (`atteli/97-klase-skolotajs-gaiss-1440.png`).
+- 98. attēls. Skolēna skats ar vērtējumu gaišajā režīmā telefonā, 390 px (`atteli/98-klase-skolens-gaiss-390.png`).
+- 99. attēls. Skolēna skats ar vērtējumu gaišajā režīmā datorā, 1440 px (`atteli/99-klase-skolens-gaiss-1440.png`).

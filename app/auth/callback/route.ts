@@ -3,8 +3,12 @@ import { createClient } from "@/lib/supabase/server";
 import { addToGuild } from "@/lib/discord";
 import { reasonFromCallbackError, type SignInError } from "@/lib/auth/errors";
 import { PROVIDER_COOKIE } from "@/lib/auth/providers";
+import { saveTokens } from "@/lib/classroom/tokens";
 
 const LOG_MAX_CHARS = 64;
+// Google piekļuves tokens dzīvo stundu. Precīzu laiku Supabase sesija nepadod.
+const GOOGLE_TOKEN_TTL_S = 3600;
+const CLUB_SLUG = /^[a-z0-9-]{2,40}$/;
 
 // OAuth atgriešanās: apmaina kodu pret sesiju. Discord lietotāju pievieno Vaibo serverim.
 // Katra kļūda ved uz /ienakt/kluda ar iemeslu. Nodrošinātāja kļūdas tekstu tālāk nedod.
@@ -40,6 +44,24 @@ export async function GET(request: NextRequest) {
   if (user.app_metadata?.provider === "discord" && session.provider_token) {
     await addToGuild(String(user.user_metadata?.provider_id ?? ""), session.provider_token);
   }
+  // Classroom piesaiste (BACKLOG punkts 13): Google tokenus glabā tikai serverī, tabulā classroom_tokens.
+  // Atpakaļ ved tikai uz Vaibo grupas adresi no sluga, svešu redirect nepieņem.
+  const classroomSlug = searchParams.get("classroom");
+  if (classroomSlug && CLUB_SLUG.test(classroomSlug)) {
+    const isGoogle = (user.identities ?? []).some((i) => i.provider === "google");
+    const saved =
+      isGoogle && session.provider_token
+        ? await saveTokens(user.id, {
+            access_token: session.provider_token,
+            refresh_token: session.provider_refresh_token ?? null,
+            expires_in: GOOGLE_TOKEN_TTL_S,
+          })
+        : false;
+    const res = NextResponse.redirect(`${origin}/g/${classroomSlug}/uzdevumi${saved ? "" : "?classroom=kluda"}`);
+    res.cookies.delete(PROVIDER_COOKIE);
+    return res;
+  }
+
   const res = NextResponse.redirect(`${origin}/sakums`);
   res.cookies.delete(PROVIDER_COOKIE);
   return res;
