@@ -89,3 +89,11 @@ Garš ritināms stāsts ar sadaļu joslu augšā, lielām kartītēm ar dzīvu p
 
 ### Jaunais saturs čatā
 GIF, emoji, faili, koda bloki un spēļu kartītes padara čatu dzīvu. GIF un emoji izvēlnes iebrauc no apakšas. Demo čatos tiem jābūt redzamiem pirmajā ekrānā.
+
+
+### Maskota lēmumi 08.12. 09:37
+- Vaibiņš ir variants B: dzeltens lūsis (#FFCB3D), zilas austiņas (#4D8DF7), violets hūdijs (#7B5CFA), rotaļīgs. Baltās uzlīmes malas nav, kadrējums kā variantā A (galva un kapuce).
+- Skices ir mapē `docs/maskots/`: `vaibins-b1-pamats.svg` līdz `vaibins-b6-kapuce.svg` (pamats, piemiedz aci, māj ar ķepu, klausās mūziku, pārsteigts, kapuce galvā). Adrians vēl izvēlas, tāpēc `public/vaibins/` paliek tukša un `MascotSlot` neko nerāda.
+- Variants C (balts lūsis ar klēpjdatoru) ir atlikts kā Vaibiņa draudzene nākotnē. Varianti A un D paliek arhīvā turpat.
+- Nakts būve maskotu nezīmē un šos failus nemaina.
+- (08.12. 09:46) Adrians apstiprināja visas 6 noskaņas. Faili ir `public/vaibins/`, pielietošana BACKLOG punktā 33.

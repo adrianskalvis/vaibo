@@ -75,3 +75,14 @@ Reddit savienojums, īsti maksājumi, mobilā lietotne.
 - Lietotāja profils un iestatījumi ir pilnvērtīgi, demo lietotāji aizpildīti līdz galam.
 - Redaktorā nav AI palīga. Ir ātrā koda palaišana kā programiz.com un SQL laboratorija kā skolotāja SQL Lab.
 - Maskots Vaibiņš: lūsis ar austiņām un mazu, bet redzamu hūdiju. Skices top 08.12.
+
+
+## Lēmumi 08.12. 09:10
+- Forums ir viens, galvenajā grupā Vaibo, ar grupu birkām un filtriem. Pārējām grupām foruma nav.
+- Klikšķis uz lietotāja atver mazu kartīti, pēc tam vidēju logu. Pilnekrāna skats ir tikai sava profila labošanai, ar telefona priekšskatījumu.
+- `/help` rāda visas komandas un noformēšanas iespējas.
+- Faili un projekta kods ir skatāmi turpat vietnē.
+- Projektus var iesniegt līdz 3 dienā.
+- Ziņai ir trīs punktu izvēlne: pārsūtīt, saglabāt sev, atzīmēt vairākas. Administrators var piespraust visiem.
+
+- (08.12. 09:20) Koda palaišana un SQL laboratorija ir viena vieta ar nosaukumu "Vaibo Compilo", ar savu pogu grupu joslā. Valodas: HTML, CSS, JS, Python, PHP, C, C++ un SQL ar funkcijām.

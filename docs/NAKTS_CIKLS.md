@@ -21,7 +21,7 @@ Adrians prototipu apskatīja un teica: izkārtojums ir perfekts, sākumlapa ir l
 - Lietotāji ir nepilngadīgi. Privātās ziņas ir tikai starp apstiprinātiem draugiem, pēc BACKLOG punkta 9a noteikumiem. Visam, ko lietotājs augšupielādē vai publicē, ir "Ziņot". GIF ar `rating=pg`. Attēliem noņem EXIF.
 - Lietotāju kods un spēles darbojas tikai smilškastē: iframe ar `sandbox="allow-scripts"`, bez `allow-same-origin`, ar CSP, kas aizliedz tīklu.
 - Demo datus papildini ar jaunajām lietām (GIF, faili, spēles, uzdevumi, draugi), lai Adrians no rīta redz dzīvu lietotni. Izdomātu skaitļu un atsauksmju publiskajās lapās nav.
-- Maskotu nezīmē. `MascotSlot` paliek tukšs.
+- Maskotu nezīmē un failus `public/vaibins/` nemaini. Lieto 6 apstiprinātās noskaņas pēc BACKLOG punkta 33.
 - Kustība atbild uz darbību. `prefers-reduced-motion` strādā visur.
 
 ## Kad sadaļas A un B ir tukšas: kritikas cikls
