@@ -225,6 +225,18 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Ekrānuzņēmumu nav: saskarne nemainījās.
 - Dokumentācija: `IZMAINAS.md` 10. nodaļa, `drosiba.md` sadaļa "Cikls 18".
 
+### Cikls 19 (no 04:32 līdz 04:55): punkts 7, Vaibo+ lapa
+- `/vaibo-plus` ir gara lapa: sadaļu josla (Sākums, Jaunumi, Labākais, Plāns, Salīdzini) ar pasvītru, kas seko ritināšanai, ievads ar "Ieslēgt" un "Uzdāvināt", 8 lielas kartītes, plāns, tabula, noslēgums un lipīga josla.
+- 9 priekšskatījumi, ko var pataustīt: profila kartīte, holo uzlīme, kustīgs avatārs, vārda krāsa, vāka fons, pasākums 24 h agrāk, izlozes biļetes, faila izmērs, spēļu vietas.
+- Robežas un tabula ir vienā failā `lib/plus/perks.ts` ar 5 vienībtestiem.
+- Lēmums: kustīgs avatārs, faili līdz 50 MB un 10 spēļu vietas kodā vēl nestrādā. Lapā tie ir ar zīmi "Drīz", tabulā arī. Tos jāuztaisa punktos 12 (spēles) un vēlāk (avatārs, 50 MB spainī `attachments` vajag migrāciju).
+- Lēmums: gada plāns ir 12 mēnešu dāvanas kods par 24,99 €, ko pircējs paņem pats. Jauna Stripe cena nav vajadzīga, `rpc_redeem_gift` pircējam to atļauj.
+- `dizaina-qa` 8 defekti, visi izlaboti (stikla joslas nomainītas pret necaurspīdīgām, josla parādās pēc ievada pogām, kontrasts, "Drīz" vienā rindā). `tekstu-redaktors` 12 teksti 7 failos. Datubāze un piekļuve nemainījās, `drosibas-audits` un `db:test` nevajag.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 51 no 51, `npm run test:e2e` 17 no 17.
+- Neizdevās: gaišā režīma ekrānuzņēmumi. Lapa ignorē pārlūka `prefers-color-scheme`, tēma nāk no lietotnes iestatījuma.
+- Dokumentācija: `IZMAINAS.md` 11. nodaļa, attēli no 39 līdz 45. Ekrānuzņēmumi visām sadaļām `docs/screens/vaibo-plus/`.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

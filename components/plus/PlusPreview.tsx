@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Sparkle } from "@phosphor-icons/react";
 import { LaptopCover, defaultPlacement, type CoverItem } from "@/components/cover/LaptopCover";
+import { PlusToggle } from "@/components/plus/story/PlusToggle";
 import type { Sticker } from "@/lib/types";
 import { cx } from "@/lib/cx";
 
@@ -22,19 +23,7 @@ export function PlusPreview({ username, cover, holo }: PlusPreviewProps) {
 
   return (
     <section className="rounded-[20px] bg-surface p-5" aria-label="Profils pirms un pēc">
-      <div role="radiogroup" aria-label="Skats" className="mb-4 inline-flex rounded-[12px] bg-raised p-1">
-        {[false, true].map((v) => (
-          <button
-            key={String(v)}
-            role="radio"
-            aria-checked={on === v}
-            onClick={() => setOn(v)}
-            className={cx("min-h-11 rounded-[8px] px-4 text-sm font-semibold", on === v ? "bg-plume text-on-color" : "text-muted hover:text-text")}
-          >
-            {v ? "Ar Vaibo+" : "Bez Vaibo+"}
-          </button>
-        ))}
-      </div>
+      <PlusToggle on={on} onChange={setOn} label="Profila skats" className="mb-4" />
       <LaptopCover items={items} bg={on ? "plume" : "nakts"} label={on ? "Vāks ar Vaibo+" : "Vāks bez Vaibo+"} />
       <div className="mt-4 rounded-[12px] bg-bg p-4">
         <p className="text-sm">

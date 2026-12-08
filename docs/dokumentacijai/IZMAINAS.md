@@ -327,3 +327,52 @@ Stack Overflow meklēšana čatā (`/so`) tagad atļauj 20 meklējumus minūtē 
 
 ### Attēli
 Saskarne nemainījās, tāpēc jaunu ekrānuzņēmumu nav. Limita teksts parādās tajā pašā Stack Overflow meklēšanas logā, kur jau bija kļūdas teksts.
+
+## 11. Vaibo+ lapa kā garš ritināms stāsts
+
+### Ko tas dod lietotājam
+Lapa `/vaibo-plus` vairs nav viena kartīte ar sarakstu. Tā ir gara lapa, kuru ritina no augšas uz leju, un katru Vaibo+ priekšrocību var izmēģināt pirms pirkšanas. Augšā ir sadaļu josla ar piecām saitēm: Sākums, Jaunumi, Labākais, Plāns un Salīdzini. Kad lietotājs ritina, pasvītra pārslīd uz to sadaļu, kurā viņš atrodas. Telefonā josla ir platāka par ekrānu, tāpēc aktīvā saite pati pabīdās redzamā vietā.
+
+Lapas apakšā visu laiku ir josla ar pogām "Ieslēgt" un "Uzdāvināt". Abas ved uz plāna sadaļu. Ja lietotājam Vaibo+ jau ir, pirmā poga saucas "Pagarināt".
+
+Lapā ir 9 priekšskatījumi, kurus var pataustīt:
+1. Profila kartīte: lietotāja paša vāks un ziņa čatā, pārslēdzot "Bez Vaibo+" un "Ar Vaibo+".
+2. Holo uzlīme: uzlīmi var vilkt, un krāsu atspīdums seko kustībai.
+3. Kustīgs avatārs: pieskaroties avatārs pakustas (atzīmēts "Drīz").
+4. Vārda krāsa čatā: trīs ziņas, lietotāja vārds izceltā krāsā.
+5. Vāka fons: 7 krāsas, ogle un plūme ir tikai ar Vaibo+.
+6. Pasākumi 24 h agrāk: slīdnis maina laiku līdz atvēršanai, un redzams, kad poga "Pieteikties" atveras Vaibo+ biedram un kad pārējiem.
+7. Izloze: poga "Piedalīties" rāda, ka bez Vaibo+ ir 1 biļete, ar Vaibo+ 2.
+8. Faili čatā: slīdnis maina faila izmēru, un redzams, vai fails iet ar 10 MB un 50 MB limitu (atzīmēts "Drīz").
+9. Spēļu vietas: poga "Publicēt spēli" aizpilda 3 vai 10 vietas (atzīmēts "Drīz").
+
+Plāna sadaļā ir divas kartītes: mēneša abonements par 2,99 € un gads par 24,99 € (10,89 € lētāk nekā 12 mēneši pa vienam). Zem tām ir dāvana draugam uz 1, 3 vai 12 mēnešiem. Salīdzinājuma tabulā ir 11 rindas "Bez" un "Ar Vaibo+". Lapa beidzas ar vienu teikumu.
+
+### Kā tas uzbūvēts
+- `lib/plus/perks.ts`: viena vieta ar Vaibo+ robežām (10 un 50 MB, 3 un 10 spēles, 24 h, 2 biļetes), salīdzinājuma tabulas rindām un funkcijām `fileFits`, `canRegister`, `ticketsFor` un `yearlySavingCents`. Rindas, kas kodā vēl nestrādā, ir ar `ready: false`, un tabula tām rāda "drīz".
+- `app/(app)/vaibo-plus/page.tsx`: lapa ar sadaļām. Dati nāk no tām pašām funkcijām kā iepriekš (`getMe`, `getCover`, `getAllStickers`). Jaunu tabulu, maršrutu vai datubāzes funkciju nav.
+- `components/plus/story/`: `SectionNav.tsx` (sadaļu josla ar `IntersectionObserver`, pasvītra pārslīd ar `motion` `layoutId`), `StickyBar.tsx` (lipīgā josla), `PerkCard.tsx` (liela vienkrāsaina kartīte), `CompareTable.tsx` (tabula), `PlusToggle.tsx` (slēdzis "Bez" un "Ar Vaibo+", ko lieto visi priekšskatījumi).
+- `components/plus/previews/`: 8 jauni priekšskatījumi, katrs savā failā. Esošais `PlusPreview.tsx` ir pirmais.
+- `components/plus/PlusCheckout.tsx`: mēneša un gada kartītes un dāvana. Gada plāns ir tas pats 12 mēnešu dāvanas kods, ko pircējs paņem pats (`rpc_redeem_gift` to atļauj). Tāpēc Stripe nav vajadzīga jauna cena. Viesim pogu vietā ir "Ienākt".
+- Kustība atbild uz darbību (pārslēgšana, pieskāriens, slīdnis). `prefers-reduced-motion` apstrādā `MotionConfig` saknē.
+
+### Kuru prasību tas izpilda
+Adriana prasība `docs/BACKLOG.md` punktā 7 un `docs/DIZAINS.md` sadaļa "Vaibo+ lapa": sadaļu josla ar aktīvās sadaļas pasvītru, ievads ar pogām "Ieslēgt" un "Uzdāvināt", lielas kartītes ar dzīvu priekšskatījumu, plāns ar mēneša un gada cenu, salīdzinājuma tabula, noslēgums un lipīga josla apakšā. Klienta prasība "Maksas abonements" (`docs/PRODUKTS.md`): Vaibo+ lapa, kur redzi savu profilu pirms un pēc, un to var uzdāvināt draugam. No Discord Nitro lapas ņemta tikai uzbūve. Zīmējumi, nosaukumi un teksti ir savi.
+
+Trīs priekšrocības (kustīgs avatārs, faili līdz 50 MB, 10 spēļu vietas) kodā vēl nestrādā. Lapa tās rāda ar zīmi "Drīz", jo publiskajās lapās nedrīkst solīt to, kā nav.
+
+### Kā tas pārbaudīts
+- `e2e/vaibo-plus.spec.ts` (2 testi, 390 un 1440 px): viesis atver lapu, redz 5 sadaļu saites un lipīgo joslu, pataustīt visus 9 priekšskatījumus un pārbauda rezultātu (piemēram, 10 h līdz atvēršanai: Vaibo+ var pieteikties, pārējie ne; 2 dalības: 2 un 4 biļetes; 30 MB: bez Vaibo+ par lielu). Saite "Plāns" aizved uz cenām, "Salīdzini" pasvītro pareizo sadaļu, tabulā ir 12 rindas ar galveni, lapa nav platāka par ekrānu.
+- `lib/plus/perks.test.ts` (5 testi): faila limits, pieteikšanās laiks, biļešu skaits, gada ietaupījums un tas, ka tabulā Vaibo+ nevienā rindā nav sliktāks.
+- Datubāze un piekļuve datiem nemainījās, tāpēc `db:test` un `drosibas-audits` šim punktam nevajag.
+- Aģents `dizaina-qa` atrada 8 defektus, visi 8 izlaboti. Sadaļu josla un lipīgā josla tagad ir ar necaurspīdīgu fonu: caur stiklu kartīšu krāsas izplūda kā pāreja, un pelēkās saites uz dzeltenā fona bija 3,0:1. Lipīgā josla parādās tikai tad, kad ievada pogas ir aizritinātas. Paziņojums par nepieslēgtu Stripe ir pirms cenām. Zīme "Drīz" ir rindā ar virsrakstu, un izlozē ir rakstīts "biļetes". Aģents `tekstu-redaktors` pārrakstīja 12 tekstus 7 failos.
+- `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 51 no 51, `npm run test:e2e` 17 no 17.
+
+### Attēli
+- 39. attēls. Vaibo+ lapas sākums telefonā: sadaļu josla, virsraksts, pogas "Ieslēgt" un "Uzdāvināt", profila priekšskatījums, 390 px (`atteli/39-vaiboplus-sakums-390.png`).
+- 40. attēls. Tas pats datorā, 1440 px (`atteli/40-vaiboplus-sakums-1440.png`).
+- 41. attēls. Sadaļa "Kas jauns Vaibo+": holo uzlīme un kustīgs avatārs ar zīmi "Drīz", lipīgā josla apakšā, 1440 px (`atteli/41-vaiboplus-jaunumi-1440.png`).
+- 42. attēls. Izlozes priekšskatījums telefonā, 390 px (`atteli/42-vaiboplus-izloze-390.png`).
+- 43. attēls. Vārda krāsa čatā un vāka fona izvēle datorā, 1440 px (`atteli/43-vaiboplus-varda-krasa-1440.png`).
+- 44. attēls. Plāns telefonā: paziņojums par Stripe un mēneša cena, 390 px (`atteli/44-vaiboplus-plans-390.png`).
+- 45. attēls. Salīdzinājuma tabula telefonā, 390 px (`atteli/45-vaiboplus-salidzini-390.png`).
