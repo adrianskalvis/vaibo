@@ -1,6 +1,7 @@
 // Palaiž datubāzes failus Supabase mākonī un pieraksta tos public.schema_migrations.
 // Secība: supabase/schema.sql, rls.sql, seed.sql, tad supabase/migrations/*.sql alfabētiski.
 // Katrs fails savā transakcijā. `npm run db:apply -- --dry-run` tikai parāda plānu.
+// `npm run db:apply -- --only <fails.sql> [--only <fails.sql>]` palaiž tikai nosauktos gaidošos failus.
 // SUPABASE_DB_URL nāk no .env.local. Vērtība netiek izdrukāta.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -112,8 +113,15 @@ async function applyFile(client: Client, file: SqlFile): Promise<void> {
   }
 }
 
+// --only var atkārtot. Tukšs saraksts nozīmē visus gaidošos failus.
+function onlyNames(argv: readonly string[]): Set<string> {
+  const names = argv.flatMap((arg, i) => (arg === "--only" && argv[i + 1] ? [argv[i + 1]] : []));
+  return new Set(names);
+}
+
 async function main(): Promise<void> {
   const dryRun = process.argv.includes("--dry-run");
+  const only = onlyNames(process.argv);
   const url = readEnvValue(ENV_FILE, ENV_KEY);
   const client = new Client({
     connectionString: url,
@@ -129,7 +137,11 @@ async function main(): Promise<void> {
     const applied = tableExists ? await appliedNames(client) : new Set<string>();
     await assertBaseNotOrphaned(client, applied);
 
-    const pending = listFiles().filter((f) => !applied.has(f.name));
+    const pending = listFiles().filter((f) => !applied.has(f.name) && (only.size === 0 || only.has(f.name)));
+    const unknown = [...only].filter((name) => !listFiles().some((f) => f.name === name));
+    if (unknown.length > 0) {
+      throw new Error(`--only: nav tāda faila: ${unknown.join(", ")}`);
+    }
     if (pending.length === 0) {
       console.log("Viss jau ir palaists.");
       return;

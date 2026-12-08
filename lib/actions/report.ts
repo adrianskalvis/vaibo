@@ -1,13 +1,14 @@
 "use server";
 
 import { z } from "zod";
+import { safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import type { ActionResult } from "@/lib/types";
 
 const schema = z.object({
   targetType: z.enum(["post", "comment", "profile", "ship", "message"]),
   targetId: z.uuid(),
-  reason: z.string().trim().min(3, "Uzraksti, kas nav kārtībā.").max(500),
+  reason: safeText({ min: 3, max: 500, multiline: true, minMessage: "Uzraksti, kas nav kārtībā." }),
 });
 
 // "Ziņot" ir pie katra ieraksta. Ziņojumu redz globālie administratori.
@@ -24,7 +25,8 @@ export async function fileReport(input: z.input<typeof schema>): Promise<ActionR
   });
   if (error) {
     console.error("fileReport", error.message);
-    return { ok: false, error: "Ziņojums neaizgāja. Pamēģini vēlreiz." };
+    // P0001: ātruma limits (guard_report_rate, v13) ar latvisku tekstu.
+    return { ok: false, error: error.code === "P0001" ? error.message : "Ziņojums neaizgāja. Pamēģini vēlreiz." };
   }
   return { ok: true };
 }

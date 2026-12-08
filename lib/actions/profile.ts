@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { COVER_BGS, INTERESTS, type ActionResult } from "@/lib/types";
 
@@ -59,7 +60,7 @@ export async function saveCover(items: z.input<typeof placement>[]): Promise<Act
 }
 
 const profileSchema = z.object({
-  bio: z.string().trim().max(160, "Par sevi līdz 160 zīmēm.").optional(),
+  bio: safeText({ max: 160, maxMessage: "Par sevi līdz 160 zīmēm." }).optional(),
   cover_bg: z.enum(COVER_BGS),
 });
 

@@ -2,19 +2,28 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { httpsUrlOk, safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { notifyDiscord } from "@/lib/discord";
 import type { ActionResult } from "@/lib/types";
 
 const schema = z.object({
   clubId: z.uuid().optional(),
-  title: z.string().trim().min(3, "Nosaukumam vajag vismaz 3 zīmes.").max(80),
-  description: z.string().trim().max(500, "Apraksts līdz 500 zīmēm.").optional(),
+  title: safeText({ min: 3, max: 80, minMessage: "Nosaukumam vajag vismaz 3 zīmes." }),
+  description: safeText({ max: 500, multiline: true, maxMessage: "Apraksts līdz 500 zīmēm." }).optional(),
   repoUrl: z
     .string()
     .trim()
+    .max(200, "Saite līdz 200 zīmēm.")
     .regex(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/?$/, "Ieliec saiti uz GitHub repozitoriju: https://github.com/lietotajs/projekts"),
-  demoUrl: z.union([z.literal(""), z.url({ protocol: /^https$/, error: "Demo saitei jāsākas ar https://" })]).optional(),
+  demoUrl: z
+    .union([
+      z.literal(""),
+      z
+        .url({ protocol: /^https$/, error: "Demo saitei jāsākas ar https://" })
+        .refine((v) => httpsUrlOk(v, 300), "Demo saitē nedrīkst būt atstarpes, pēdiņas un neredzamas zīmes. Līdz 300 zīmēm."),
+    ])
+    .optional(),
 });
 
 // Projekts gaida apstiprinājumu. Pēc tam: 50 XP un uzlīme "Ship it".

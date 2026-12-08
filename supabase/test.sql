@@ -88,8 +88,8 @@ from channels where club_id = (select id from clubs where slug = 'testa-grupa');
 select count(*) = 4 as seed_ok from channels where club_id in (select id from clubs where slug in ('vaibo','vtdt-web'));
 
 \echo '16. Tēma bez kanāla nonāk grupas forumā'
-insert into posts (club_id, author_id, title, body)
-values ((select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000002', 'Pirmā tēma', 'Sveiki');
+insert into posts (club_id, author_id, title, body, tags)
+values ((select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000002', 'Pirmā tēma', 'Sveiki visiem forumā', '{jautājums}');
 select ch.kind = 'forum' and ch.club_id = p.club_id as ok
 from posts p join channels ch on ch.id = p.channel_id where p.title = 'Pirmā tēma';
 
@@ -198,9 +198,9 @@ select exists (select 1 from user_stickers us join stickers s on s.id = us.stick
 \echo '35. delete_demo_data dzēš tikai demo rindas'
 insert into profiles (id, username, is_demo) values ('00000000-0000-0000-0000-000000000099', 'demo-lietotajs', true);
 insert into clubs (slug, name, is_demo) values ('demo-grupa', 'Demo grupa', true);
-insert into posts (club_id, author_id, title, body, is_demo)
-values ((select id from clubs where slug = 'demo-grupa'), '00000000-0000-0000-0000-000000000099', 'Demo tēma', 'x', true),
-       ((select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000002', 'Demo tēma 2', 'x', true);
+insert into posts (club_id, author_id, title, body, tags, is_demo)
+values ((select id from clubs where slug = 'demo-grupa'), '00000000-0000-0000-0000-000000000099', 'Demo tēma', 'Demo tēmas teksts', '{pārējais}', true),
+       ((select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000002', 'Demo tēma 2', 'Demo tēmas teksts', '{pārējais}', true);
 insert into messages (channel_id, author_id, body, is_demo)
 values ((select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'demo-grupa')),
         '00000000-0000-0000-0000-000000000099', 'demo', true);
@@ -227,7 +227,7 @@ insert into reports (reporter_id, target_type, target_id, reason)
 values ('00000000-0000-0000-0000-000000000002', 'message', gen_random_uuid(), 'Apvainojums');
 select count(*) = 1 as ok from reports where target_type = 'message';
 insert into reports (reporter_id, target_type, target_id, reason)
-values ('00000000-0000-0000-0000-000000000002', 'event', gen_random_uuid(), 'x');
+values ('00000000-0000-0000-0000-000000000002', 'event', gen_random_uuid(), 'Apvainojums');
 
 \echo '39. Vaibo+ vāka krāsa lietotāja pieprasījumā bez Plus: jābūt kļūdai'
 select not is_plus('00000000-0000-0000-0000-000000000003') as janis_not_plus_ok;
@@ -450,8 +450,8 @@ rollback;
 \echo '63. emoji_reaction_club: ziņa, tēma un atbilde dod savu grupu'
 begin;
 insert into clubs (slug, name, visibility) values ('emoji-privata', 'Emoji privātā', 'private');
-insert into posts (club_id, author_id, title, body)
-values ((select id from clubs where slug = 'emoji-privata'), '00000000-0000-0000-0000-000000000002', 'Privātā tēma', 'x');
+insert into posts (club_id, author_id, title, body, tags)
+values ((select id from clubs where slug = 'emoji-privata'), '00000000-0000-0000-0000-000000000002', 'Privātā tēma', 'Tēmas teksts testam', '{pārējais}');
 insert into comments (post_id, author_id, body)
 values ((select id from posts where title = 'Privātā tēma'), '00000000-0000-0000-0000-000000000002', 'Privātā atbilde');
 select emoji_reaction_club((select id from messages where body = 'ziņa 1'), null, null) = (select id from clubs where slug = 'vtdt-web')
@@ -464,8 +464,8 @@ rollback;
 \echo '64. public_emoji_reactions: publiskās tēmas un atbildes skaits, bez ziņām, privātās grupas un user_id'
 begin;
 insert into clubs (slug, name, visibility) values ('emoji-privata-2', 'Emoji privātā 2', 'private');
-insert into posts (club_id, author_id, title, body)
-values ((select id from clubs where slug = 'emoji-privata-2'), '00000000-0000-0000-0000-000000000002', 'Slepena tēma', 'x');
+insert into posts (club_id, author_id, title, body, tags)
+values ((select id from clubs where slug = 'emoji-privata-2'), '00000000-0000-0000-0000-000000000002', 'Slepena tēma', 'Tēmas teksts testam', '{pārējais}');
 insert into comments (post_id, author_id, body)
 values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', 'Skata atbilde');
 insert into emoji_reactions (post_id, user_id, emoji)
@@ -741,3 +741,213 @@ rollback;
 -- Lokāli rls failu nepalaiž, tāpēc politikas pārbauda tikai, ja tās ir (Supabase). Lokāli: 0 politiku.
 select relrowsecurity as gif_rls_enabled_ok from pg_class where relname = 'giphy_gifs' and relnamespace = 'public'::regnamespace;
 select count(*) filter (where cmd <> 'SELECT') = 0 as gif_no_write_policies_ok from pg_policies where tablename = 'giphy_gifs';
+
+-- ============================================================
+-- v13: ļauni ievaddati un ātruma limiti (cikls 6). pg_temp.try_sql atgriež 'ok' vai SQLSTATE.
+-- ============================================================
+create or replace function pg_temp.try_sql(p_sql text) returns text
+language plpgsql as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  return sqlstate;
+end $$;
+
+\echo '78. vaibo_text_ok: 10 000 zīmes, tikai atstarpes, U+200B, U+202E, U+3164, rindas beigas vienas rindas laukā: false; HTML, garumzīmes, emoji ar ZWJ: true'
+select not vaibo_text_ok(repeat('a', 10000), 3, 40) as long_rejected_ok,
+       not vaibo_text_ok('     ', 3, 40) as spaces_rejected_ok,
+       not vaibo_text_ok(U&'\200B\200B\200B\200B', 3, 40) as zero_width_rejected_ok,
+       not vaibo_text_ok(U&'abc\202Edef', 3, 40) as rtl_override_rejected_ok,
+       not vaibo_text_ok(U&'\3164\3164\3164', 3, 40) as hangul_filler_rejected_ok,
+       not vaibo_text_ok(U&'\00A0\2800\00A0', 1, 40) as braille_blank_rejected_ok,
+       not vaibo_text_ok(E'divas\nrindas', 3, 40) as newline_single_rejected_ok,
+       vaibo_text_ok(E'divas\nrindas', 3, 40, true) as newline_multi_ok,
+       not vaibo_text_ok(E'zvans\x07', 3, 40, true) as bell_rejected_ok,
+       vaibo_text_ok('<script>alert(1)</script>', 3, 40) as html_is_text_ok,
+       vaibo_text_ok('Ķēķis ar garumzīmēm', 3, 40) as latvian_ok,
+       vaibo_text_ok(U&'\+01F468\200D\+01F469\200D\+01F467 ģimene', 3, 40) as zwj_emoji_ok,
+       vaibo_text_ok(repeat('🔥', 40), 3, 40) and not vaibo_text_ok(repeat('🔥', 50), 3, 40) as emoji_count_ok;
+
+\echo '79. Segvārds ar HTML, atstarpi, U+202E, lielajiem burtiem, 33 zīmēm: CHECK kļūda 23514 (5 reizes)'
+select array_agg(pg_temp.try_sql(format('update profiles set username = %L where id = %L', v, '00000000-0000-0000-0000-000000000003')))
+       = array['23514','23514','23514','23514','23514'] as bad_usernames_rejected_ok
+from unnest(array['<script>', 'janis b', U&'janis\202E', 'JANIS', repeat('j', 33)]) as v;
+select pg_temp.try_sql($$update profiles set username = 'janis_2.0-x' where id = '00000000-0000-0000-0000-000000000003'$$) = 'ok' as good_username_ok;
+update profiles set username = 'janis' where id = '00000000-0000-0000-0000-000000000003';
+
+\echo '80. Avatārs javascript:, data:, http, https ar atstarpi: CHECK kļūda 23514 (4 reizes), https der'
+select array_agg(pg_temp.try_sql(format('update profiles set avatar_url = %L where id = %L', v, '00000000-0000-0000-0000-000000000003')))
+       = array['23514','23514','23514','23514'] as bad_avatars_rejected_ok
+from unnest(array['javascript:alert(1)', 'data:image/svg+xml,<svg onload=alert(1)>', 'http://x.lv/a.png', 'https://x.lv/a b.png']) as v;
+select pg_temp.try_sql($$update profiles set avatar_url = 'https://avatars.githubusercontent.com/u/1' where id = '00000000-0000-0000-0000-000000000003'$$) = 'ok' as good_avatar_ok;
+update profiles set avatar_url = null where id = '00000000-0000-0000-0000-000000000003';
+
+\echo '81. Profila apraksts 161 zīme un ar U+202E: CHECK kļūda 23514 (2 reizes)'
+select pg_temp.try_sql(format('update profiles set bio = %L where id = %L', repeat('a', 161), '00000000-0000-0000-0000-000000000003')) = '23514'
+   and pg_temp.try_sql(format('update profiles set bio = %L where id = %L', U&'sveiki \202Eiknievs', '00000000-0000-0000-0000-000000000003')) = '23514'
+   as bad_bio_rejected_ok;
+
+\echo '82. Grupa: nosaukums tikai atstarpes, U+200B, 10 000 zīmes, 50 emoji, ar U+202E, apraksts 201 zīme: CHECK kļūda 23514 (6 reizes)'
+begin;
+select array_agg(pg_temp.try_sql(format('insert into clubs (slug, name, description) values (%L, %L, %L)', 'ljauna-' || n, v.name, v.descr)) order by n)
+       = array['23514','23514','23514','23514','23514','23514'] as bad_clubs_rejected_ok
+from (values (1, '     ', null), (2, U&'\200B\200B\200B', null), (3, repeat('a', 10000), null),
+             (4, repeat('🔥', 50), null), (5, U&'grupa\202Etxt', null), (6, 'Laba grupa', repeat('a', 201)))
+     as v(n, name, descr);
+select pg_temp.try_sql($$insert into clubs (slug, name, description) values ('ljauna-ok', '<b>Grupa</b> 🔥', 'Apraksts')$$) = 'ok' as html_club_name_stored_as_text_ok;
+rollback;
+
+\echo '83. Kanāla nosaukums ar U+202E un tukšs: CHECK kļūda 23514 (2 reizes)'
+select pg_temp.try_sql(format('insert into channels (club_id, kind, slug, name) values ((select id from clubs where slug = %L), %L, %L, %L)', 'vtdt-web', 'chat', 'ljauns-1', U&'\202Ečats'))= '23514'
+   and pg_temp.try_sql(format('insert into channels (club_id, kind, slug, name) values ((select id from clubs where slug = %L), %L, %L, %L)', 'vtdt-web', 'chat', 'ljauns-2', '   ')) = '23514'
+   as bad_channels_rejected_ok;
+
+\echo '84. Tēma: virsraksts U+200B, teksts 9 zīmes, teksts 5001 zīme, svešas birkas, 4 birkas, 0 birku: CHECK kļūda 23514 (6 reizes)'
+create temp table t84 (n integer, title text, body text, tags text[]);
+insert into t84 values
+  (1, U&'\200B\200B\200B\200B', 'Pietiekami garš teksts', '{jautājums}'),
+  (2, 'Labs virsraksts', '123456789', '{jautājums}'),
+  (3, 'Labs virsraksts', repeat('a', 5001), '{jautājums}'),
+  (4, 'Labs virsraksts', 'Pietiekami garš teksts', '{"<script>"}'),
+  (5, 'Labs virsraksts', 'Pietiekami garš teksts', '{jautājums,palīdzība,projekts,resursi}'),
+  (6, 'Labs virsraksts', 'Pietiekami garš teksts', '{}');
+select array_agg(pg_temp.try_sql(format(
+         'insert into posts (club_id, author_id, title, body, tags) values ((select id from clubs where slug = %L), %L, %L, %L, %L)',
+         'vtdt-web', '00000000-0000-0000-0000-000000000002', title, body, tags)) order by n)
+       = array['23514','23514','23514','23514','23514','23514'] as bad_posts_rejected_ok
+from t84;
+select pg_temp.try_sql($$update posts set tags = '{nav-tada}' where title = 'Pirmā tēma'$$) = '23514' as bad_tag_update_rejected_ok;
+
+\echo '85. Atbilde 3001 zīme un ar U+202E: CHECK kļūda 23514 (2 reizes)'
+select pg_temp.try_sql(format('insert into comments (post_id, author_id, body) values ((select id from posts where title = %L), %L, %L)',
+         'Pirmā tēma', '00000000-0000-0000-0000-000000000002', repeat('a', 3001))) = '23514'
+   and pg_temp.try_sql(format('insert into comments (post_id, author_id, body) values ((select id from posts where title = %L), %L, %L)',
+         'Pirmā tēma', '00000000-0000-0000-0000-000000000002', U&'labi \202Eslikti')) = '23514'
+   as bad_comments_rejected_ok;
+
+\echo '86. Pasākums: virsraksts 101 zīme, vieta tikai U+200B, 501 vieta, apraksts ar zvana zīmi: CHECK kļūda 23514 (4 reizes)'
+create temp table t86 (n integer, title text, location text, seats integer, description text);
+insert into t86 values
+  (1, repeat('a', 101), 'Rīga', 5, null),
+  (2, 'Labs pasākums', U&'\200B\200B', 5, null),
+  (3, 'Labs pasākums', 'Rīga', 501, null),
+  (4, 'Labs pasākums', 'Rīga', 5, E'apraksts\x07');
+select array_agg(pg_temp.try_sql(format(
+         'insert into events (club_id, title, location, seats, description, starts_at) values ((select id from clubs where slug = %L), %L, %L, %s, %L, now() + interval %L)',
+         'vtdt-web', title, location, seats, description, '7 days')) order by n)
+       = array['23514','23514','23514','23514'] as bad_events_rejected_ok
+from t86;
+
+\echo '87. Projekts: repo bez repozitorija, ar pēdiņām, javascript:, demo data:, demo ar atstarpi, demo 301 zīme, nosaukums U+202E: CHECK kļūda 23514 (7 reizes)'
+create temp table t87 (n integer, title text, repo text, demo text);
+insert into t87 values
+  (1, 'Labs projekts', 'https://github.com/elza', null),
+  (2, 'Labs projekts', 'https://github.com/elza/x"><script>', null),
+  (3, 'Labs projekts', 'javascript:alert(1)//https://github.com/a/b', null),
+  (4, 'Labs projekts', 'https://github.com/elza/bots', 'data:text/html,<script>alert(1)</script>'),
+  (5, 'Labs projekts', 'https://github.com/elza/bots', 'https://x.lv/a b'),
+  (6, 'Labs projekts', 'https://github.com/elza/bots', 'https://x.lv/' || repeat('a', 290)),
+  (7, U&'proj\202Ekets', 'https://github.com/elza/bots', null);
+select array_agg(pg_temp.try_sql(format(
+         'insert into ships (user_id, title, repo_url, demo_url) values (%L, %L, %L, %L)',
+         '00000000-0000-0000-0000-000000000004', title, repo, demo)) order by n)
+       = array['23514','23514','23514','23514','23514','23514','23514'] as bad_ships_rejected_ok
+from t87;
+
+\echo '88. Ziņojums: tikai atstarpes, 501 zīme, ar U+202E: CHECK kļūda 23514 (3 reizes)'
+select array_agg(pg_temp.try_sql(format(
+         'insert into reports (reporter_id, target_type, target_id, reason) values (%L, %L, gen_random_uuid(), %L)',
+         '00000000-0000-0000-0000-000000000004', 'profile', v)))
+       = array['23514','23514','23514'] as bad_reasons_rejected_ok
+from unnest(array['      ', repeat('a', 501), U&'ziņa \202Eotkas']) as v;
+
+\echo '89. Ziņojumu limits: lietotājs 10 stundā, 11. kļūda P0001; servisa skripts bez limita'
+begin;
+set local request.jwt.claims = '{"role":"authenticated","sub":"00000000-0000-0000-0000-000000000006"}';
+insert into reports (reporter_id, target_type, target_id, reason)
+select '00000000-0000-0000-0000-000000000006', 'profile', gen_random_uuid(), 'Ziņojums ' || g from generate_series(1, 10) g;
+select pg_temp.try_sql($$insert into reports (reporter_id, target_type, target_id, reason)
+                         values ('00000000-0000-0000-0000-000000000006', 'profile', gen_random_uuid(), 'Vienpadsmitais')$$) = 'P0001'
+       as eleventh_report_blocked_ok;
+set local request.jwt.claims = '';
+select pg_temp.try_sql($$insert into reports (reporter_id, target_type, target_id, reason)
+                         values ('00000000-0000-0000-0000-000000000006', 'profile', gen_random_uuid(), 'Serviss')$$) = 'ok'
+       as service_report_ok;
+rollback;
+
+\echo '90. Grupu limits: lietotājs 5 dienā, 6. kļūda P0001; servisa skripts bez limita'
+begin;
+set local request.jwt.claims = '{"role":"authenticated","sub":"00000000-0000-0000-0000-000000000006"}';
+insert into clubs (slug, name, created_by)
+select 'limits-' || g, 'Limita grupa ' || g, '00000000-0000-0000-0000-000000000006' from generate_series(1, 5) g;
+select pg_temp.try_sql($$insert into clubs (slug, name, created_by)
+                         values ('limits-6', 'Limita grupa 6', '00000000-0000-0000-0000-000000000006')$$) = 'P0001'
+       as sixth_club_blocked_ok;
+set local request.jwt.claims = '';
+select pg_temp.try_sql($$insert into clubs (slug, name, created_by)
+                         values ('limits-7', 'Limita grupa 7', '00000000-0000-0000-0000-000000000006')$$) = 'ok'
+       as service_club_ok;
+rollback;
+
+\echo '91. Ziņojuma created_at no lietotāja pieprasījuma: trigeris ieliek now()'
+begin;
+set local request.jwt.claims = '{"role":"authenticated","sub":"00000000-0000-0000-0000-000000000007"}';
+insert into reports (reporter_id, target_type, target_id, reason, created_at)
+values ('00000000-0000-0000-0000-000000000007', 'profile', gen_random_uuid(), 'Vecs datums', '2000-01-01');
+select created_at > now() - interval '1 minute' as forged_created_at_reset_ok from reports where reason = 'Vecs datums';
+rollback;
+
+\echo '92. Biedru rindas lietotāja pieprasījumā: iziet no galvenās grupas, pēdējais admins iziet vai noņem sev lomu: kļūda P0001 (3 reizes); servisa skripts var'
+begin;
+insert into clubs (slug, name, created_by) values ('biedru-sargs', 'Biedru sargs', '00000000-0000-0000-0000-000000000006');
+insert into club_members (club_id, user_id) values ((select id from clubs where slug = 'biedru-sargs'), '00000000-0000-0000-0000-000000000007');
+set local request.jwt.claims = '{"role":"authenticated","sub":"00000000-0000-0000-0000-000000000006"}';
+select pg_temp.try_sql($$delete from club_members where club_id = (select id from clubs where is_main)
+                         and user_id = '00000000-0000-0000-0000-000000000006'$$) = 'P0001' as leave_main_blocked_ok,
+       pg_temp.try_sql($$delete from club_members where club_id = (select id from clubs where slug = 'biedru-sargs')
+                         and user_id = '00000000-0000-0000-0000-000000000006'$$) = 'P0001' as last_admin_leave_blocked_ok,
+       pg_temp.try_sql($$update club_members set role = 'member' where club_id = (select id from clubs where slug = 'biedru-sargs')
+                         and user_id = '00000000-0000-0000-0000-000000000006'$$) = 'P0001' as last_admin_demote_blocked_ok;
+select pg_temp.try_sql($$update club_members set role = 'admin' where club_id = (select id from clubs where slug = 'biedru-sargs')
+                         and user_id = '00000000-0000-0000-0000-000000000007'$$) = 'ok'
+   and pg_temp.try_sql($$update club_members set role = 'member' where club_id = (select id from clubs where slug = 'biedru-sargs')
+                         and user_id = '00000000-0000-0000-0000-000000000006'$$) = 'ok' as demote_with_second_admin_ok;
+select pg_temp.try_sql($$delete from club_members where club_id = (select id from clubs where slug = 'biedru-sargs')
+                         and user_id = '00000000-0000-0000-0000-000000000006'$$) = 'ok' as member_leave_ok;
+set local request.jwt.claims = '';
+select pg_temp.try_sql($$delete from club_members where club_id = (select id from clubs where is_main)
+                         and user_id = '00000000-0000-0000-0000-000000000006'$$) = 'ok' as service_main_delete_ok;
+rollback;
+
+\echo '93. Jauns lietotājs ar http:// vai javascript: avatāru: konts izveidots, avatar_url tukšs; https avatārs saglabāts'
+begin;
+create schema if not exists auth;
+create table if not exists auth.users (id uuid primary key, email text, raw_user_meta_data jsonb, raw_app_meta_data jsonb);
+create trigger on_auth_user_created_v13 after insert on auth.users for each row execute function public.handle_new_user();
+insert into auth.users values
+  ('00000000-0000-0000-0000-0000000000b1', null, '{"user_name":"httpavatars","avatar_url":"http://x.lv/a.png"}', '{"provider":"github"}'),
+  ('00000000-0000-0000-0000-0000000000b2', null, '{"full_name":"Skripts","picture":"javascript:alert(1)"}', '{"provider":"google"}'),
+  ('00000000-0000-0000-0000-0000000000b3', null, '{"user_name":"labsavatars","avatar_url":"https://cdn.discordapp.com/avatars/1/a.png"}', '{"provider":"github"}');
+select count(*) = 2 and bool_and(avatar_url is null) as bad_avatar_dropped_ok
+from profiles where id in ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-0000000000b2');
+select avatar_url = 'https://cdn.discordapp.com/avatars/1/a.png' as good_avatar_kept_ok
+from profiles where id = '00000000-0000-0000-0000-0000000000b3';
+rollback;
+
+\echo '94. Grupas dzēšana lietotāja pieprasījumā: biedru kaskāde ar administratoru nav bloķēta'
+begin;
+insert into clubs (slug, name, created_by) values ('kaskade', 'Kaskādes grupa', '00000000-0000-0000-0000-000000000006');
+insert into club_members (club_id, user_id) values ((select id from clubs where slug = 'kaskade'), '00000000-0000-0000-0000-000000000007');
+set local request.jwt.claims = '{"role":"authenticated","sub":"00000000-0000-0000-0000-000000000006"}';
+select pg_temp.try_sql($$delete from clubs where slug = 'kaskade'$$) = 'ok' as club_cascade_ok;
+select count(*) = 0 as cascade_members_gone_ok from club_members cm where not exists (select 1 from clubs c where c.id = cm.club_id);
+rollback;
+
+\echo '95. vaibo_https_url_ok: https ar U+202E, U+200B vai 501 zīmi: false; parasta https saite: true'
+select not vaibo_https_url_ok(U&'https://x.lv/\202Egnp.exe', 500) as url_rtl_rejected_ok,
+       not vaibo_https_url_ok(U&'https://x.lv/\200Ba', 500) as url_zero_width_rejected_ok,
+       not vaibo_https_url_ok('https://x.lv/' || repeat('a', 488), 500) as url_long_rejected_ok,
+       not vaibo_https_url_ok(null, 500) as url_null_false_ok,
+       vaibo_https_url_ok('https://lh3.googleusercontent.com/a/x=s96-c', 500) as url_plain_ok;
+

@@ -54,13 +54,13 @@ function anonClient(): SupabaseClient {
   return createClient(envValue("NEXT_PUBLIC_SUPABASE_URL"), envValue("NEXT_PUBLIC_SUPABASE_ANON_KEY"), SESSION);
 }
 
-async function one<T>(db: Client, sql: string, params: readonly unknown[] = []): Promise<T> {
+export async function one<T>(db: Client, sql: string, params: readonly unknown[] = []): Promise<T> {
   const res = await db.query(sql, [...params]);
   if (res.rows.length === 0) throw new Error(`Nav rindas: ${sql.slice(0, 60)}`);
   return res.rows[0] as T;
 }
 
-async function createUser(admin: SupabaseClient, created: Created, role: string, suffix: string) {
+export async function createUser(admin: SupabaseClient, created: Created, role: string, suffix: string) {
   const email = `e2e-attack-${role}-${suffix}@${EMAIL_DOMAIN}`;
   const password = randomBytes(PASSWORD_BYTES).toString("base64url");
   const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
@@ -84,7 +84,7 @@ async function createClub(db: Client, slug: string, owner: string, author: strin
   );
   const post = await one<{ id: string }>(
     db,
-    "insert into posts (club_id, author_id, title, body) values ($1, $2, $3, 'x') returning id",
+    "insert into posts (club_id, author_id, title, body, tags) values ($1, $2, $3, 'e2e-attack post body', '{pārējais}') returning id",
     [id, author, `${PREFIX} post`],
   );
   return { id, chatId: chat.id, forumId: forum.id, messageId: message.id, postId: post.id };

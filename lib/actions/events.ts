@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { notifyDiscord } from "@/lib/discord";
 import type { ActionResult } from "@/lib/types";
@@ -46,9 +47,9 @@ const createSchema = z
   .object({
     clubId: z.uuid(),
     clubSlug: z.string().regex(/^[a-z0-9-]{2,40}$/),
-    title: z.string().trim().min(3, "Nosaukumam vajag vismaz 3 zīmes.").max(100),
-    description: z.string().trim().max(1000).optional(),
-    location: z.string().trim().min(2, "Kur notiks?").max(100),
+    title: safeText({ min: 3, max: 100, minMessage: "Nosaukumam vajag vismaz 3 zīmes." }),
+    description: safeText({ max: 1000, multiline: true }).optional(),
+    location: safeText({ min: 2, max: 100, minMessage: "Kur notiks?" }),
     startsAt: z.coerce.date().refine((d) => d.getTime() > Date.now(), "Datumam jābūt nākotnē."),
     seats: z.coerce.number().int().min(1, "Vismaz 1 vieta.").max(500, "Līdz 500 vietām."),
   });

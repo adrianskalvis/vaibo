@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { addGuildRole } from "@/lib/discord";
 import { CLUB_COLORS, type ActionResult } from "@/lib/types";
@@ -72,8 +73,8 @@ export async function setClubAdmin(clubId: string, userId: string, admin: boolea
 }
 
 const createSchema = z.object({
-  name: z.string().trim().min(3, "Nosaukumam vajag vismaz 3 burtus.").max(40),
-  description: z.string().trim().max(200).optional(),
+  name: safeText({ min: 3, max: 40, minMessage: "Nosaukumam vajag vismaz 3 burtus." }),
+  description: safeText({ max: 200 }).optional(),
   color: z.enum(CLUB_COLORS),
   visibility: z.enum(["public", "private"]),
 });

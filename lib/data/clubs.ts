@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { getSession } from "@/lib/data/me";
+import { getMe, getSession } from "@/lib/data/me";
 import type { Channel, Club, ClubColor } from "@/lib/types";
 
 export const CLUB_COLUMNS = "id, slug, name, description, color, visibility, interests, is_main";
@@ -36,6 +36,7 @@ export interface ClubView extends Club {
 }
 
 // Grupa pēc sluga. Viesim un nebiedram privātai grupai redzams tikai nosaukums un biedru skaits.
+// Globālais administrators lasa arī privātās grupas (CLAUDE.md, can_read_club datubāzē).
 export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
   const { sb, user } = await getSession();
   const { data: pub } = await sb
@@ -48,6 +49,7 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
   let isMember = false;
   let isAdmin = false;
   let hasRequested = false;
+  let isGlobalAdmin = false;
   let full: Club = pub as Club;
 
   if (user) {
@@ -59,6 +61,7 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
       .maybeSingle();
     isMember = Boolean(member);
     isAdmin = member?.role === "admin";
+    isGlobalAdmin = Boolean((await getMe())?.profile.is_global_admin);
     const { data: clubRow } = await sb.from("clubs").select(CLUB_COLUMNS).eq("id", pub.id).maybeSingle();
     if (clubRow) full = clubRow as Club;
     if (!isMember) {
@@ -78,7 +81,7 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
     isMember,
     isAdmin,
     hasRequested,
-    canRead: pub.visibility === "public" || isMember,
+    canRead: pub.visibility === "public" || isMember || isGlobalAdmin,
   };
 });
 
