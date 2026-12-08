@@ -8,6 +8,7 @@ import type { Me } from "@/lib/data/me";
 import { FORUM_TAGS } from "@/lib/forum-tags";
 import { timeAgo } from "@/lib/format";
 import { cx } from "@/lib/cx";
+import { MascotSlot } from "@/components/ui/MascotSlot";
 
 const SORTS: Array<{ id: ForumSort; label: string }> = [
   { id: "aktivas", label: "Aktīvās" },
@@ -51,6 +52,7 @@ export async function ForumChannel({ club, me, sort, tag }: { club: ClubView; me
       </div>
       {topics.length === 0 ? (
         <div className="rounded-[20px] bg-surface p-8 text-center">
+          <MascotSlot mood="muzika" size={112} className="mx-auto mb-3" />
           <p className="font-display text-xl font-bold">{tag ? `Ar birku "${tag}" vēl nekā nav.` : "Te vēl klusums."}</p>
           <p className="mt-1 text-muted">{club.isMember ? "Uzdod pirmo jautājumu. Kāds atbildēs." : "Ienāc grupā, lai uzdotu jautājumu."}</p>
         </div>

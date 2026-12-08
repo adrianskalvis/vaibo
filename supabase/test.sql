@@ -2134,3 +2134,116 @@ select (select count(*) from ships where user_id = '00000000-0000-0000-0000-0000
        (select count(*) from ships where user_id = '00000000-0000-0000-0000-0000000000e2') = 3 as victim_untouched_ok,
        pg_temp.try_sql($$insert into ships (user_id, title, repo_url) values ('00000000-0000-0000-0000-000000000003', 'Serveris', 'https://github.com/v20/serv')$$) = 'ok' as no_jwt_ok;
 rollback;
+
+-- ============================================================
+-- v21: Vaibiņa uzlīmes (BACKLOG 33). Sliekšņi pārējo uzlīmju skaitam: 1, 2, 4, 6, 8, 10.
+-- ============================================================
+create or replace function pg_temp.v21_vaibins(p_user uuid) returns text[]
+language sql stable as $$
+  select coalesce(array_agg(s.slug order by s.slug), '{}')
+  from user_stickers us join stickers s on s.id = us.sticker_id
+  where us.user_id = p_user and s.slug like 'vaibins-%'
+$$;
+
+\echo '142. v21: katalogā 6 Vaibiņa uzlīmes (2 parasta, 3 reta, 1 holo), bez Vaibo+ un animācijas, attēli /vaibins/; anon tās redz public_stickers'
+begin;
+\ir migrations/20261207100600_v5_public_stickers_rls.sql
+select count(*) = 6 as six_ok,
+       count(*) filter (where rarity = 'parasta') = 2
+         and count(*) filter (where rarity = 'reta') = 3
+         and count(*) filter (where rarity = 'holo') = 1 as rarity_ok,
+       bool_and(not plus_only and not animated) as everyone_ok,
+       bool_and(image_path = '/vaibins/' || substr(slug, 9) || '.svg') as image_ok
+from stickers where slug like 'vaibins-%';
+set local role anon;
+select count(*) = 6 as anon_sees_six_ok from public_stickers where slug like 'vaibins-%';
+reset role;
+rollback;
+
+\echo '143. v21: pirmā parastā uzlīme dod tikai vaibins-sveiks ar avotu vaibins'
+begin;
+insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000021a1', 'v21-anna');
+insert into user_stickers (user_id, sticker_id, source)
+select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from stickers where slug = 'kaktuss';
+select pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1') = array['vaibins-sveiks'] as sveiks_only_ok,
+       (select count(*) from user_stickers where user_id = '00000000-0000-0000-0000-0000000021a1') = 2 as two_rows_ok,
+       (select us.source from user_stickers us join stickers s on s.id = us.sticker_id
+        where us.user_id = '00000000-0000-0000-0000-0000000021a1' and s.slug = 'vaibins-sveiks') = 'vaibins' as source_ok;
+rollback;
+
+\echo '144. v21: 3 uzlīmes dod sveiks un pamats, ceturtā pievieno mirklis; lēciens 0 -> 5 vienā insert dod tās pašas 3; 12 uzlīmes dod visas 6'
+begin;
+insert into profiles (id, username) values
+  ('00000000-0000-0000-0000-0000000021a1', 'v21-anna'),
+  ('00000000-0000-0000-0000-0000000021a2', 'v21-janis'),
+  ('00000000-0000-0000-0000-0000000021a3', 'v21-elza');
+create temp table v21_normal as
+select id, row_number() over (order by slug) as n from stickers where slug not like 'vaibins-%';
+insert into user_stickers (user_id, sticker_id, source) select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from v21_normal where n = 1;
+insert into user_stickers (user_id, sticker_id, source) select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from v21_normal where n = 2;
+insert into user_stickers (user_id, sticker_id, source) select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from v21_normal where n = 3;
+create temp table v21_three as select pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1') as slugs;
+insert into user_stickers (user_id, sticker_id, source) select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from v21_normal where n = 4;
+insert into user_stickers (user_id, sticker_id, source) select '00000000-0000-0000-0000-0000000021a2', id, 'admin' from v21_normal where n <= 5;
+insert into user_stickers (user_id, sticker_id, source) select '00000000-0000-0000-0000-0000000021a3', id, 'admin' from v21_normal where n <= 12;
+select (select slugs from v21_three) = array['vaibins-pamats','vaibins-sveiks'] as three_ok,
+       pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1') = array['vaibins-mirklis','vaibins-pamats','vaibins-sveiks'] as four_ok,
+       pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a2') = array['vaibins-mirklis','vaibins-pamats','vaibins-sveiks'] as jump_five_ok,
+       cardinality(pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a3')) = 6 as twelve_all_six_ok;
+rollback;
+
+\echo '145. v21: Vaibiņa uzlīme neiedarbina citas Vaibiņa uzlīmes un neskaitās slieksnī'
+begin;
+insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000021a1', 'v21-anna');
+select grant_sticker('00000000-0000-0000-0000-0000000021a1', 'vaibins-kapuce', 'admin') as kapuce_ok;
+insert into user_stickers (user_id, sticker_id, source)
+select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from stickers where slug = 'vaibins-ups';
+select (select count(*) from user_stickers where user_id = '00000000-0000-0000-0000-0000000021a1') = 2 as no_cascade_ok;
+insert into user_stickers (user_id, sticker_id, source)
+select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from stickers where slug = 'kaktuss';
+select pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1') = array['vaibins-kapuce','vaibins-sveiks','vaibins-ups'] as vaibins_not_counted_ok;
+rollback;
+
+\echo '146. v21: migrācijas atkārtota palaišana piešķir esošajam lietotājam ar 6 uzlīmēm 4 Vaibiņus; otrā palaišana neko nepievieno'
+begin;
+insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000021a1', 'v21-anna');
+alter table user_stickers disable trigger user_stickers_vaibins;
+insert into user_stickers (user_id, sticker_id, source)
+select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from stickers where slug not like 'vaibins-%' order by slug limit 6;
+alter table user_stickers enable trigger user_stickers_vaibins;
+select cardinality(pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1')) = 0 as before_none_ok;
+\ir migrations/20261208183000_v21_vaibins_stickers_core.sql
+select pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1')
+       = array['vaibins-mirklis','vaibins-muzika','vaibins-pamats','vaibins-sveiks'] as backfill_ok;
+\ir migrations/20261208183000_v21_vaibins_stickers_core.sql
+select (select count(*) from user_stickers where user_id = '00000000-0000-0000-0000-0000000021a1') = 10 as rerun_idempotent_ok,
+       (select count(*) from stickers where slug like 'vaibins-%') = 6 as catalog_unchanged_ok;
+rollback;
+
+\echo '147. v21 rls: vaibo_grant_vaibins un sticker_on_sticker authenticated un anon 42501; nekas netiek piešķirts'
+begin;
+insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000021a1', 'v21-anna');
+alter table user_stickers disable trigger user_stickers_vaibins;
+insert into user_stickers (user_id, sticker_id, source)
+select '00000000-0000-0000-0000-0000000021a1', id, 'admin' from stickers where slug not like 'vaibins-%' order by slug limit 12;
+alter table user_stickers enable trigger user_stickers_vaibins;
+\ir migrations/20261208183100_v21_vaibins_stickers_rls.sql
+create temp table r147 (label text, state text);
+grant insert, select on r147 to anon, authenticated;
+set local role authenticated;
+insert into r147 values
+  ('auth_grant', pg_temp.try_sql($$select vaibo_grant_vaibins('00000000-0000-0000-0000-0000000021a1')$$)),
+  ('auth_trigger', pg_temp.try_sql($$select sticker_on_sticker()$$));
+reset role;
+set local role anon;
+insert into r147 values
+  ('anon_grant', pg_temp.try_sql($$select vaibo_grant_vaibins('00000000-0000-0000-0000-0000000021a1')$$));
+reset role;
+select string_agg(label || '=' || state, ', ' order by label) as states from r147;
+select bool_and(state = '42501') and count(*) = 3 as denied_42501_ok from r147;
+select not has_function_privilege('authenticated', 'vaibo_grant_vaibins(uuid)', 'execute')
+   and not has_function_privilege('authenticated', 'sticker_on_sticker()', 'execute')
+   and not has_function_privilege('anon', 'vaibo_grant_vaibins(uuid)', 'execute')
+   and not has_function_privilege('anon', 'sticker_on_sticker()', 'execute') as revoked_ok;
+select cardinality(pg_temp.v21_vaibins('00000000-0000-0000-0000-0000000021a1')) = 0 as nothing_granted_ok;
+rollback;

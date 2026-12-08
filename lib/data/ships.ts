@@ -87,3 +87,23 @@ export async function getPendingShips() {
     club: (s.clubs as unknown as { name: string } | null)?.name ?? null,
   }));
 }
+
+// Paša jaunākais apstiprinātais projekts šajā grupā pēdējās 14 dienās. Vaibiņš "mirklis" to apsveic projektu kanālā.
+const APPROVED_NOTICE_DAYS = 14;
+export async function getMyLatestApprovedShip(clubId: string): Promise<{ id: string; title: string } | null> {
+  const { sb, user } = await getSession();
+  if (!user) return null;
+  const since = new Date(Date.now() - APPROVED_NOTICE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await sb
+    .from("ships")
+    .select("id, title")
+    .eq("user_id", user.id)
+    .eq("club_id", clubId)
+    .eq("status", "approved")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) console.error("getMyLatestApprovedShip", error.message);
+  return data ?? null;
+}

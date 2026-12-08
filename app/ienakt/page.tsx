@@ -8,6 +8,7 @@ import { getProviderStatus } from "@/lib/auth/providers";
 import { getMe, getSession } from "@/lib/data/me";
 import { landingPath } from "@/lib/data/landing";
 import { Sticker } from "@/components/ui/Sticker";
+import { MascotSlot } from "@/components/ui/MascotSlot";
 
 export const metadata: Metadata = { title: "Ienākt" };
 
@@ -42,6 +43,7 @@ export default async function SignInPage() {
         <Link href="/" className="font-display text-2xl font-extrabold">
           Vaibo
         </Link>
+        <MascotSlot mood="sveiks" size={120} className="mt-6 -mb-2 -ml-5" />
         <h1 className="mt-8 font-display text-5xl leading-[0.95] font-extrabold">
           <span className="block text-[var(--saule-ink)]">Ienāc ar kontu,</span>
           <span className="block">kas tev jau ir</span>

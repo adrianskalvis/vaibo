@@ -1,6 +1,7 @@
 import { ChatView } from "@/components/chat/ChatView";
 import { ButtonLink } from "@/components/ui/Button";
 import { JoinButton } from "@/components/club/JoinButton";
+import { GroupWelcome } from "@/components/club/GroupWelcome";
 import { getAllStickers, getChatData, getMyStickerIds } from "@/lib/data/chat";
 import type { ClubView } from "@/lib/data/clubs";
 import type { Me } from "@/lib/data/me";
@@ -38,6 +39,7 @@ export async function ChatChannel({ club, channels, me }: { club: ClubView; chan
           <JoinButton clubId={club.id} isPrivate={club.visibility === "private"} hasRequested={club.hasRequested} size="sm" />
         </div>
       )}
+      {club.isMember && <GroupWelcome clubId={club.id} clubName={club.name} joinedAt={club.joinedAt} />}
       <ChatView
         channelId={chat.id}
         clubId={club.id}

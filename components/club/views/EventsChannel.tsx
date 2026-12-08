@@ -3,6 +3,7 @@ import { NewEventButton } from "@/components/events/NewEventButton";
 import { getClubEvents } from "@/lib/data/events";
 import type { ClubView } from "@/lib/data/clubs";
 import type { Me } from "@/lib/data/me";
+import { MascotSlot } from "@/components/ui/MascotSlot";
 
 export async function EventsChannel({ club, me }: { club: ClubView; me: Me | null }) {
   const events = await getClubEvents(club.id);
@@ -15,6 +16,7 @@ export async function EventsChannel({ club, me }: { club: ClubView; me: Me | nul
       </div>
       {events.length === 0 ? (
         <div className="rounded-[20px] bg-surface p-8 text-center">
+          <MascotSlot mood="muzika" size={112} className="mx-auto mb-3" />
           <p className="font-display text-xl font-bold">Pasākumu vēl nav.</p>
           <p className="mt-1 text-muted">{canCreate ? "Izveido pirmo. Vietu skaits jāiestata uzreiz." : "Kad kapteinis izveidos, tas parādīsies te."}</p>
         </div>

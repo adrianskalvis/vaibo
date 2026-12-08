@@ -33,6 +33,8 @@ export interface ClubView extends Club {
   isAdmin: boolean;
   canRead: boolean;
   hasRequested: boolean;
+  // Kad lietotājs ienāca grupā. Vajag Vaibiņa sveicienam pirmajā reizē (components/club/GroupWelcome.tsx).
+  joinedAt: string | null;
 }
 
 // Grupa pēc sluga. Viesim un nebiedram privātai grupai redzams tikai nosaukums un biedru skaits.
@@ -49,18 +51,20 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
   let isMember = false;
   let isAdmin = false;
   let hasRequested = false;
+  let joinedAt: string | null = null;
   let isGlobalAdmin = false;
   let full: Club = pub as Club;
 
   if (user) {
     const { data: member } = await sb
       .from("club_members")
-      .select("role")
+      .select("role, joined_at")
       .eq("club_id", pub.id)
       .eq("user_id", user.id)
       .maybeSingle();
     isMember = Boolean(member);
     isAdmin = member?.role === "admin";
+    joinedAt = member?.joined_at ?? null;
     isGlobalAdmin = Boolean((await getMe())?.profile.is_global_admin);
     const { data: clubRow } = await sb.from("clubs").select(CLUB_COLUMNS).eq("id", pub.id).maybeSingle();
     if (clubRow) full = clubRow as Club;
@@ -81,6 +85,7 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
     isMember,
     isAdmin,
     hasRequested,
+    joinedAt,
     canRead: pub.visibility === "public" || isMember || isGlobalAdmin,
   };
 });

@@ -312,6 +312,22 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna. Pirms būves Adrians
 - Dokumentācija: `IZMAINAS.md` 16. nodaļa, attēli 64 līdz 69, `drosiba.md` sadaļa "Vakara būve 08.12., cikls 1". Ekrānuzņēmumi `docs/screens/projekti/`.
 - Adrianam nekas jauns nav jādara. Projekts "Animals" no 07:04 ir vietā un gaida apstiprinājumu.
 
+#### Cikls 2 (no 18:23): punkts 33, maskots Vaibiņš
+- Vietas: `sveiks` ienākšanā un sveiciena joslā pirmās 7 dienas grupā, `mirklis` onboarding uzlīmes solī un pie paša apstiprināta projekta, `muzika` 4 tukšajos stāvokļos (forums, pasākumi, projekti, biļetes) un ielādē ar šūpošanos, `ups` 404, ienākšanas kļūdā un kļūdu lapās, `pamats` sākumlapas beigās un kā ikona `app/icon.svg`.
+- Jaunas lapas: `app/not-found.tsx`, `app/error.tsx`, `app/(app)/error.tsx` un ielāde 4 lapām (`components/ui/AppLoading.tsx`). Līdz šim 404 un kļūdām bija Next.js noklusējuma lapa.
+- Neizdevās pirmajā reizē: `loading.tsx` visai lietotnei. Atbilde sākās ar 200 pirms `notFound()`, un 2 e2e testi (viesis `/admin`, dzēsta tēma) 404 vietā dabūja 200. Ielāde tagad ir tikai lapām bez `notFound()`.
+- Neizdevās pirmajā reizē: e2e tīrīšana sadūrās ar vienlaicīgu `db:attack` (testa lietotājam uz brīdi bija maksājums). Testi un uzbrukumi nedrīkst iet vienlaikus.
+- Migrācija v21: 6 Vaibiņa uzlīmes, ko nopelna par 1, 2, 4, 6, 8 un 10 citām uzlīmēm. Uzlikta Supabase, esošajiem 42 lietotājiem piešķirtas 164 uzlīmes.
+- Lēmums: Vaibiņa uzlīmes nāk par citu uzlīmju krāšanu, jo BACKLOG nepasaka, kā tās nopelna. Viens trigeris, nav jāmaina 6 esošās piešķiršanas funkcijas.
+- Lēmums: čata tukšajā stāvoklī maskota nav, jo tur jau ir sveiciena josla (vienā skatā viens maskots).
+- Lēmums: sveiciens rādās tikai pirmās 7 dienas pēc iestāšanās, citādi visi esošie biedri to redzētu katrā grupā.
+- Nav izdarīts: `kapuce` darbnīcā un Compilo, jo tās vēl nav (punkti 11 un 31). Uzlīmju albuma lapas nav (punkts 17), Vaibiņa uzlīmes redz profilā.
+- `app/favicon.ico` atstāts. Pārlūki ar SVG atbalstu cilnē rāda Vaibiņu.
+- `drosibas-audits` 0 kritisku, 0 augstu, 0 vidēju, 2 zemi (1 izlabots, 1 `drosiba.md`). `tekstu-redaktors` 4 teksti. `dizaina-qa` 8 obligāti defekti un 4 gaumes jautājumi, visi izlaboti, trešajā kārtā 0.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 70 no 70, `npm run db:test` testi 142 līdz 147 0 kļūdu, `npm run db:attack` 369 no 369, `npm run test:e2e` 34 no 34 (8,9 min).
+- Dokumentācija: `IZMAINAS.md` 17. nodaļa, attēli 70 līdz 89 (arī gaišais režīms), `drosiba.md` sadaļa "Vakara būve 08.12., cikls 2". Ekrānuzņēmumi `docs/screens/maskots/`.
+- Adrianam nekas jauns nav jādara. Nākamais punkts pēc Adriana piezīmes 18:29: 13 (klase un Classroom imports), K cikli izlaisti, kamēr 13 nav pabeigts.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

@@ -16,6 +16,7 @@ import { getAllStickers } from "@/lib/data/chat";
 import { timeAgo } from "@/lib/format";
 import { landingPath } from "@/lib/data/landing";
 import { CLUB_COLORS, type ClubColor } from "@/lib/types";
+import { MascotSlot } from "@/components/ui/MascotSlot";
 
 export const metadata: Metadata = {
   title: { absolute: "Vaibo" },
@@ -278,6 +279,7 @@ export default async function Home() {
         </section>
 
         <section className="mx-auto max-w-6xl px-5 pt-24 pb-10 text-center">
+          <MascotSlot mood="pamats" size={160} className="mx-auto mb-6" />
           <p className="font-display text-[2.75rem] leading-tight font-extrabold text-balance md:text-7xl">
             <span className="block">Uztaisi kaut ko</span>
             <span className="block text-[var(--zale-ink)]">līdz piektdienai</span>

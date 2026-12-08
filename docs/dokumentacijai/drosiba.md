@@ -333,3 +333,18 @@ Jauna datubāzes piekļuve: trigeris `ships_guard_insert`, unikāls indekss `shi
 | `npm run db:test` | testi 137 līdz 141, 0 kļūdu |
 | `npm run db:attack` | 367 mēģinājumi, visi atteikti, jauni 7 (`scripts/attack/cases-ships.ts`) |
 | `e2e/projekti.spec.ts` | 2 projekti pēc kārtas, dublikāts, limits |
+
+## Vakara būve 08.12., cikls 2: Vaibiņa uzlīmes (migrācija v21)
+Aģents `drosibas-audits` pārbaudīja migrāciju v21, jauno projektu vaicājumu, kļūdu lapas un ikonu. Atradumi: 0 kritisku, 0 augstu, 0 vidēju, 2 zemi.
+
+| Smagums | Atradums | Kas izdarīts |
+| --- | --- | --- |
+| Zems | Kļūdu lapa pārlūka konsolē rakstīja visu kļūdas objektu, ja tam nebija `digest`. | Izlabots: konsolē nonāk tikai `digest` vai kļūdas nosaukums. |
+| Zems | Aizpildīšana esošajiem lietotājiem notiek vienā transakcijā ar slēdzeni katram lietotājam. | Atstāts: Supabase tā aizņēma mirkli (42 lietotāji). Ar tūkstošiem lietotāju aizpildīšanu jāizceļ atsevišķā skriptā. |
+| Piezīme | `/icon.svg` deva divi faili: `public/icon.svg` un `app/icon.svg`. | Izlabots: `public/icon.svg` noņemts. |
+
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:test` | testi 142 līdz 147, 0 kļūdu |
+| `npm run db:attack` | 369 mēģinājumi, visi atteikti, jauni 2 (`scripts/attack/cases-rpc.ts`) |
+| `app/icon.svg` | nav `script`, `href`, `foreignObject` un `on*` atribūtu |

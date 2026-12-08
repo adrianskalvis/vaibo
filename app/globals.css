@@ -162,6 +162,15 @@ h1, h2, h3, .font-display {
 
 .thin-scroll { scrollbar-width: thin; scrollbar-color: var(--raised) transparent; }
 
+/* Vaibiņš ielādes laikā viegli šūpojas (components/ui/MascotSlot.tsx). */
+@keyframes mascot-sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-sway { animation: mascot-sway 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

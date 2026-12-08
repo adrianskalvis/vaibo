@@ -4,6 +4,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { Sticker } from "@/components/ui/Sticker";
 import { PROVIDER_NAMES, errorText, parseReason } from "@/lib/auth/errors";
 import { isOAuthProvider } from "@/lib/auth/providers";
+import { MascotSlot } from "@/components/ui/MascotSlot";
 
 export const metadata: Metadata = { title: "Ienākšana neizdevās", robots: { index: false } };
 
@@ -27,6 +28,7 @@ export default async function SignInErrorPage({ searchParams }: PageProps<"/iena
         <Link href="/" className="font-display text-2xl font-extrabold">
           Vaibo
         </Link>
+        <MascotSlot mood="ups" size={120} className="mt-6 -mb-2 -ml-5" />
         <h1 className="mt-8 font-display text-5xl leading-[0.95] font-extrabold">
           <span className="block text-[var(--saule-ink)]">Ienākšana</span>
           <span className="block">neizdevās</span>

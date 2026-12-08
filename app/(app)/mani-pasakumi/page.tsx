@@ -6,6 +6,7 @@ import { ButtonLink } from "@/components/ui/Button";
 import { getMe } from "@/lib/data/me";
 import { getMyEvents } from "@/lib/data/events";
 import { formatLongDate, formatTime } from "@/lib/format";
+import { MascotSlot } from "@/components/ui/MascotSlot";
 
 export const metadata: Metadata = { title: "Mani pasākumi" };
 
@@ -30,6 +31,7 @@ export default async function MyEventsPage() {
           </div>
         ) : upcoming.length === 0 ? (
           <div className="rounded-[20px] bg-surface p-8 text-center">
+            <MascotSlot mood="muzika" size={112} className="mx-auto mb-3" />
             <p className="font-display text-xl font-bold">Tev vēl nav biļešu.</p>
             <p className="mt-1 text-muted">Atver grupu, ej uz „pasākumi” un spied „Iekšā”.</p>
             <ButtonLink href="/atklat" className="mt-4">

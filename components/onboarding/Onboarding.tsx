@@ -11,6 +11,7 @@ import { finishOnboarding } from "@/lib/actions/profile";
 import { joinClub } from "@/lib/actions/clubs";
 import { INTERESTS, type ClubColor } from "@/lib/types";
 import { cx } from "@/lib/cx";
+import { MascotSlot } from "@/components/ui/MascotSlot";
 
 interface SuggestedClub {
   id: string;
@@ -151,8 +152,13 @@ export function Onboarding({ username, clubs, firstSticker }: OnboardingProps) {
 
         {step === 3 && (
           <motion.section key="s3" {...slide} className="flex flex-1 flex-col">
-            <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Tava pirmā uzlīme</h1>
-            <p className="mt-2 text-muted">Pieskaries uzlīmei, tad pavelc to, kur gribi. Tas ir tavs vāks, to redz citi.</p>
+            <div className="flex flex-col-reverse items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <div className="min-w-0">
+                <h1 className="font-display text-4xl leading-tight font-extrabold md:text-5xl">Tava pirmā uzlīme</h1>
+                <p className="mt-2 text-muted">Pieskaries uzlīmei, tad pavelc to, kur gribi. Tas ir tavs vāks, to redz citi.</p>
+              </div>
+              <MascotSlot mood="mirklis" size={96} className="-ml-4 sm:ml-0 md:size-[120px]" />
+            </div>
             <div className="mt-6">
               {firstSticker ? (
                 <CoverEditor

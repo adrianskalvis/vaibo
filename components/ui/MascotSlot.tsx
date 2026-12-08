@@ -1,15 +1,28 @@
-import "server-only";
-import { existsSync } from "node:fs";
-import path from "node:path";
+import { mascotSize, MASCOT_FILES, type MascotMood } from "@/lib/mascot";
 
-const CANDIDATES = ["vaibins.svg", "vaibins.webp", "vaibins.png"];
+type MascotSlotProps = {
+  mood?: MascotMood;
+  size?: number;
+  // Viegla šūpošanās ielādes stāvokļos. Ar prefers-reduced-motion stāv uz vietas (globals.css).
+  sway?: boolean;
+  className?: string;
+};
 
-// Vaibiņš vēl nav uzzīmēts. Kad public/vaibins/ parādās attēls, tas tiek rādīts. Līdz tam nekas.
-export function MascotSlot({ size = 160, className }: { size?: number; className?: string }) {
-  const file = CANDIDATES.find((name) => existsSync(path.join(process.cwd(), "public", "vaibins", name)));
-  if (!file) return null;
+// Vaibiņš: 6 apstiprinātās noskaņas no public/vaibins/ (BACKLOG punkts 33). Failus nemaina.
+// Attēls ir dekoratīvs (tukšs alt), jo blakus vienmēr stāv teksts, kas pasaka to pašu.
+export function MascotSlot({ mood = "pamats", size = 160, sway = false, className }: MascotSlotProps) {
+  const px = mascotSize(size);
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={`/vaibins/${file}`} alt="Vaibiņš" width={size} height={size} className={className} />
+    <img
+      src={`/vaibins/${MASCOT_FILES[mood]}`}
+      alt=""
+      aria-hidden
+      data-mascot={mood}
+      width={px}
+      height={px}
+      draggable={false}
+      className={`pointer-events-none shrink-0 select-none ${sway ? "mascot-sway" : ""} ${className ?? ""}`}
+    />
   );
 }

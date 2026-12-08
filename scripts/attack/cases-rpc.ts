@@ -84,6 +84,9 @@ function internalFunctions(f: Fixture): Attempt[] {
     ["storage_gc_orphans", { p_min_age: "0 seconds" }],
     ["attachments_gc_delete", {}],
     ["attachment_gc_reason", { p_attachment: randomUUID(), p_unlinked_age: "0 seconds", p_deleted_age: "0 seconds" }],
+    // v21: Vaibiņa uzlīmes piešķir tikai trigeris uz user_stickers. Palīgs ar svešu ID dalītu uzlīmes citiem.
+    ["sticker_on_sticker", {}],
+    ["vaibo_grant_vaibins", { p_user: f.victimId }],
   ];
   const state =
     "select (select xp from profiles where id = $1) xp, (select count(*) from user_stickers where user_id = $1) st," +

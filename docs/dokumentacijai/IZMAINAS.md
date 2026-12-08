@@ -531,3 +531,53 @@ Formā ir rinda "Šodien vēl vari iesniegt 2 no 3.". Pēc trešā projekta logs
 - 67. attēls. Logs "Projekts iesniegts" datorā, 1440 px (`atteli/67-projekts-iesniegts-1440.png`).
 - 68. attēls. Logs "Šodien vairs nevar iesniegt" telefonā, 390 px (`atteli/68-projekts-limits-390.png`).
 - 69. attēls. Logs "Šodien vairs nevar iesniegt" un 3 gaidošie projekti datorā, 1440 px (`atteli/69-projekts-limits-1440.png`).
+
+## 17. Maskots Vaibiņš lietotnē
+
+### Ko tas dod lietotājam
+Vaibo maskots ir Vaibiņš, dzeltens lūsis ar zilām austiņām un violetu hūdiju. Adrians 08.12. apstiprināja 6 viņa noskaņas, un tagad tās ir redzamas lietotnē. Ienākšanas lapā Vaibiņš māj ar ķepu. Jauns grupas biedrs pirmajā nedēļā čata augšā redz joslu "Tu esi grupā ..." ar to pašu mājošo Vaibiņu, un pēc pogas "Aizvērt" josla vairs nerādās. Onboarding solī "Tava pirmā uzlīme" un pie paša apstiprināta projekta kanālā "projekti" Vaibiņš piemiedz aci. Tukšajos stāvokļos (nav tēmu, pasākumu, projektu vai biļešu) un ielādes laikā Vaibiņš klausās mūziku, un ielādē viņš viegli šūpojas. 404 lapā, ienākšanas kļūdu lapā un lapā "Lapa neielādējās" Vaibiņš ir pārsteigts. Sākumlapas noslēgumā ir pamata Vaibiņš, un tas pats zīmējums ir lietotnes ikona pārlūka cilnē un manifestā.
+
+Uzlīmju katalogā ir 6 Vaibiņa uzlīmes. Tās nopelna, krājot citas uzlīmes: 1 uzlīme dod "Vaibiņš māj", 2 dod "Vaibiņš", 4 dod "Vaibiņš piemiedz aci", 6 dod "Vaibiņš klausās mūziku", 8 dod "Vaibiņš pārsteigts" un 10 dod holo uzlīmi "Vaibiņš kapucē". Tāpēc jauns lietotājs pēc onboarding profilā redz 2 uzlīmes.
+
+### Kā tas uzbūvēts
+- `lib/mascot.ts`: 6 noskaņas (`pamats`, `mirklis`, `sveiks`, `muzika`, `ups`, `kapuce`) ar failu nosaukumiem un funkcija `mascotSize`, kas izmēru vienmēr tur no 96 līdz 200 px.
+- `components/ui/MascotSlot.tsx`: attēls no `public/vaibins/` ar izvēli `mood`, izmēru un `sway`. Attēls ir dekoratīvs (tukšs `alt`), jo blakus vienmēr ir teksts. Atribūts `data-mascot` ļauj testiem saskaitīt maskotus skatā. Šūpošanās ir CSS animācija `mascot-sway` failā `app/globals.css`, un tā darbojas tikai ar `prefers-reduced-motion: no-preference`.
+- `components/ui/MascotNotice.tsx`: vienreizēja josla ar Vaibiņu, virsrakstu, tekstu un pogu "Aizvērt". Aizvēršanu atceras pārlūka `localStorage`. Serverī josla nerādās, tāpēc servera un pārlūka HTML sakrīt. To lieto `components/club/GroupWelcome.tsx` (sveiciens pirmās 7 dienas pēc `club_members.joined_at`) un `components/club/views/ProjectsChannel.tsx` (paša apstiprināts projekts šajā grupā pēdējās 14 dienās, `getMyLatestApprovedShip` failā `lib/data/ships.ts`).
+- Jaunas lapas: `app/not-found.tsx` (404), `app/error.tsx` un `app/(app)/error.tsx` ar kopīgu `components/ui/ErrorScreen.tsx` (kļūdas tekstu lietotājam nerāda), `components/ui/AppLoading.tsx` (ielāde lietotnes iekšienē, grupu josla paliek vietā). Ielāde ir tikai lapām "Atklāt", "Balvas", "Draugi" un "Mani pasākumi". Ja `loading.tsx` stāv lapai, kas sauc `notFound()`, Next.js atbildi sāk ar statusu 200, un 404 statuss pazūd. To atrada `e2e/lomas.spec.ts` (viesim `/admin` deva 200) un `e2e/moderesana.spec.ts`.
+- `app/icon.svg` ir `public/vaibins/pamats.svg` kopija. Vecā ikona `public/icon.svg` ir noņemta, un `public/manifest.webmanifest` rāda uz `/vaibins/pamats.svg`.
+- Migrācija v21 (`supabase/migrations/20261208183000_v21_vaibins_stickers_core.sql` un `..._rls.sql`): 6 rindas tabulā `stickers`, funkcija `vaibo_grant_vaibins` un trigeris `user_stickers_vaibins` pēc katras jaunas rindas tabulā `user_stickers`. Trigeris saskaita lietotāja uzlīmes bez Vaibiņa uzlīmēm un piešķir visas sasniegtās. Vaibiņa uzlīme pati trigeri neiedarbina, tāpēc rekursijas nav. Konsultatīvā slēdzene neļauj diviem vienlaicīgiem ierakstiem izlaist slieksni. Abas funkcijas pārlūkam nav izsaucamas. Migrācija arī piešķīra Vaibiņa uzlīmes esošajiem lietotājiem: Supabase tās bija 164 uzlīmes 42 lietotājiem.
+- Maskota faili `public/vaibins/` nav mainīti. Izkārtojums nav mainīts: Vaibiņš nāk klāt esošajām vietām.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 33 un Adriana lēmums 08.12. 09:46 "der visas 6 noskaņas". `CLAUDE.md`: maskotu nepārzīmē un failus nemaina. `docs/DIZAINS.md` sadaļa "Kustība": kustība ir tikai ielādes laikā, un ar `prefers-reduced-motion` viss stāv. Vietas `kapuce` (darbnīca un Compilo) vēl nav, jo darbnīca (punkts 11) un Compilo (punkts 31) vēl nav uztaisīti.
+
+### Kā tas pārbaudīts
+- `e2e/maskots.spec.ts`: 404 lapa atgriež statusu 404 un rāda `ups`. Ienākšanā ir `sveiks`, ienākšanas kļūdā `ups`, sākumlapas beigās `pamats`. Ikonas saite ved uz Vaibiņa SVG. Jauns lietotājs onboarding 3. solī redz `mirklis`, grupā redz sveicienu, aizver to, un pēc pārlādes tas vairs nerādās. Profilā ir 2 uzlīmes, arī "Vaibiņš māj". Tukšajā biļešu lapā ir `muzika`. Pēc projekta apstiprināšanas projektu kanālā ir `mirklis`. Katrā skatā tests pārbauda, ka maskots ir tieši viens.
+- `lib/mascot.test.ts`: 4 vienībtesti (katram failam ir attēls, noskaņu ir 6, izmērs 96 līdz 200 px, sveša noskaņa netiek pieņemta).
+- `supabase/test.sql` testi 142 līdz 147: katalogā 6 Vaibiņa uzlīmes, ko redz arī viesis (142), 1 uzlīme dod tikai "Vaibiņš māj" (143), 4 uzlīmes dod 3 Vaibiņus un 12 uzlīmes dod visus 6 (144), Vaibiņa uzlīme neskaitās (145), atkārtota aizpildīšana neko nedublē (146), pārlūks funkcijas izsaukt nevar (147).
+- `npm run db:attack`: 2 jauni mēģinājumi (`scripts/attack/cases-rpc.ts`): `sticker_on_sticker` un `vaibo_grant_vaibins` ar svešu ID. Abi atteikti.
+- Aģents `drosibas-audits`: 0 kritisku, 0 augstu, 0 vidēju, 2 zemi. Kļūdu žurnāls vairs neraksta kļūdas tekstu, un dubultā `/icon.svg` ir noņemta. Otrs zemais (aizpildīšana vienā transakcijā) ir aprakstīts `drosiba.md`.
+- Aģents `tekstu-redaktors` pārrakstīja 4 tekstus (kļūdu lapas virsraksts un teksts, poga "Aizvērt", teksts par apstiprinātu projektu). Aģents `dizaina-qa` divās kārtās atrada 8 obligātus defektus un 4 gaumes jautājumus. Visi obligātie un 4 gaumes jautājumi ir izlaboti, trešajā kārtā defektu nav.
+- Visi 34 e2e testi iziet.
+
+### Attēli
+- 70. attēls. Ienākšanas lapa ar Vaibiņu, kas māj ar ķepu telefonā, 390 px (`atteli/70-maskots-ienakt-390.png`).
+- 71. attēls. Ienākšanas lapa ar Vaibiņu, kas māj ar ķepu datorā, 1440 px (`atteli/71-maskots-ienakt-1440.png`).
+- 72. attēls. Sveiciena josla jaunam grupas biedram čata augšā telefonā, 390 px (`atteli/72-maskots-grupa-sveiks-390.png`).
+- 73. attēls. Sveiciena josla jaunam grupas biedram čata augšā datorā, 1440 px (`atteli/73-maskots-grupa-sveiks-1440.png`).
+- 74. attēls. Onboarding solis "Tava pirmā uzlīme" ar Vaibiņu, kas piemiedz aci telefonā, 390 px (`atteli/74-maskots-pirma-uzlime-390.png`).
+- 75. attēls. Onboarding solis "Tava pirmā uzlīme" ar Vaibiņu, kas piemiedz aci datorā, 1440 px (`atteli/75-maskots-pirma-uzlime-1440.png`).
+- 76. attēls. Josla par apstiprinātu projektu kanālā "projekti" telefonā, 390 px (`atteli/76-maskots-projekts-apstiprinats-390.png`).
+- 77. attēls. Josla par apstiprinātu projektu kanālā "projekti" datorā, 1440 px (`atteli/77-maskots-projekts-apstiprinats-1440.png`).
+- 78. attēls. Tukšā lapa "Mani pasākumi" ar Vaibiņu, kas klausās mūziku telefonā, 390 px (`atteli/78-maskots-tukss-biletes-390.png`).
+- 79. attēls. Tukšā lapa "Mani pasākumi" ar Vaibiņu, kas klausās mūziku datorā, 1440 px (`atteli/79-maskots-tukss-biletes-1440.png`).
+- 80. attēls. 404 lapa ar pārsteigtu Vaibiņu telefonā, 390 px (`atteli/80-maskots-404-390.png`).
+- 81. attēls. 404 lapa ar pārsteigtu Vaibiņu datorā, 1440 px (`atteli/81-maskots-404-1440.png`).
+- 82. attēls. Ienākšanas kļūdas lapa ar pārsteigtu Vaibiņu telefonā, 390 px (`atteli/82-maskots-ienakt-kluda-390.png`).
+- 83. attēls. Ienākšanas kļūdas lapa ar pārsteigtu Vaibiņu datorā, 1440 px (`atteli/83-maskots-ienakt-kluda-1440.png`).
+- 84. attēls. Sākumlapas noslēgums ar pamata Vaibiņu telefonā, 390 px (`atteli/84-maskots-sakumlapa-beigas-390.png`).
+- 85. attēls. Sākumlapas noslēgums ar pamata Vaibiņu datorā, 1440 px (`atteli/85-maskots-sakumlapa-beigas-1440.png`).
+- 86. attēls. 404 lapa gaišajā režīmā telefonā, 390 px (`atteli/86-maskots-404-gaiss-390.png`).
+- 87. attēls. 404 lapa gaišajā režīmā datorā, 1440 px (`atteli/87-maskots-404-gaiss-1440.png`).
+- 88. attēls. Ienākšanas lapa gaišajā režīmā telefonā, 390 px (`atteli/88-maskots-ienakt-gaiss-390.png`).
+- 89. attēls. Ienākšanas lapa gaišajā režīmā datorā, 1440 px (`atteli/89-maskots-ienakt-gaiss-1440.png`).
