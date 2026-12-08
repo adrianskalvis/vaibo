@@ -212,6 +212,19 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 9. nodaļa, attēli no 33 līdz 38, `drosiba.md` sadaļa "Cikls 17".
 - Adrianam nekas jauns nav jādara.
 
+### Cikls 18 (no 04:15 līdz 04:35): kļūdu un drošības cikls (BACKLOG K)
+- Storage tīrīšana: migrācija v16 (`attachments_gc_candidates`, `attachments_gc_delete`, `storage_gc_orphans`, tikai `service_role`), uzlikta Supabase. `npm run storage:gc` rāda skaitus, `-- --apply` dzēš. `.github/workflows/storage-gc.yml` katru nakti 02:45 UTC, izslēgta līdz `STORAGE_GC_ENABLED`.
+- Ko dzēš: nepievienotus failus pēc 24 h, izdzēstu ziņu failus pēc 30 dienām (ja nav atvērta ziņojuma), objektus bez rindas un profila bildes, kas nav nevienā profilā.
+- `/api/so`: 20 meklējumi minūtē vienam lietotājam un 8 s taimauts.
+- `npm audit` 0, atslēgu meklēšana failos un 20 commit vēsturē 0, callback nepieņem `redirect`, visi 5 servera `fetch` uz fiksētām adresēm.
+- `drosibas-audits` 0 kritisku, 0 augstu, 3 vidēji (visi izlaboti), 3 zemi (2 izlaboti). `tekstu-redaktors`: jaunais teksts atbilst noteikumiem.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 46 no 46, `npm run test:e2e` 15 no 15, `npm run db:test` 104 testi 0 kļūdu, `npm run db:attack` 291 no 291.
+- Neizdevās pirmajā reizē: tests 103 ielika ziņu ar `deleted_at`, bet ievietošanas trigeris to nomet uz null. Tests tagad liek dzēšanas laiku ar `update`.
+- Lēmums: v16 bija uzlikta Supabase pirms audita labojumiem. Abas `schema_migrations` rindas izdzēstas un faili uzlikti vēlreiz (abi ir `create or replace`).
+- Lēmums: tīrīšana nedzēš ātrāk par 24 h, jo augšupielādes limits skaita objektus diennaktī.
+- Ekrānuzņēmumu nav: saskarne nemainījās.
+- Dokumentācija: `IZMAINAS.md` 10. nodaļa, `drosiba.md` sadaļa "Cikls 18".
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
@@ -224,3 +237,4 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Sevi padarīt par globālo administratoru: Supabase SQL logā `update profiles set is_global_admin = true where username = 'tavs_segvards';`.
 - `CLAUDE.md` sadaļā "Stack" vēl rakstīts "GIPHY Vaibo+ lietotājiem". Pēc BACKLOG punkta 4 GIF ir visiem. Izlabo, ja piekrīti.
 - GIPHY Developers: pārbaudi, vai `GIPHY_API_KEY` ir produkcijas atslēga. "Beta" atslēgai ir 100 pieprasījumi stundā, ar daudziem lietotājiem ar to nepietiks.
+- Storage tīrīšanai GitHub repozitorijā: secrets `NEXT_PUBLIC_SUPABASE_URL` un `SUPABASE_SERVICE_ROLE_KEY`, variable `STORAGE_GC_ENABLED=true`. Līdz tam tīrīšanu var palaist ar roku: `npm run storage:gc -- --apply`.

@@ -191,3 +191,38 @@ Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus pu
 - Atstāts: divas vienlaicīgas saglabāšanas var atstāt vienu nevajadzīgu failu spainī (pašreizējā bilde nekad netiek izdzēsta). Vajag periodisku tīrīšanu, tā pati, kas failiem (cikls 7).
 - `db:attack` tests "attacker list bucket 'attachments'" bija nepareizs pēc demo failiem: publisko grupu mapes drīkst redzēt. Tagad tests pārbauda, ka redzamas tikai publiskās un savas grupas mapes un nekad upura privātā grupa.
 - `npm run db:attack`: 284 no 284 atteikti.
+
+## Cikls 18 (08.12., no 04:15): Storage tīrīšana, ātruma limiti, atslēgas
+Šis cikls izvēlējās punktus, kas nebija darīti visilgāk: Storage tīrīšanu (atstāta 7. un 17. ciklā), ātruma limitus un saišu pārbaudi (atstāti 3. ciklā), `npm audit` un atslēgu meklēšanu (pēdējo reizi 3. ciklā).
+
+### Kas tika pārbaudīts
+- `npm audit`: 0 ievainojamību.
+- Atslēgu meklēšana visos repozitorija failos un visos 20 git vēstures commit (Stripe `sk_` un `rk_`, `whsec_`, JWT, GitHub `ghp_` un `gho_`, PostgreSQL saites ar paroli): 0 atradumu. Repozitorijā ir tikai `.env.example`.
+- Servera pieprasījumi uz ārpusi: visi 5 `fetch` iet uz fiksētām adresēm (Stack Exchange, GIPHY, Discord, Discord webhook, Supabase iestatījumi). Saišu priekšskatījuma funkcijas nav, tāpēc lietotāja saite serverī netiek atvērta (nav SSRF iespējas).
+- OAuth callback (`app/auth/callback/route.ts`) parametru `redirect` vai `next` nepieņem. Pēc ienākšanas tas vienmēr ved uz `/sakums`, kļūdas gadījumā uz `/ienakt/kluda`.
+- Ātruma limiti: faili 20 desmit minūtēs, 60 un 200 MB diennaktī (Storage politika, datubāzē), GIF meklēšana 40 minūtē, profila bilde 10 desmit minūtēs, ziņas, reakcijas, ziņojumi un grupas ar trigeriem. Bez limita bija `/api/so`.
+
+### Atrasts un izlabots
+- Vidējs. Faili no nenosūtītām ziņām, izdzēstām ziņām, grupām un kontiem palika Supabase Storage uz visiem laikiem. Labojums: migrācija v16, `npm run storage:gc` un ikdienas GitHub Action (IZMAINAS.md 10. nodaļa).
+- Zems. `/api/so` nebija ātruma limita un taimauta. Viens konts varēja iztērēt Stack Exchange dienas kvotu visai lietotnei. Labojums: 20 meklējumi minūtē lietotājam, 8 sekunžu taimauts.
+
+`drosibas-audits` par tīrīšanu: 0 kritisku, 0 augstu, 3 vidēji, 3 zemi.
+- Vidējs, izlabots. Pirmajā versijā skripts dzēsa rindas pēc ID no iepriekš nolasīta saraksta. Ja ziņa ar šo failu tika nosūtīta starp nolasīšanu un dzēšanu, ziņa kļūtu tukša. Tagad dzēš `attachments_gc_delete`: rindu aizslēdz ar `for update`, kā to dara `guard_attachment_link`, un pārbauda vēlreiz.
+- Vidējs, izlabots. Ja rindu dzēšana neizdevās, objekti tik un tā tika dzēsti. Tagad objektus dzēš tikai izdzēstajām rindām un objektiem bez rindas.
+- Vidējs, izlabots. Izdzēstas ziņas fails tika dzēsts pēc 30 dienām arī tad, ja ziņojums par to vēl bija atvērts. Tagad tāds fails paliek, līdz ziņojumu izskata.
+- Zems, izlabots. `search_path` beidzas ar `pg_temp`.
+- Zems, izlabots daļēji. Darbībā `actions/checkout` ir `persist-credentials: false`. Darbības nav piesaistītas SHA, tāpat kā `backup.yml`.
+- Zems, atstāts. Tēmas un atbildes tiek dzēstas pilnībā. Ja autors izdzēš tēmu ar failu, par kuru ir ziņojums, tīrīšana failu izdzēš pēc 24 stundām. Vajag mīksto dzēšanu tēmām un atbildēm, kā ziņām.
+
+### Testi
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:test` | 104 testi, jauni 103 un 104, 0 kļūdu |
+| `npm run db:attack` | 291 mēģinājums, visi atteikti, jauni 7 (tīrīšanas funkcijas lietotājam un viesim) |
+| `npm run test:unit` | 46 testi, jauni 5 (`lib/storage/gc-plan.test.ts`), 0 kļūdu |
+| Supabase | 2 objekti bez atsauces atrasti ar vecumu 0 un neatrasti ar 24 h; `--apply` 0 rindu un 0 objektu |
+
+### Atstāts
+- Dāvanu koda pārbaudei (`rpc_redeem_gift`) nav ātruma limita. Kodu ir 2^40, ar 100 pieprasījumiem sekundē visu pārbaude prasa apmēram 350 gadus.
+- Ātruma ierobežotāji `/api/so`, `/api/gif` un `/api/avatar` ir katras Vercel instances atmiņā. Galvenie limiti (faili, ziņas, reakcijas) ir datubāzē.
+- Smilškastes pārbaude un skolotāja lomas gājiens: spēļu un klases lomas vēl nav.

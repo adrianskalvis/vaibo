@@ -60,6 +60,7 @@ Katrā šādā ciklā izvēlies to, kas nav darīts ilgāk:
 - Darīts cikls 6 un 7 (08.12.): ļauni ievaddati (migrācija v13, 71 jauns uzbrukuma mēģinājums), lomu gājiens viesim, biedram, kapteinim un administratoram (`e2e/lomas.spec.ts`), failu Storage uzbrukumi (14 mēģinājumi). Nav darīts: smilškaste (spēļu vēl nav), lomu gājiens skolotājam (lomas vēl nav), Storage failu tīrīšana pēc dzēšanas.
 - Grupas administrators var ar `rpc_set_club_admin` un `club_members.role` pārvaldīt tikai savu grupu. Nākamajā K ciklā: lomu gājiens ar Playwright kapteinim un administratoram visās lapās.
 - Cikls 17 (08.12.): metadatu pārbaude failiem un profila bildēm tagad ir atļauto bloku saraksts (JPEG IPTC, komentāri, PNG `tIME` un animācija vairs neiet cauri).
+- [x] Cikls 18 (08.12.): Storage tīrīšana (migrācija v16, `npm run storage:gc`, ikdienas GitHub Action, DB testi 103 un 104, `db:attack` 291), `/api/so` 20 meklējumi minūtē, `npm audit` 0, atslēgas vēsturē 0, callback bez `redirect`, servera `fetch` tikai uz fiksētām adresēm. Nav darīts: smilškaste un skolotāja loma (funkciju vēl nav), mīkstā dzēšana tēmām ar ziņojumu.
 - Rezultāts: `docs/dokumentacijai/drosiba.md` un jauni testi, kas kļūdu vairs nelaiž atpakaļ.
 
 ## F. No kritikas

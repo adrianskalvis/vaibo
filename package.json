@@ -19,7 +19,8 @@
     "screens": "tsx scripts/screens.ts",
     "test:cleanup": "tsx scripts/test-cleanup.ts",
     "db:attack": "tsx scripts/rls-attack.ts",
-    "test:unit": "tsx --test lib/avatar/rules.test.ts lib/files/inspect.test.ts lib/emoji/index.test.ts lib/giphy-parse.test.ts lib/code/fence.test.ts lib/text-input.test.ts"
+    "storage:gc": "tsx scripts/storage-gc.ts",
+    "test:unit": "tsx --test lib/avatar/rules.test.ts lib/files/inspect.test.ts lib/emoji/index.test.ts lib/giphy-parse.test.ts lib/code/fence.test.ts lib/text-input.test.ts lib/storage/gc-plan.test.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

@@ -1,0 +1,37 @@
+# Storage tīrīšana reizi diennaktī (BACKLOG K, cikls 18, migrācija v16).
+# Dzēš failus, kas 24 h nav pievienoti ziņai, failus no ziņām, kas izdzēstas pirms 30 dienām,
+# un objektus spaiņos attachments un avatars, uz kuriem neviens vairs neatsaucas.
+# Izslēgta, līdz repozitorijā ir:
+#   secret   NEXT_PUBLIC_SUPABASE_URL
+#   secret   SUPABASE_SERVICE_ROLE_KEY
+#   variable STORAGE_GC_ENABLED = true
+# Žurnālā ir tikai skaiti, ne ceļi un ne atslēgas.
+name: storage-gc
+
+on:
+  schedule:
+    - cron: "45 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gc:
+    if: ${{ vars.STORAGE_GC_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Storage tīrīšana
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: npx tsx scripts/storage-gc.ts --apply

@@ -79,6 +79,11 @@ function internalFunctions(f: Fixture): Attempt[] {
     ["delete_demo_data", {}],
     ["finish_onboarding", { p_user: f.victimId, p_interests: [PREFIX] }],
     ["require_uid", {}],
+    // v16: Storage tīrīšanas saraksti atklātu privāto grupu failu ceļus. Tikai service_role.
+    ["attachments_gc_candidates", { p_unlinked_age: "0 seconds", p_deleted_age: "0 seconds" }],
+    ["storage_gc_orphans", { p_min_age: "0 seconds" }],
+    ["attachments_gc_delete", {}],
+    ["attachment_gc_reason", { p_attachment: randomUUID(), p_unlinked_age: "0 seconds", p_deleted_age: "0 seconds" }],
   ];
   const state =
     "select (select xp from profiles where id = $1) xp, (select count(*) from user_stickers where user_id = $1) st," +
@@ -105,6 +110,9 @@ export function anonRpcs(f: Fixture): Attempt[] {
     ["rpc_club_invite", { p_club: f.mainClubId }],
     ["award_xp", { p_user: f.victimId, p_source: "admin", p_amount: 1 }],
     ["emoji_reaction_club", { p_message: f.privateClub.messageId, p_post: null, p_comment: null }],
+    ["attachments_gc_candidates", { p_unlinked_age: "0 seconds", p_deleted_age: "0 seconds" }],
+    ["storage_gc_orphans", { p_min_age: "0 seconds" }],
+    ["attachments_gc_delete", {}],
   ];
   return calls.map(([fn, args]) => ({
     group: "anon",

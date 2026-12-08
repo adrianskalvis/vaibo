@@ -1078,3 +1078,65 @@ select avatar_url = '/stickers/kafija.svg' as avatar_saved_ok from profiles wher
 select pg_temp.try_sql($$select set_sticker_avatar('00000000-0000-0000-0000-000000000006', (select id from stickers where slug = 'zibens'))$$) = '42501' as foreign_sticker_rejected_ok,
        pg_temp.try_sql($$select set_sticker_avatar('00000000-0000-0000-0000-000000000006', gen_random_uuid())$$) = 'P0002' as missing_sticker_rejected_ok;
 rollback;
+
+\echo '103. attachments_gc_candidates: melnraksts pēc 25 h un izdzēstas ziņas fails pēc 31 dienas ir sarakstā; svaigs melnraksts, nosūtīts fails un nesen izdzēsta ziņa nav; pēc rindas dzēšanas ziņa paliek izdzēsta'
+begin;
+create temp table v16 as select
+  (select id from clubs where slug = 'vtdt-web') as club,
+  (select id from channels where club_id = (select id from clubs where slug = 'vtdt-web') and kind = 'chat') as chat,
+  '00000000-0000-0000-0000-000000000002'::uuid as anna;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, created_at)
+select x.id, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.txt', 'gc.txt', 'text/plain', 10, x.created
+from v16, (values
+  ('a0000000-0000-0000-0000-000000000031'::uuid, now() - interval '25 hours'),  -- vecs melnraksts
+  ('a0000000-0000-0000-0000-000000000032'::uuid, now() - interval '1 hour'),    -- svaigs melnraksts
+  ('a0000000-0000-0000-0000-000000000033'::uuid, now() - interval '40 days'),   -- nosūtīts ziņā
+  ('a0000000-0000-0000-0000-000000000034'::uuid, now() - interval '40 days'),   -- ziņa izdzēsta pirms 31 dienas
+  ('a0000000-0000-0000-0000-000000000035'::uuid, now() - interval '40 days')    -- ziņa izdzēsta vakar
+) x(id, created);
+-- Ievietošanas trigeris deleted_at nomet uz null, tāpēc dzēšanas laiku uzliek ar update.
+create temp table m16 (mid uuid, aid uuid, deleted timestamptz);
+insert into m16 values
+  ('b0000000-0000-0000-0000-000000000033'::uuid, 'a0000000-0000-0000-0000-000000000033'::uuid, null::timestamptz),
+  ('b0000000-0000-0000-0000-000000000034'::uuid, 'a0000000-0000-0000-0000-000000000034'::uuid, now() - interval '31 days'),
+  ('b0000000-0000-0000-0000-000000000035'::uuid, 'a0000000-0000-0000-0000-000000000035'::uuid, now() - interval '1 day')
+;
+insert into messages (id, channel_id, author_id, attachment_id) select mid, chat, anna, aid from v16, m16;
+update messages m set deleted_at = m16.deleted from m16 where m.id = m16.mid and m16.deleted is not null;
+create temp table t103 as select * from attachments_gc_candidates() where id::text like 'a0000000-0000-0000-0000-00000000003%';
+select exists (select 1 from t103 where id = 'a0000000-0000-0000-0000-000000000031' and reason = 'unlinked') as old_draft_listed_ok,
+       not exists (select 1 from t103 where id = 'a0000000-0000-0000-0000-000000000032') as fresh_draft_kept_ok,
+       not exists (select 1 from t103 where id = 'a0000000-0000-0000-0000-000000000033') as sent_file_kept_ok,
+       exists (select 1 from t103 where id = 'a0000000-0000-0000-0000-000000000034' and reason = 'deleted_message') as old_deleted_listed_ok,
+       not exists (select 1 from t103 where id = 'a0000000-0000-0000-0000-000000000035') as recent_deleted_kept_ok,
+       (select count(*) from t103) = 2 as exactly_two_ok;
+delete from attachments where id in (select id from t103);
+select deleted_at is not null and attachment_id is null as message_stays_deleted_ok
+from messages where id = 'b0000000-0000-0000-0000-000000000034';
+rollback;
+
+\echo '104. attachments_gc_delete: izdzēš vecu melnrakstu un atgriež ceļu; ziņas ar atvērtu ziņojumu fails paliek; vecums zem 24 h vai 30 dienām: kļūda P0001'
+begin;
+create temp table v16 as select
+  (select id from clubs where slug = 'vtdt-web') as club,
+  (select id from channels where club_id = (select id from clubs where slug = 'vtdt-web') and kind = 'chat') as chat,
+  '00000000-0000-0000-0000-000000000002'::uuid as anna,
+  '00000000-0000-0000-0000-000000000003'::uuid as janis;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, created_at)
+select x.id, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.txt', 'gc.txt', 'text/plain', 10, now() - interval '40 days'
+from v16, (values ('a0000000-0000-0000-0000-000000000041'::uuid), ('a0000000-0000-0000-0000-000000000042'::uuid)) x(id);
+insert into messages (id, channel_id, author_id, attachment_id)
+select 'b0000000-0000-0000-0000-000000000042', chat, anna, 'a0000000-0000-0000-0000-000000000042' from v16;
+update messages set deleted_at = now() - interval '31 days' where id = 'b0000000-0000-0000-0000-000000000042';
+insert into reports (reporter_id, target_type, target_id, reason)
+select janis, 'message', 'b0000000-0000-0000-0000-000000000042', 'Ziņots fails testam' from v16;
+create temp table t104 as select * from attachments_gc_delete() where id::text like 'a0000000-0000-0000-0000-00000000004%';
+select exists (select 1 from t104 where id = 'a0000000-0000-0000-0000-000000000041' and path like '%.txt') as draft_deleted_ok,
+       not exists (select 1 from attachments where id = 'a0000000-0000-0000-0000-000000000041') as draft_row_gone_ok,
+       not exists (select 1 from t104 where id = 'a0000000-0000-0000-0000-000000000042') as reported_kept_ok,
+       exists (select 1 from attachments where id = 'a0000000-0000-0000-0000-000000000042') as reported_row_stays_ok;
+update reports set status = 'resolved' where target_id = 'b0000000-0000-0000-0000-000000000042';
+select exists (select 1 from attachments_gc_delete() where id = 'a0000000-0000-0000-0000-000000000042' and reason = 'deleted_message') as resolved_deleted_ok;
+select pg_temp.try_sql($$select * from attachments_gc_delete(interval '1 hour')$$) = 'P0001' as short_unlinked_rejected_ok,
+       pg_temp.try_sql($$select * from attachments_gc_delete(interval '24 hours', interval '1 day')$$) = 'P0001' as short_deleted_rejected_ok;
+rollback;

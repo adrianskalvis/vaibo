@@ -2,13 +2,23 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/data/me";
 import { serverEnv } from "@/lib/env";
+import { createRateLimiter } from "@/lib/rate-limit";
 
 const query = z.string().trim().min(2).max(150);
+
+// Stack Exchange bez atslēgas dod 300 pieprasījumu dienā vienai IP adresei (visai Vaibo instancei).
+// 20 meklējumi minūtē vienam lietotājam neļauj vienam kontam tos iztērēt.
+const SO_SEARCHES_PER_MINUTE = 20;
+const SO_TIMEOUT_MS = 8000;
+const allowSoSearch = createRateLimiter(SO_SEARCHES_PER_MINUTE, 60_000);
 
 // Stack Exchange API starpnieks. Tikai ienākušiem lietotājiem.
 export async function GET(request: NextRequest) {
   const { user } = await getSession();
   if (!user) return NextResponse.json({ ok: false, error: "Vispirms ienāc." }, { status: 401 });
+  if (!allowSoSearch(user.id)) {
+    return NextResponse.json({ ok: false, error: "Pārāk daudz meklējumu. Pagaidi minūti." }, { status: 429 });
+  }
 
   const parsed = query.safeParse(request.nextUrl.searchParams.get("q"));
   if (!parsed.success) return NextResponse.json({ ok: false, error: "Jautājums par īsu." }, { status: 400 });
@@ -25,7 +35,7 @@ export async function GET(request: NextRequest) {
   }).toString();
 
   try {
-    const res = await fetch(url, { next: { revalidate: 3600 } });
+    const res = await fetch(url, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(SO_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = (await res.json()) as {
       items?: Array<{ title: string; link: string; score: number; answer_count: number; is_answered: boolean; tags: string[] }>;

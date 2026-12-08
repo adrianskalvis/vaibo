@@ -294,3 +294,36 @@ Adriana prasība `docs/BACKLOG.md` punktā 6: ievelk attēlu, apgriež ar tuvin�
 - 36. attēls. Apgriešana datorā, 1440 px (`atteli/36-avatars-apgriesana-1440.png`).
 - 37. attēls. Čats pēc saglabāšanas: jaunā bilde pie savas ziņas, 390 px (`atteli/37-avatars-cats-390.png`).
 - 38. attēls. Čats datorā ar jauno bildi un demo lietotāju uzlīmju avatāriem biedru sarakstā, 1440 px (`atteli/38-avatars-cats-1440.png`).
+
+## 10. Storage tīrīšana un ātruma limits Stack Overflow meklēšanai (kļūdu un drošības cikls 18)
+
+### Ko tas dod lietotājam
+Lietotājs tīrīšanu neredz. Tā sargā viņa datus: fails, ko viņš pievienoja ziņai, bet ziņu nenosūtīja, pēc 24 stundām tiek izdzēsts no glabātuves. Fails no izdzēstas ziņas tiek izdzēsts pēc 30 dienām. Pēc grupas vai konta dzēšanas to faili un profila bildes vairs nepaliek glabātuvē. Pirms tam šie faili palika Supabase Storage uz visiem laikiem, lai gan lietotnē tie vairs nebija redzami.
+
+Stack Overflow meklēšana čatā (`/so`) tagad atļauj 20 meklējumus minūtē vienam lietotājam. Ja to pārsniedz, meklēšanas logā ir teksts "Pārāk daudz meklējumu. Pagaidi minūti.". Stack Exchange bez atslēgas dod 300 pieprasījumu dienā visai Vaibo, tāpēc viens lietotājs vairs nevar tos iztērēt citiem.
+
+### Kā tas uzbūvēts
+- Migrācija `supabase/migrations/20261208070000_v16_storage_gc_core.sql`:
+  - `attachment_gc_reason` nosaka, vai faila rindu drīkst dzēst. Iemesls `unlinked`: fails 24 stundas nav pievienots nevienai ziņai, atbildei vai tēmai (`attachment_in_use`). Iemesls `deleted_message`: ziņa ar failu izdzēsta pirms vismaz 30 dienām, un par to nav atvērta ziņojuma (`reports.status = 'open'`). Kamēr ziņojums ir atvērts, globālais administrators failu var apskatīt.
+  - `attachments_gc_candidates` parāda sarakstu un neko nemaina.
+  - `attachments_gc_delete` katru rindu aizslēdz ar `for update`, pārbauda vēlreiz un tikai tad izdzēš. Ja ziņa ar šo failu tika nosūtīta, kamēr tīrīšana gaidīja, fails paliek. Funkcija atsaka vecumu zem 24 stundām un 30 dienām, tāpēc to nevar palaist tā, ka tiek dzēsta tikko augšupielādēta bilde. Atgriež izdzēsto rindu ceļus.
+- Migrācija `20261208070100_v16_storage_gc_rls.sql` (tikai Supabase): `storage_gc_orphans` atrod objektus spainī `attachments`, kuriem nav rindas, un objektus spainī `avatars`, kuru adrese nav nevienā `profiles.avatar_url`. Visas četras funkcijas var saukt tikai `service_role`, ne pārlūks un ne viesis.
+- `lib/storage/gc-plan.ts`: funkcija `planGc` apvieno abus sarakstus, katru objektu ņem vienreiz, dala pa 100 un neaiztiek citus spaiņus.
+- `scripts/storage-gc.ts` (`npm run storage:gc`): bez karoga tikai parāda skaitus. Ar `--apply` vispirms sauc `attachments_gc_delete` un tad caur Storage API dzēš tikai izdzēsto rindu objektus un objektus bez atsauces. Ja rindu dzēšana neizdodas, objektus neaiztiek. Žurnālā ir tikai skaiti.
+- `.github/workflows/storage-gc.yml`: palaiž `--apply` katru nakti 02:45 UTC. Darbība ir izslēgta, līdz repozitorijā ir mainīgais `STORAGE_GC_ENABLED`.
+- 24 stundas ir izvēlētas augšupielādes limita dēļ: limits skaita objektus 10 minūtēs un diennaktī. Ja tīrīšana dzēstu ātrāk, lietotājs varētu augšupielādēt vairāk.
+- `app/api/so/route.ts`: ātruma ierobežotājs `createRateLimiter(20, 60 s)` un 8 sekunžu taimauts pieprasījumam uz Stack Exchange.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` sadaļa K (kļūdu un drošības cikls, katrs trešais cikls). Tīrīšana bija atstāta kā nākamais solis 7. un 17. ciklā (`drosiba.md`). Klienta kartītes prasība par rezerves kopijām un datu glabāšanu, kā arī `CLAUDE.md` noteikums, ka lietotāji ir nepilngadīgi un viņu dati netiek glabāti bez vajadzības. Ātruma limits `/api/so` bija atstāts kā zems audita punkts kopš pirmās nakts (`PROGRESS.md`, "Lēmumi").
+
+### Kā tas pārbaudīts
+- `supabase/test.sql` tests 103: vecs melnraksts un pirms 31 dienas izdzēstas ziņas fails ir sarakstā. Svaigs melnraksts, nosūtīts fails un vakar izdzēstas ziņas fails sarakstā nav. Pēc faila rindas dzēšanas ziņa paliek izdzēsta.
+- Tests 104: `attachments_gc_delete` izdzēš vecu melnrakstu un atgriež tā ceļu. Ziņas ar atvērtu ziņojumu fails paliek, pēc ziņojuma atrisināšanas tas tiek dzēsts. Vecums 1 stunda vai 1 diena tiek atteikts.
+- `lib/storage/gc-plan.test.ts` (5 testi): rinda un objekts, viens objekts abos sarakstos, svešs spainis, dalīšana pa 100, tukša ievade.
+- `npm run db:attack`: 7 jauni mēģinājumi (parasts lietotājs sauc visas 4 funkcijas, viesis 3). Visi 291 mēģinājumi atteikti.
+- Pārbaude Supabase: divi īsti objekti bez atsauces (viens katrā spainī) bija sarakstā ar vecumu 0 un nebija ar 24 stundām. Pēc dzēšanas saraksts bija tukšs. `npm run storage:gc -- --apply` mākonī: 0 rindu un 0 objektu, jo visi faili ir jaunāki par 24 stundām.
+- Aģents `drosibas-audits`: 0 kritisku, 0 augstu, 3 vidēji, 3 zemi. Visi vidējie izlaboti (pārbaude pirms dzēšanas ar slēdzeni, objektus dzēš tikai izdzēstām rindām, ziņotu failu nedzēš). Izlaboti 2 zemie (`pg_temp` pēdējais `search_path`, `persist-credentials: false`).
+
+### Attēli
+Saskarne nemainījās, tāpēc jaunu ekrānuzņēmumu nav. Limita teksts parādās tajā pašā Stack Overflow meklēšanas logā, kur jau bija kļūdas teksts.
