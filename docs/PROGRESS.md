@@ -178,7 +178,7 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - `db-apply` pieņem `--only <fails>`, lai var uzlikt vienu migrāciju.
 - Pārbaudes: `db:test` 95 testi 0 kļūdu, `db:attack` 257 no 257, `e2e/lomas.spec.ts` 5 no 5.
 
-### Cikls 7 (no 01:44 līdz 02:40): punkts 5, faili un kods
+### Cikls 7 (no 01:44 līdz 02:24): punkts 5, faili un kods
 - Faili čatā, foruma atbildē un jaunā tēmā: saspraude, vilkšana, ielīmēšana no starpliktuves. Līdz 10 MB, 8 tipi (attēli, PDF, ZIP, JSON, teksts ar 31 koda paplašinājumu). Attēlu pārlūks pārkodē caur `canvas` bez EXIF. Serveris tipu nosaka pēc baitiem un atsaka attēlus ar metadatiem.
 - Supabase Storage privāts spainis `attachments`, parakstītas saites uz 6 stundām. Migrācijas v14 (core un rls) uzliktas Supabase pēc v13 (secība svarīga: v13 pārraksta `comments` tiesības).
 - Koda bloki: ielīmēts kods kļūst par ```valoda bloku, ziņā izcelts ar `highlight.js` (13 valodas, ielādējas tikai, kad vajag) un pogu "Kopēt".
