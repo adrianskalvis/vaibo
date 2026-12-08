@@ -28,6 +28,23 @@ export async function handleReport(input: z.input<typeof reportSchema>): Promise
   return { ok: true };
 }
 
+const moderateSchema = z.object({ id: z.uuid(), action: z.enum(["remove", "dismiss"]) });
+
+// "Dzēst ziņu/tēmu/atbildi" /admin: rpc_moderate_report (v18) mīksti dzēš ziņu, tēmu vai atbildi un aizver visus ziņojumus par to.
+export async function moderateReport(input: z.input<typeof moderateSchema>): Promise<ActionResult> {
+  const parsed = moderateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nepareizs ziņojums." };
+  if (!(await requireAdmin())) return { ok: false, error: "Tikai administratoram." };
+  const { sb } = await getSession();
+  const { error } = await sb.rpc("rpc_moderate_report", { p_report: parsed.data.id, p_action: parsed.data.action });
+  if (error) {
+    console.error("moderateReport", error.code, error.message);
+    return { ok: false, error: error.code === "P0001" ? error.message : "Neizdevās." };
+  }
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
 const captainSchema = z.object({ clubId: z.uuid(), username: z.string().trim().min(2).max(32) });
 
 // Kapteiņa pievienošana pēc segvārda. Limitu 5 un galvenās grupas noteikumu pārbauda rpc_set_club_admin.

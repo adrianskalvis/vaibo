@@ -24,7 +24,11 @@ export interface TopicRow {
 
 interface CommentShape {
   created_at: string;
+  deleted_at: string | null;
 }
+
+// Globālais administrators caur RLS redz arī izdzēstās tēmas un atbildes (v18, ziņojumiem).
+// Forumā tās nerāda nevienam, tāpēc katrs ienākuša lietotāja vaicājums filtrē deleted_at.
 
 // Tēmas grupā. Viesis lasa caur skatu public_posts, ienācis caur RLS.
 // posts un profiles saista divi ceļi: posts.author_id un tabula votes. Bez nosaukta ceļa PostgREST atbild 300 (PGRST201).
@@ -35,14 +39,15 @@ export async function getTopics(clubId: string, sort: ForumSort, tag?: string): 
   if (user) {
     let q = sb
       .from("posts")
-      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles!posts_author_id_fkey(username), comments(created_at)")
+      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles!posts_author_id_fkey(username), comments(created_at, deleted_at)")
       .eq("club_id", clubId)
+      .is("deleted_at", null)
       .limit(80);
     if (tag) q = q.contains("tags", [tag]);
     const { data, error } = await q.order("created_at", { ascending: false });
     if (error) console.error("getTopics", error.message);
     rows = (data ?? []).map((p) => {
-      const comments = (p.comments as unknown as CommentShape[]) ?? [];
+      const comments = ((p.comments as unknown as CommentShape[]) ?? []).filter((c) => !c.deleted_at);
       const last = comments.reduce((acc, c) => (c.created_at > acc ? c.created_at : acc), p.created_at);
       return {
         id: p.id,
@@ -147,10 +152,11 @@ export async function getTopic(postId: string) {
       .from("posts")
       .select("id, club_id, title, body, tags, score, gif_id, attachment_id, created_at, author_id, profiles!posts_author_id_fkey(username, avatar_url)")
       .eq("id", postId)
+      .is("deleted_at", null)
       .maybeSingle();
     if (!post) return null;
     const [{ data: comments }, { data: vote }] = await Promise.all([
-      sb.from("comments").select("id, parent_id, body, gif_id, attachment_id, created_at, author_id, profiles(username, avatar_url)").eq("post_id", postId).order("created_at"),
+      sb.from("comments").select("id, parent_id, body, gif_id, attachment_id, created_at, author_id, profiles!comments_author_id_fkey(username, avatar_url)").eq("post_id", postId).is("deleted_at", null).order("created_at"),
       sb.from("votes").select("value").eq("post_id", postId).eq("user_id", user.id).maybeSingle(),
     ]);
     const author = post.profiles as unknown as { username: string; avatar_url: string | null } | null;

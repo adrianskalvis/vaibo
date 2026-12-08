@@ -252,6 +252,21 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 12. nodaļa, attēli no 46 līdz 53, `drosiba.md` sadaļa "Cikls 20". Ekrānuzņēmumi `docs/screens/grupu-josla/`.
 - Adrianam nekas jauns nav jādara.
 
+### Cikls 21 (no 05:18 līdz 06:40): kļūdu un drošības cikls (BACKLOG K)
+- Paņemts tas, kas atstāts visilgāk: lomu gājiens kapteinim un administratoram ar darbībām (6. cikls) un mīkstā dzēšana tēmām un atbildēm (18. cikls).
+- Migrācija v18: `deleted_at` un `deleted_by` tēmām un atbildēm, tiešs `DELETE` noņemts, `rpc_delete_post`, `rpc_delete_comment`, `rpc_moderate_report`. Izdzēsto neredz biedri un viesi, administrators redz ziņojumiem. Fails paliek 30 dienas, ar atvērtu ziņojumu ilgāk.
+- Foruma tēmā poga "Dzēst" autoram, kapteinim savā grupā un globālajam administratoram, ar apstiprinājumu. `/admin` ziņojumam "Dzēst ziņu", "Dzēst tēmu" vai "Dzēst atbildi" ar apstiprinājumu un "Noraidīt ziņojumu".
+- `drosibas-audits` 0 kritisku, 1 augsts, 1 vidējs, 3 zemi. Augstais izlabots ar v18b: izdzēstas čata ziņas teksts bija lasāms ar REST un Realtime (pirms labojuma `db:attack` "BODY VISIBLE"). Tagad teksts pāriet uz `moderation_archive` (lasa tikai globālais administrators). v18c: arhīva rinda dzēšas kopā ar ziņu. Pārējie 4 atstāti `drosiba.md`.
+- Atrasta un izlabota kļūda paša izmaiņās: `comments.deleted_by` padarīja `profiles(...)` divdomīgu, un forumā apmēram 10 minūtes nerādījās atbildes. Izlabots ar `profiles!comments_author_id_fkey`.
+- `lomas.spec.ts` papildināts: čata pogas emoji, GIF un fails tikai biedram, "Dzēst tēmu" tikai kapteinim un administratoram, profila bildes poga tikai īpašniekam, "Kārtot grupas" tikai ienākušam. Jauns `e2e/moderesana.spec.ts`.
+- `tekstu-redaktors` 8 teksti. `dizaina-qa` 8 defekti, 5 izlaboti (pogas "Dzēst" un "Ziņot" telefonā 44 px, apstiprinājums `/admin`, pogas variants `dangerSoft`, logu virsraksti `font-display`).
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 64 no 64, `npm run test:e2e` 22 no 22, `npm run db:test` 121 tests 0 kļūdu, `npm run db:attack` 340 no 340, `npm audit` 0, atslēgas 2 jaunos commit 0.
+- Neizdevās pirmajā reizē: e2e tīrīšana un `db:attack` darbojās vienlaikus, un uzbrukuma fiksācijas maksājuma rinda palika. Izdzēsta ar to pašu metodi kā fiksācijas tīrīšanā. React izstrādes kļūda `performance.measure` viesim `/admin` 404 lapā: tests to ignorē tikai 404 lapām.
+- Lēmums: arhīvs tikai čata ziņām. Tēmas un atbildes paliek savās tabulās, jo RLS tās jau slēpj, bet ziņas jāredz kā vietturis "ziņa izdzēsta".
+- Lēmums: v18b trigeris ņem lietotāju no `request.jwt.claim.sub`, jo lokālajā testu datubāzē `auth.uid()` nav.
+- Dokumentācija: `IZMAINAS.md` 13. nodaļa, attēli no 54 līdz 57, `drosiba.md` sadaļa "Cikls 21".
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

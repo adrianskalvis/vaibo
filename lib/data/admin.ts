@@ -13,32 +13,51 @@ export interface ReportRow {
   reporter: string;
   preview: string;
   href: string | null;
+  // Mērķis jau izdzēsts (autors, kapteinis vai cits ziņojums). Saturs paliek administratoram (v18).
+  deleted: boolean;
 }
 
-type Resolver = (ids: string[]) => Promise<Map<string, { preview: string; href: string | null }>>;
+interface Resolved {
+  preview: string;
+  href: string | null;
+  deleted?: boolean;
+}
+
+type Resolver = (ids: string[]) => Promise<Map<string, Resolved>>;
 
 async function resolvers(): Promise<Record<ReportRow["target_type"], Resolver>> {
   const { sb } = await getSession();
-  const map = <T,>(rows: T[] | null, key: (r: T) => string, val: (r: T) => { preview: string; href: string | null }) =>
+  const map = <T,>(rows: T[] | null, key: (r: T) => string, val: (r: T) => Resolved) =>
     new Map((rows ?? []).map((r) => [key(r), val(r)]));
   type ClubRef = { slug: string } | null;
   return {
     post: async (ids) => {
-      const { data } = await sb.from("posts").select("id, title, clubs(slug)").in("id", ids);
-      return map(data, (r) => r.id, (r) => ({ preview: r.title, href: `/g/${(r.clubs as unknown as ClubRef)?.slug}/forums/${r.id}` }));
+      const { data } = await sb.from("posts").select("id, title, deleted_at, clubs(slug)").in("id", ids);
+      return map(data, (r) => r.id, (r) => ({
+        preview: r.title,
+        href: r.deleted_at ? null : `/g/${(r.clubs as unknown as ClubRef)?.slug}/forums/${r.id}`,
+        deleted: Boolean(r.deleted_at),
+      }));
     },
     comment: async (ids) => {
-      const { data } = await sb.from("comments").select("id, body, post_id, posts(clubs(slug))").in("id", ids);
+      const { data } = await sb.from("comments").select("id, body, post_id, deleted_at, posts(clubs(slug))").in("id", ids);
       return map(data, (r) => r.id, (r) => {
         const slug = (r.posts as unknown as { clubs: ClubRef } | null)?.clubs?.slug;
-        return { preview: r.body, href: slug ? `/g/${slug}/forums/${r.post_id}` : null };
+        return { preview: r.body || "(GIF vai fails)", href: slug && !r.deleted_at ? `/g/${slug}/forums/${r.post_id}` : null, deleted: Boolean(r.deleted_at) };
       });
     },
     message: async (ids) => {
-      const { data } = await sb.from("messages").select("id, body, channels(slug, clubs(slug))").in("id", ids);
+      const { data } = await sb.from("messages").select("id, body, deleted_at, channels(slug, clubs(slug))").in("id", ids);
+      // Izdzēstas ziņas teksts ir tikai moderation_archive (v18b), to lasa tikai globālais administrators.
+      const deletedIds = (data ?? []).filter((r) => r.deleted_at).map((r) => r.id);
+      const { data: archived } = deletedIds.length
+        ? await sb.from("moderation_archive").select("target_id, body").eq("target_type", "message").in("target_id", deletedIds)
+        : { data: [] };
+      const archivedBody = new Map((archived ?? []).map((a) => [a.target_id as string, a.body as string | null]));
       return map(data, (r) => r.id, (r) => {
+        const body = r.body ?? archivedBody.get(r.id) ?? null;
         const ch = r.channels as unknown as { slug: string; clubs: ClubRef } | null;
-        return { preview: r.body ?? "(uzlīme)", href: ch?.clubs ? `/g/${ch.clubs.slug}/${ch.slug}` : null };
+        return { preview: body ?? "(uzlīme, GIF vai fails)", href: ch?.clubs ? `/g/${ch.clubs.slug}/${ch.slug}` : null, deleted: Boolean(r.deleted_at) };
       });
     },
     profile: async (ids) => {
@@ -64,7 +83,7 @@ export async function getOpenReports(): Promise<ReportRow[]> {
   const rows = data ?? [];
   const byType = Object.groupBy(rows, (r) => r.target_type as ReportRow["target_type"]);
   const r = await resolvers();
-  const resolved = new Map<string, { preview: string; href: string | null }>();
+  const resolved = new Map<string, Resolved>();
   await Promise.all(
     Object.entries(byType).map(async ([type, list]) => {
       const found = await r[type as ReportRow["target_type"]]((list ?? []).map((x) => x.target_id));
@@ -80,6 +99,7 @@ export async function getOpenReports(): Promise<ReportRow[]> {
     reporter: (row.profiles as unknown as { username: string } | null)?.username ?? "kāds",
     preview: resolved.get(row.target_id)?.preview ?? "(izdzēsts)",
     href: resolved.get(row.target_id)?.href ?? null,
+    deleted: resolved.get(row.target_id)?.deleted ?? !resolved.has(row.target_id),
   }));
 }
 

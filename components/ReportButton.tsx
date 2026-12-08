@@ -24,7 +24,7 @@ export function ReportButton({ targetType, targetId, className, compact }: { tar
     <>
       <button
         onClick={() => setOpen(true)}
-        className={cx("inline-flex min-h-9 items-center gap-1 rounded-[8px] px-2 text-xs font-medium text-muted hover:bg-raised hover:text-text", className)}
+        className={cx("inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[8px] px-2 text-xs font-medium text-muted hover:bg-raised hover:text-text md:min-h-9 md:min-w-9", className)}
         aria-label="Ziņot"
       >
         <Flag weight="fill" size={14} aria-hidden />

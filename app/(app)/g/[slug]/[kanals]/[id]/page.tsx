@@ -7,6 +7,7 @@ import { ClubHeader } from "@/components/club/ClubHeader";
 import { LockedClub } from "@/components/club/LockedClub";
 import { VoteButtons } from "@/components/forum/VoteButtons";
 import { CommentForm } from "@/components/forum/CommentForm";
+import { DeleteForumItem } from "@/components/forum/DeleteForumItem";
 import { EmojiReactions } from "@/components/emoji/EmojiReactions";
 import { GifImage } from "@/components/gif/GifImage";
 import { AttachmentView } from "@/components/files/AttachmentView";
@@ -68,6 +69,9 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
   const postGif = post.gif_id ? gifs[post.gif_id] : undefined;
   const canWrite = Boolean(me && club.isMember);
   const path = `/g/${club.slug}/forums/${post.id}`;
+  // Datubāze (rpc_delete_*) pārbauda to pašu. Poga tikai nerāda to, kas tik un tā tiktu atteikts.
+  const moderator = Boolean(me && (club.isAdmin || me.profile.is_global_admin));
+  const canDelete = (authorId: string | null) => Boolean(me && (moderator || authorId === me.id));
   return (
     <article>
       <div className="flex gap-3 rounded-[20px] bg-surface p-4 md:p-5">
@@ -92,6 +96,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
               </span>
             ))}
             <span className="flex-1" />
+            {canDelete(post.author_id) && <DeleteForumItem kind="post" id={post.id} path={path} moderator={post.author_id !== me?.id} />}
             {me && <ReportButton targetType="post" targetId={post.id} />}
           </div>
         </div>
@@ -110,6 +115,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
               </Link>
               {timeAgo(c.created_at)}
               <span className="flex-1" />
+              {canDelete(c.author_id) && <DeleteForumItem kind="comment" id={c.id} path={path} moderator={c.author_id !== me?.id} />}
               {me && <ReportButton targetType="comment" targetId={c.id} compact />}
             </p>
             {c.body && <RichText text={c.body} className="mt-2" />}

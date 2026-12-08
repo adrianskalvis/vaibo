@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerSoft";
 type Size = "sm" | "md" | "lg" | "xl";
 
 const base =
@@ -15,6 +15,8 @@ const variants: Record<Variant, string> = {
   secondary: "bg-raised text-text hover:bg-line",
   ghost: "text-muted hover:text-text hover:bg-raised",
   danger: "bg-kirsis text-on-color hover:brightness-105",
+  // Bīstama darbība, kas vēl prasīs apstiprinājumu: ķirša teksts uz virsmas, pilnais ķirsis paliek apstiprinājumam.
+  dangerSoft: "bg-surface text-[var(--kirsis-ink)] hover:bg-line",
 };
 
 const sizes: Record<Size, string> = {

@@ -1295,3 +1295,396 @@ select state = '22023' as rpc_invalid_rejected_ok from r109 where label = 'rpc_i
 select layout = '{"v":1,"items":[{"t":"club","id":"11111111-1111-4111-8111-111111111111"}]}'::jsonb as owner_row_intact_ok
 from rail_layouts where user_id = '00000000-0000-0000-0000-000000000002';
 rollback;
+
+-- ============================================================
+-- v18 mīkstā dzēšana (supabase/migrations/20261208090000_v18_soft_delete_core.sql un _rls.sql)
+-- ============================================================
+-- Lietotāji: adrians (1) globālais administrators; anna (2), janis (3) vtdt-web administratori; marta (6) vtdt-web biedre;
+-- edgars (7) vtdt-web nav biedrs. Privātā grupa v18-priv: marta administratore, anna un janis biedri.
+-- P1 vtdt-web (marta), P2 v18-priv (janis), P3 vtdt-web (janis). C1 uz P3 (marta), C2 uz P2 (anna), C3 uz P1 (karlis).
+create or replace function pg_temp.try_msg(p_sql text) returns text
+language plpgsql as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  return sqlstate || ' ' || sqlerrm;
+end $$;
+
+create or replace function pg_temp.v18_fixture() returns void
+language plpgsql as $$
+begin
+  insert into clubs (id, slug, name, visibility) values ('18000000-0000-0000-0000-0000000000c1', 'v18-priv', 'V18 privātā', 'private');
+  insert into club_members (club_id, user_id, role) values
+    ('18000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000006', 'admin'),
+    ('18000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000002', 'member'),
+    ('18000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000003', 'member');
+  insert into posts (id, club_id, author_id, title, body, tags) values
+    ('18000000-0000-0000-0000-0000000000f1', (select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000006', 'V18 tēma 1', 'Martas tēma publiskajā grupā', '{pārējais}'),
+    ('18000000-0000-0000-0000-0000000000f2', '18000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000003', 'V18 tēma 2', 'Jāņa tēma privātajā grupā', '{pārējais}'),
+    ('18000000-0000-0000-0000-0000000000f3', (select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000003', 'V18 tēma 3', 'Jāņa tēma publiskajā grupā', '{pārējais}');
+  insert into comments (id, post_id, author_id, body) values
+    ('18000000-0000-0000-0000-0000000000e1', '18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000006', 'Martas atbilde'),
+    ('18000000-0000-0000-0000-0000000000e2', '18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000002', 'Annas atbilde'),
+    ('18000000-0000-0000-0000-0000000000e3', '18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000005', 'Kārļa atbilde');
+end $$;
+
+\echo '110. soft_delete_post: autors dzēš (deleted_at, deleted_by); atkārtots izsaukums atgriež to pašu laiku un deleted_by nemaina; svešs: P0001, tēma nemainās'
+begin;
+select pg_temp.v18_fixture();
+select soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000006') = now() as author_deletes_ok;
+select deleted_at = now() and deleted_by = '00000000-0000-0000-0000-000000000006' as row_marked_ok
+from posts where id = '18000000-0000-0000-0000-0000000000f1';
+select soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000006') = now()
+   and soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000002') = now() as repeat_returns_same_ok;
+select deleted_by = '00000000-0000-0000-0000-000000000006' as deleted_by_kept_ok
+from posts where id = '18000000-0000-0000-0000-0000000000f1';
+select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000007')$$)
+       = 'P0001 Tēmu dzēš autors vai grupas administrators' as stranger_rejected_ok,
+       (select deleted_at is null from posts where id = '18000000-0000-0000-0000-0000000000f3') as stranger_target_unchanged_ok,
+       pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000006')$$)
+       = 'P0001 Tēmu dzēš autors vai grupas administrators' as member_rejected_ok;
+rollback;
+
+\echo '111. soft_delete_post: kapteinis savā grupā var (vtdt-web anna, v18-priv marta); marta kā kapteine citā grupā (vtdt-web): P0001; globālais administrators privātā grupā bez biedra statusa var'
+begin;
+select pg_temp.v18_fixture();
+select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000006')$$)
+       = 'P0001 Tēmu dzēš autors vai grupas administrators' as captain_other_club_rejected_ok;
+select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002') is not null as captain_own_club_ok;
+select deleted_by = '00000000-0000-0000-0000-000000000002' as captain_recorded_ok from posts where id = '18000000-0000-0000-0000-0000000000f3';
+select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000006') is not null as private_captain_ok;
+select soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000001') is not null as global_admin_ok,
+       not exists (select 1 from club_members where club_id = '18000000-0000-0000-0000-0000000000c1'
+                   and user_id = '00000000-0000-0000-0000-000000000001') as admin_not_member_ok;
+rollback;
+
+\echo '112. Nebiedrs privātā grupā: tēmai un atbildei tā pati kļūda kā neesošam id; biedrs izdzēstai svešai tēmai: "nav atrasta"'
+begin;
+select pg_temp.v18_fixture();
+select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000007')$$)
+       = pg_temp.try_msg($$select soft_delete_post(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) as post_same_error_ok,
+       pg_temp.try_msg($$select soft_delete_post(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) = 'P0001 Tēma nav atrasta' as post_not_found_text_ok,
+       pg_temp.try_msg($$select soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000007')$$)
+       = pg_temp.try_msg($$select soft_delete_comment(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) as comment_same_error_ok,
+       pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f2', null)$$) = 'P0001 Tēma nav atrasta' as no_user_ok;
+select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000003') is not null as author_deleted_ok;
+select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000002')$$)
+       = 'P0001 Tēma nav atrasta' as deleted_hidden_from_member_ok;
+rollback;
+
+\echo '113. soft_delete_comment: autors dzēš; svešs P0001; kapteinis savā grupā var; izdzēstas tēmas atbildi svešs biedrs neatrod'
+begin;
+select pg_temp.v18_fixture();
+select soft_delete_comment('18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000006') is not null as author_ok;
+select deleted_by = '00000000-0000-0000-0000-000000000006' as recorded_ok from comments where id = '18000000-0000-0000-0000-0000000000e1';
+select pg_temp.try_msg($$select soft_delete_comment('18000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-000000000007')$$)
+       = 'P0001 Atbildi dzēš autors vai grupas administrators' as stranger_rejected_ok,
+       (select deleted_at is null from comments where id = '18000000-0000-0000-0000-0000000000e3') as unchanged_ok;
+select soft_delete_comment('18000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-000000000003') is not null as captain_ok;
+select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000003') is not null as post_deleted_ok;
+select pg_temp.try_msg($$select soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000003')$$)
+       = 'P0001 Atbilde nav atrasta' as comment_of_deleted_post_hidden_ok,
+       soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000002') is not null as own_comment_still_ok;
+rollback;
+
+\echo '114. Atjaunot nevar: deleted_at null vai cits laiks, deleted_by cits: P0001; izdzēstu tēmu labot: P0001; deleted_by bez deleted_at: 23514; dzēsēja profila dzēšana: deleted_by null, tēma paliek izdzēsta'
+begin;
+select pg_temp.v18_fixture();
+select soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000006') is not null as deleted_ok,
+       soft_delete_comment('18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000006') is not null as comment_deleted_ok;
+select pg_temp.try_msg($$update posts set deleted_at = null, deleted_by = null where id = '18000000-0000-0000-0000-0000000000f1'$$) = 'P0001 Izdzēstu tēmu nevar atjaunot' as post_undelete_rejected_ok,
+       pg_temp.try_sql($$update posts set deleted_at = now() - interval '1 day' where id = '18000000-0000-0000-0000-0000000000f1'$$) = 'P0001' as post_redate_rejected_ok,
+       pg_temp.try_sql($$update posts set deleted_by = '00000000-0000-0000-0000-000000000002' where id = '18000000-0000-0000-0000-0000000000f1'$$) = 'P0001' as post_reassign_rejected_ok,
+       pg_temp.try_msg($$update posts set title = 'Jauns virsraksts' where id = '18000000-0000-0000-0000-0000000000f1'$$) = 'P0001 Izdzēstu tēmu nevar labot' as post_edit_rejected_ok,
+       pg_temp.try_msg($$update comments set deleted_at = null, deleted_by = null where id = '18000000-0000-0000-0000-0000000000e1'$$) = 'P0001 Izdzēstu atbildi nevar atjaunot' as comment_undelete_rejected_ok,
+       pg_temp.try_sql($$update posts set deleted_by = '00000000-0000-0000-0000-000000000002' where id = '18000000-0000-0000-0000-0000000000f3'$$) = '23514' as deleted_by_alone_rejected_ok;
+select deleted_at is not null as still_deleted_ok from posts where id = '18000000-0000-0000-0000-0000000000f1';
+insert into profiles (id, username, is_global_admin) values ('00000000-0000-0000-0000-0000000000d8', 'v18-moderators', true);
+select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-0000000000d8') is not null as temp_admin_deleted_ok;
+delete from profiles where id = '00000000-0000-0000-0000-0000000000d8';
+select deleted_at is not null and deleted_by is null as deleter_gone_ok from posts where id = '18000000-0000-0000-0000-0000000000f3';
+rollback;
+
+\echo '115. Izdzēstai tēmai: atbilde, atbilde uz izdzēstu atbildi, balss, balss maiņa, emoji uz tēmas, tās atbildes un izdzēstas atbildes: P0001 (7 reizes); dzīvai tēmai der; balss noņemšana der'
+begin;
+select pg_temp.v18_fixture();
+insert into votes (post_id, user_id, value) values ('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000002', 1);
+select soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000006') is not null as post_deleted_ok,
+       soft_delete_comment('18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000006') is not null as comment_deleted_ok;
+create temp table r115 as select label, pg_temp.try_msg(stmt) as state from (values
+  ('comment', $$insert into comments (post_id, author_id, body) values ('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000002', 'Vēl viena')$$),
+  ('reply_deleted', $$insert into comments (post_id, parent_id, author_id, body) values ('18000000-0000-0000-0000-0000000000f3', '18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000002', 'Atbilde dzēstai')$$),
+  ('vote', $$insert into votes (post_id, user_id, value) values ('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000003', 1)$$),
+  ('vote_change', $$update votes set value = -1 where post_id = '18000000-0000-0000-0000-0000000000f1' and user_id = '00000000-0000-0000-0000-000000000002'$$),
+  ('emoji_post', $$insert into emoji_reactions (post_id, user_id, emoji) values ('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000002', '🔥')$$),
+  ('emoji_comment_of_deleted_post', $$insert into emoji_reactions (comment_id, user_id, emoji) values ('18000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-000000000002', '🔥')$$),
+  ('emoji_deleted_comment', $$insert into emoji_reactions (comment_id, user_id, emoji) values ('18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000002', '🔥')$$)
+) x(label, stmt);
+select count(*) = 7 and bool_and(state like 'P0001 Izdzēst%') as all_rejected_ok from r115;
+select (select state from r115 where label = 'comment') = 'P0001 Izdzēstai tēmai nevar atbildēt' as comment_text_ok,
+       (select state from r115 where label = 'reply_deleted') = 'P0001 Izdzēstai atbildei nevar atbildēt' as reply_text_ok,
+       (select state from r115 where label = 'vote') = 'P0001 Izdzēstai tēmai nevar balsot' as vote_text_ok,
+       (select state from r115 where label = 'emoji_deleted_comment') = 'P0001 Izdzēstai atbildei nevar pievienot reakciju' as emoji_text_ok;
+select pg_temp.try_sql($$insert into comments (post_id, author_id, body) values ('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002', 'Dzīvai tēmai')$$) = 'ok' as live_comment_ok,
+       pg_temp.try_sql($$insert into votes (post_id, user_id, value) values ('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002', 1)$$) = 'ok' as live_vote_ok,
+       pg_temp.try_sql($$insert into emoji_reactions (post_id, user_id, emoji) values ('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002', '🔥')$$) = 'ok' as live_emoji_ok,
+       pg_temp.try_sql($$delete from votes where post_id = '18000000-0000-0000-0000-0000000000f1'$$) = 'ok' as unvote_deleted_ok;
+drop table r115;
+rollback;
+
+\echo '116. moderate_report: parastam lietotājam un nezināmai darbībai P0001; remove dzēš tēmu un aizver 2 ziņojumus par to, citu atstāj; atkārtots remove neko nemaina; dismiss; atbilde un ziņa; ship un profile: P0001'
+begin;
+select pg_temp.v18_fixture();
+insert into messages (id, channel_id, author_id, body)
+select '18000000-0000-0000-0000-0000000000a1', id, '00000000-0000-0000-0000-000000000006', 'Ziņota ziņa'
+from channels where club_id = (select id from clubs where slug = 'vtdt-web') and kind = 'chat';
+insert into ships (id, user_id, title, repo_url) values ('18000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-000000000006', 'V18 projekts', 'https://github.com/vaibo/v18');
+insert into reports (id, reporter_id, target_type, target_id, reason) values
+  ('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000006', 'post',    '18000000-0000-0000-0000-0000000000f3', 'Ziņojums 1'),
+  ('18000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', 'post',    '18000000-0000-0000-0000-0000000000f3', 'Ziņojums 2'),
+  ('18000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000007', 'post',    '18000000-0000-0000-0000-0000000000f1', 'Ziņojums 3'),
+  ('18000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000007', 'comment', '18000000-0000-0000-0000-0000000000e1', 'Ziņojums 4'),
+  ('18000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000007', 'message', '18000000-0000-0000-0000-0000000000a1', 'Ziņojums 5'),
+  ('18000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000007', 'ship',    '18000000-0000-0000-0000-0000000000b1', 'Ziņojums 6'),
+  ('18000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', 'profile', '00000000-0000-0000-0000-000000000006', 'Ziņojums 7');
+select pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'remove')$$)
+       = 'P0001 Ziņojumus izskata tikai globālais administrators' as captain_rejected_ok,
+       pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'ban')$$)
+       = 'P0001 Darbība ir remove vai dismiss' as bad_action_ok,
+       pg_temp.try_msg($$select moderate_report(gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'remove')$$)
+       = 'P0001 Ziņojums nav atrasts' as missing_report_ok;
+create temp table r116 as select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'remove') as res;
+select res = jsonb_build_object('report_id', '18000000-0000-0000-0000-000000000001', 'action', 'remove', 'status', 'resolved',
+         'target_type', 'post', 'target_id', '18000000-0000-0000-0000-0000000000f3',
+         'target_found', true, 'target_removed', true, 'reports_closed', 2) as remove_result_ok from r116;
+select (select deleted_at is not null and deleted_by = '00000000-0000-0000-0000-000000000001' from posts where id = '18000000-0000-0000-0000-0000000000f3') as post_removed_ok,
+       (select bool_and(status = 'resolved' and handled_by = '00000000-0000-0000-0000-000000000001') from reports
+        where id in ('18000000-0000-0000-0000-000000000001', '18000000-0000-0000-0000-000000000002')) as both_resolved_ok,
+       (select status from reports where id = '18000000-0000-0000-0000-000000000003') = 'open' as other_target_open_ok;
+select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'remove')->>'target_removed' = 'false'
+   and moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'remove')->>'reports_closed' = '0' as repeat_remove_noop_ok;
+select pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'dismiss')$$)
+       = 'P0001 Ziņojums jau ir atrisināts, saturs noņemts' as dismiss_resolved_rejected_ok;
+select moderate_report('18000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'dismiss')->>'status' = 'dismissed' as dismiss_ok;
+select (select status = 'dismissed' and handled_by = '00000000-0000-0000-0000-000000000001' from reports where id = '18000000-0000-0000-0000-000000000003') as dismiss_marked_ok,
+       (select deleted_at is null from posts where id = '18000000-0000-0000-0000-0000000000f1') as dismiss_keeps_post_ok;
+select moderate_report('18000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'remove')->>'target_removed' = 'true' as comment_removed_ok,
+       moderate_report('18000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', 'remove')->>'target_removed' = 'true' as message_removed_ok;
+select (select deleted_by = '00000000-0000-0000-0000-000000000001' from comments where id = '18000000-0000-0000-0000-0000000000e1') as comment_marked_ok,
+       (select deleted_at is not null from messages where id = '18000000-0000-0000-0000-0000000000a1') as message_marked_ok;
+select pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000001', 'remove')$$)
+       = 'P0001 Projektu šeit noņemt nevar. To dara projektu izskatīšanā.' as ship_rejected_ok,
+       pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000001', 'remove')$$)
+       = 'P0001 Profilu šeit noņemt nevar. Kontu dzēš Supabase Auth panelī.' as profile_rejected_ok,
+       (select count(*) from reports where id in ('18000000-0000-0000-0000-000000000006', '18000000-0000-0000-0000-000000000007') and status = 'open') = 2 as ship_profile_still_open_ok;
+rollback;
+
+\echo '117. Storage tīrīšana: izdzēstas tēmas un atbildes fails pēc 31 dienas sarakstā (arī dzīva atbilde izdzēstā tēmā); pēc 1 dienas, ar atvērtu ziņojumu par tēmu vai atbildi un dzīvas atbildes fails nav; gc_delete atstāj tēmu izdzēstu'
+begin;
+create temp table v18gc as select (select id from clubs where slug = 'vtdt-web') as club, '00000000-0000-0000-0000-000000000002'::uuid as anna;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, created_at)
+select x.id, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.txt', 'gc.txt', 'text/plain', 10, now() - interval '40 days'
+from v18gc, (values ('a0000000-0000-0000-0000-000000000051'::uuid), ('a0000000-0000-0000-0000-000000000052'::uuid),
+  ('a0000000-0000-0000-0000-000000000053'::uuid), ('a0000000-0000-0000-0000-000000000054'::uuid),
+  ('a0000000-0000-0000-0000-000000000055'::uuid), ('a0000000-0000-0000-0000-000000000056'::uuid),
+  ('a0000000-0000-0000-0000-000000000057'::uuid)) x(id);
+insert into posts (id, club_id, author_id, title, body, tags, attachment_id)
+select x.id, club, anna, 'GC tēma', 'Tēma ar failu tīrīšanai', '{pārējais}', x.aid
+from v18gc, (values
+  ('18000000-0000-0000-0000-000000000051'::uuid, 'a0000000-0000-0000-0000-000000000051'::uuid),  -- izdzēsta pirms 31 dienas
+  ('18000000-0000-0000-0000-000000000052'::uuid, 'a0000000-0000-0000-0000-000000000052'::uuid),  -- izdzēsta vakar
+  ('18000000-0000-0000-0000-000000000053'::uuid, 'a0000000-0000-0000-0000-000000000053'::uuid),  -- izdzēsta pirms 31 dienas, atvērts ziņojums
+  ('18000000-0000-0000-0000-000000000054'::uuid, null::uuid),                                     -- dzīva, atbilde izdzēsta pirms 31 dienas
+  ('18000000-0000-0000-0000-000000000055'::uuid, null::uuid),                                     -- izdzēsta pirms 31 dienas, atbilde dzīva
+  ('18000000-0000-0000-0000-000000000056'::uuid, null::uuid),                                     -- dzīva, atbilde dzīva
+  ('18000000-0000-0000-0000-000000000057'::uuid, null::uuid)                                      -- dzīva, atbilde izdzēsta, ziņojums par tēmu
+) x(id, aid);
+insert into comments (id, post_id, author_id, body, attachment_id)
+select x.id, x.pid, anna, 'GC atbilde', x.aid from v18gc, (values
+  ('18000000-0000-0000-0000-000000000154'::uuid, '18000000-0000-0000-0000-000000000054'::uuid, 'a0000000-0000-0000-0000-000000000054'::uuid),
+  ('18000000-0000-0000-0000-000000000155'::uuid, '18000000-0000-0000-0000-000000000055'::uuid, 'a0000000-0000-0000-0000-000000000055'::uuid),
+  ('18000000-0000-0000-0000-000000000156'::uuid, '18000000-0000-0000-0000-000000000056'::uuid, 'a0000000-0000-0000-0000-000000000056'::uuid),
+  ('18000000-0000-0000-0000-000000000157'::uuid, '18000000-0000-0000-0000-000000000057'::uuid, 'a0000000-0000-0000-0000-000000000057'::uuid)
+) x(id, pid, aid);
+update posts set deleted_at = now() - interval '31 days'
+ where id in ('18000000-0000-0000-0000-000000000051', '18000000-0000-0000-0000-000000000053', '18000000-0000-0000-0000-000000000055');
+update posts set deleted_at = now() - interval '1 day' where id = '18000000-0000-0000-0000-000000000052';
+update comments set deleted_at = now() - interval '31 days'
+ where id in ('18000000-0000-0000-0000-000000000154', '18000000-0000-0000-0000-000000000157');
+insert into reports (reporter_id, target_type, target_id, reason) values
+  ('00000000-0000-0000-0000-000000000003', 'post', '18000000-0000-0000-0000-000000000053', 'Ziņots fails'),
+  ('00000000-0000-0000-0000-000000000003', 'post', '18000000-0000-0000-0000-000000000057', 'Ziņota tēma');
+create temp table t117 as select * from attachments_gc_candidates() where id::text like 'a0000000-0000-0000-0000-00000000005%';
+select exists (select 1 from t117 where id = 'a0000000-0000-0000-0000-000000000051' and reason = 'deleted_post') as old_post_listed_ok,
+       not exists (select 1 from t117 where id = 'a0000000-0000-0000-0000-000000000052') as recent_post_kept_ok,
+       not exists (select 1 from t117 where id = 'a0000000-0000-0000-0000-000000000053') as reported_post_kept_ok,
+       exists (select 1 from t117 where id = 'a0000000-0000-0000-0000-000000000054' and reason = 'deleted_comment') as old_comment_listed_ok,
+       exists (select 1 from t117 where id = 'a0000000-0000-0000-0000-000000000055' and reason = 'deleted_comment') as comment_of_deleted_post_listed_ok,
+       not exists (select 1 from t117 where id = 'a0000000-0000-0000-0000-000000000056') as live_comment_kept_ok,
+       not exists (select 1 from t117 where id = 'a0000000-0000-0000-0000-000000000057') as comment_post_reported_kept_ok,
+       (select count(*) from t117) = 3 as exactly_three_ok;
+select count(*) = 3 as gc_deleted_three_ok from attachments_gc_delete() where id::text like 'a0000000-0000-0000-0000-00000000005%';
+select deleted_at is not null and attachment_id is null as post_stays_deleted_ok from posts where id = '18000000-0000-0000-0000-000000000051';
+select deleted_at is not null and attachment_id is null as comment_stays_deleted_ok from comments where id = '18000000-0000-0000-0000-000000000154';
+select exists (select 1 from attachments where id = 'a0000000-0000-0000-0000-000000000053') as reported_row_stays_ok;
+rollback;
+
+\echo '118. Redzamība: izdzēstas tēmas un tās atbildes failu redz augšupielādētājs un globālais administrators, biedrs un viesis nē; viesu skatos nav izdzēstu tēmu, atbilžu, izdzēstas tēmas atbilžu un reakciju; reply_count skaita dzīvās'
+begin;
+select pg_temp.v18_fixture();
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes)
+select x.id, x.uploader, c.id, c.id || '/' || x.uploader || '/' || gen_random_uuid() || '.txt', 'v18.txt', 'text/plain', 10
+from clubs c, (values ('a0000000-0000-0000-0000-000000000061'::uuid, '00000000-0000-0000-0000-000000000006'::uuid),
+                      ('a0000000-0000-0000-0000-000000000062'::uuid, '00000000-0000-0000-0000-000000000005'::uuid)) x(id, uploader)
+where c.slug = 'vtdt-web';
+-- Failu pievieno tikai izveidojot (v14), tāpēc P4 ar failu un tās atbilde C4 ar failu.
+insert into posts (id, club_id, author_id, title, body, tags, attachment_id)
+select '18000000-0000-0000-0000-0000000000f4', id, '00000000-0000-0000-0000-000000000006', 'V18 tēma 4', 'Martas tēma ar failu', '{pārējais}', 'a0000000-0000-0000-0000-000000000061'
+from clubs where slug = 'vtdt-web';
+insert into comments (post_id, author_id, body, attachment_id)
+values ('18000000-0000-0000-0000-0000000000f4', '00000000-0000-0000-0000-000000000005', 'Kārļa fails', 'a0000000-0000-0000-0000-000000000062');
+insert into comments (post_id, author_id, body) values ('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002', 'Otrā atbilde');
+insert into emoji_reactions (post_id, user_id, emoji) values ('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000002', '🔥');
+insert into emoji_reactions (comment_id, user_id, emoji) values ('18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000002', '🔥');
+select attachment_visible('a0000000-0000-0000-0000-000000000061', null) and attachment_visible('a0000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000002')
+   and attachment_visible('a0000000-0000-0000-0000-000000000062', '00000000-0000-0000-0000-000000000002') as live_visible_ok;
+select soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000006') is not null as post_deleted_ok,
+       soft_delete_post('18000000-0000-0000-0000-0000000000f4', '00000000-0000-0000-0000-000000000006') is not null as file_post_deleted_ok,
+       soft_delete_comment('18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000006') is not null as comment_deleted_ok;
+select not attachment_visible('a0000000-0000-0000-0000-000000000061', null) as guest_hidden_ok,
+       not attachment_visible('a0000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000002') as member_hidden_ok,
+       attachment_visible('a0000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000001') as admin_sees_ok,
+       attachment_visible('a0000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000006') as uploader_sees_ok,
+       not attachment_visible('a0000000-0000-0000-0000-000000000062', '00000000-0000-0000-0000-000000000002') as comment_file_of_deleted_post_hidden_ok;
+select not exists (select 1 from public_posts where id = '18000000-0000-0000-0000-0000000000f1') as view_post_hidden_ok,
+       exists (select 1 from public_posts where id = '18000000-0000-0000-0000-0000000000f3' and reply_count = 1) as view_reply_count_ok,
+       not exists (select 1 from public_comments where id in ('18000000-0000-0000-0000-0000000000e1', '18000000-0000-0000-0000-0000000000e3')) as view_comments_hidden_ok,
+       exists (select 1 from public_comments where post_id = '18000000-0000-0000-0000-0000000000f3') as view_live_comment_ok,
+       not exists (select 1 from public_emoji_reactions where post_id = '18000000-0000-0000-0000-0000000000f1' or comment_id = '18000000-0000-0000-0000-0000000000e1') as view_reactions_hidden_ok;
+rollback;
+
+\echo '119. v18 rls fails ar Supabase lomām: tieša DELETE 42501; autors dzēš caur rpc un tēmu vairs neredz; deleted_at = null 42501; biedrs neredz izdzēstas tēmas atbildes un balsis; globālais administrators redz un izskata ziņojumu; parastam lietotājam rpc_moderate_report P0001; anon rpc 42501'
+-- Lokāli auth shēmas un rls.sql nav. Maketi: auth.uid() no request.jwt.claim.sub, palīgfunkcijas kā rls.sql un v2_rls.
+-- Tiesības un politikas, ko Supabase jau dod (noklusējuma grant, rls.sql delete_post/delete_comment), lai v18 fails tās noņem.
+begin;
+select pg_temp.v18_fixture();
+insert into votes (post_id, user_id, value) values ('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000002', 1);
+insert into reports (id, reporter_id, target_type, target_id, reason)
+values ('18000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000007', 'post', '18000000-0000-0000-0000-0000000000f3', 'Ziņojums RLS testam');
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+grant usage on schema auth to anon, authenticated;
+create or replace function public.require_uid() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Vispirms ienāc';
+  end if;
+  return auth.uid();
+end $$;
+create or replace function public.is_global_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select is_global_admin from profiles where id = auth.uid()), false)
+$$;
+create or replace function public.is_club_admin(p_club uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select is_global_admin() or exists (select 1 from club_members where club_id = p_club and user_id = auth.uid() and role = 'admin')
+$$;
+create or replace function public.is_member(p_club uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from club_members where club_id = p_club and user_id = auth.uid())
+$$;
+create or replace function public.can_read_club(p_club uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from clubs where id = p_club and visibility = 'public') or is_member(p_club) or is_global_admin()
+$$;
+alter table posts enable row level security;
+alter table comments enable row level security;
+alter table votes enable row level security;
+grant select, delete on posts, comments, votes to authenticated;
+grant update (title, body, tags) on posts to authenticated;
+create policy delete_post on posts for delete to authenticated using (author_id = auth.uid() or is_club_admin(club_id));
+create policy delete_comment on comments for delete to authenticated using (author_id = auth.uid() or is_global_admin());
+create policy edit_post on posts for update to authenticated using (author_id = auth.uid() or is_club_admin(club_id));
+\ir migrations/20261208090100_v18_soft_delete_rls.sql
+create temp table r119 (label text, state text);
+grant insert, select on r119 to anon, authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000006', true);
+set local role authenticated;
+insert into r119 values
+  ('delete_own_post', pg_temp.try_sql($$delete from posts where id = '18000000-0000-0000-0000-0000000000f1'$$)),
+  ('delete_own_comment', pg_temp.try_sql($$delete from comments where id = '18000000-0000-0000-0000-0000000000e1'$$)),
+  ('set_deleted_at', pg_temp.try_sql($$update posts set deleted_at = now() where id = '18000000-0000-0000-0000-0000000000f1'$$)),
+  ('rpc_delete_foreign', pg_temp.try_msg($$select rpc_delete_post('18000000-0000-0000-0000-0000000000f3')$$)),
+  ('rpc_moderate_user', pg_temp.try_msg($$select rpc_moderate_report('18000000-0000-0000-0000-000000000011', 'remove')$$)),
+  ('core_direct', pg_temp.try_sql($$select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000003')$$));
+select rpc_delete_post('18000000-0000-0000-0000-0000000000f1') is not null as author_rpc_ok;
+select count(*) = 0 as author_no_longer_sees_ok from posts where id = '18000000-0000-0000-0000-0000000000f1';
+insert into r119 values
+  ('undelete', pg_temp.try_sql($$update posts set deleted_at = null where id = '18000000-0000-0000-0000-0000000000f1'$$));
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+select (select count(*) from posts where id = '18000000-0000-0000-0000-0000000000f1') = 0
+   and (select count(*) from comments where post_id = '18000000-0000-0000-0000-0000000000f1') = 0
+   and (select count(*) from votes where post_id = '18000000-0000-0000-0000-0000000000f1') = 0
+   and (select count(*) from posts where id = '18000000-0000-0000-0000-0000000000f3') = 1 as member_hides_deleted_ok;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+select (select count(*) from posts where id = '18000000-0000-0000-0000-0000000000f1') = 1
+   and (select count(*) from comments where post_id = '18000000-0000-0000-0000-0000000000f1') = 1 as admin_sees_deleted_ok;
+select rpc_moderate_report('18000000-0000-0000-0000-000000000011', 'remove')->>'status' = 'resolved' as admin_moderates_ok;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r119 values
+  ('anon_rpc_delete', pg_temp.try_sql($$select rpc_delete_post('18000000-0000-0000-0000-0000000000f3')$$)),
+  ('anon_rpc_moderate', pg_temp.try_sql($$select rpc_moderate_report('18000000-0000-0000-0000-000000000011', 'dismiss')$$));
+select not exists (select 1 from public_posts where id = '18000000-0000-0000-0000-0000000000f1') as anon_view_hides_ok;
+reset role;
+select bool_and(state = '42501') and count(*) = 7 as denied_42501_ok
+from r119 where label in ('delete_own_post', 'delete_own_comment', 'set_deleted_at', 'core_direct', 'undelete', 'anon_rpc_delete', 'anon_rpc_moderate');
+select (select state from r119 where label = 'rpc_delete_foreign') = 'P0001 Tēmu dzēš autors vai grupas administrators' as foreign_rpc_ok,
+       (select state from r119 where label = 'rpc_moderate_user') = 'P0001 Ziņojumus izskata tikai globālais administrators' as user_moderate_ok;
+select (select count(*) from posts where id = '18000000-0000-0000-0000-0000000000f1') = 1
+   and (select count(*) from comments where id = '18000000-0000-0000-0000-0000000000e1') = 1 as rows_kept_ok,
+       (select deleted_by from posts where id = '18000000-0000-0000-0000-0000000000f3') = '00000000-0000-0000-0000-000000000001' as moderated_post_deleted_ok;
+rollback;
+
+\echo '120. v18b: izdzēstas ziņas teksts un GIF pāriet uz moderation_archive, ziņā null; izdzēstu ziņu nevar labot un atjaunot; dzīvu ziņu labot var'
+begin;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+insert into messages (id, channel_id, author_id, body)
+select '18b00000-0000-0000-0000-000000000001', c.id, m.user_id, 'Slepens teksts testam'
+from channels c join club_members m on m.club_id = c.club_id
+where c.slug = 'cats' and c.club_id = (select id from clubs where slug = 'vtdt-web')
+  and m.user_id <> '00000000-0000-0000-0000-000000000003'
+order by m.user_id limit 1;
+update messages set body = 'Labots teksts testam' where id = '18b00000-0000-0000-0000-000000000001';
+select edited_at is not null as live_edit_ok from messages where id = '18b00000-0000-0000-0000-000000000001';
+update messages set deleted_at = now() where id = '18b00000-0000-0000-0000-000000000001';
+select body is null and gif_id is null and sticker_id is null as content_nulled_ok
+from messages where id = '18b00000-0000-0000-0000-000000000001';
+select count(*) = 1 and bool_and(body = 'Labots teksts testam')
+   and bool_and(deleted_by = '00000000-0000-0000-0000-000000000001') as archived_ok
+from moderation_archive where target_type = 'message' and target_id = '18b00000-0000-0000-0000-000000000001';
+select pg_temp.try_sql($$update messages set body = 'Atpakaļ' where id = '18b00000-0000-0000-0000-000000000001'$$) = 'P0001' as edit_deleted_refused_ok,
+       pg_temp.try_sql($$update messages set deleted_at = null where id = '18b00000-0000-0000-0000-000000000001'$$) = 'P0001' as undelete_refused_ok;
+-- Otrreizēja dzēšana arhīvā rindu nedublē.
+update messages set deleted_at = now() where id = '18b00000-0000-0000-0000-000000000001';
+select count(*) = 1 as archive_once_ok from moderation_archive where target_id = '18b00000-0000-0000-0000-000000000001';
+rollback;
+
+\echo '121. v18c: ziņas dzēšana no tabulas izdzēš arī tās arhīva rindu'
+begin;
+insert into messages (id, channel_id, author_id, body)
+select '18c00000-0000-0000-0000-000000000001', c.id, m.user_id, 'Arhīva tests'
+from channels c join club_members m on m.club_id = c.club_id
+where c.slug = 'cats' and c.club_id = (select id from clubs where slug = 'vtdt-web')
+  and m.user_id <> '00000000-0000-0000-0000-000000000003'
+order by m.user_id limit 1;
+update messages set deleted_at = now() where id = '18c00000-0000-0000-0000-000000000001';
+select count(*) = 1 as archived_ok from moderation_archive where target_id = '18c00000-0000-0000-0000-000000000001';
+delete from messages where id = '18c00000-0000-0000-0000-000000000001';
+select count(*) = 0 as cascade_ok from moderation_archive where target_id = '18c00000-0000-0000-0000-000000000001';
+rollback;

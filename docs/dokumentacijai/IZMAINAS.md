@@ -415,3 +415,34 @@ Adriana prasība `docs/BACKLOG.md` punktā 8: velk grupu, lai pārkārtotu, uzve
 - 51. attēls. Atvērta mape gaišajā režīmā, 1440 px (`atteli/51-grupu-josla-gaisais-1440.png`).
 - 52. attēls. Telefona saraksts ar mapi un pogu "Kārtot grupas", 390 px (`atteli/52-grupu-josla-telefons-390.png`).
 - 53. attēls. Logs "Grupu secība joslā" telefonā, 390 px (`atteli/53-grupu-josla-telefons-logs-390.png`).
+
+## 13. Tēmu un atbilžu dzēšana un ziņojumu izskatīšana
+
+### Ko tas dod lietotājam
+Foruma tēmā pie savas tēmas un savas atbildes lietotājs redz pogu ar miskastes zīmi. Tā atver logu "Dzēst tēmu?" vai "Dzēst atbildi?" ar pogām "Dzēst tēmu" vai "Dzēst atbildi" un "Atcelt". Pēc tēmas dzēšanas lietotājs nonāk foruma sarakstā, un tēmas tur vairs nav. Grupas kapteinis to pašu pogu redz pie visām tēmām un atbildēm savā grupā, globālais administrators visās grupās. Kapteinim un administratoram logā ir papildu teikums: "Tas pazudīs arī autoram. Administratori to redzēs, ja par to ir ziņojums."
+
+Administrēšanas lapā `/admin` katram ziņojumam par čata ziņu, tēmu vai atbildi ir poga "Dzēst ziņu", "Dzēst tēmu" vai "Dzēst atbildi". Pēc tās parādās "Jā, dzēst tēmu" un "Atcelt", tāpat kā forumā prasa apstiprinājumu. Dzēšana aizver visus ziņojumus par to pašu ierakstu. Ja saturu jau izdzēsa autors vai kapteinis, ziņojuma rindā ir "saturs jau izdzēsts" un poga "Aizvērt ziņojumu". Ziņojumam par profilu vai projektu ir "Aizvērt ziņojumu", jo tos labo to pašu lapās. "Noraidīt ziņojumu" aizver ziņojumu bez izmaiņām.
+
+Izdzēsts ieraksts paliek datubāzē. To neredz biedri un viesi, bet globālais administrators to var izskatīt, ja par to ir ziņojums. Izdzēstas čata ziņas teksts pāriet uz atsevišķu arhīvu, ko redz tikai globālais administrators.
+
+### Kā tas uzbūvēts
+- Migrācija v18 (`supabase/migrations/20261208090000_v18_soft_delete_core.sql` un `..._rls.sql`): `posts` un `comments` kolonnas `deleted_at` un `deleted_by`. Tiešās `DELETE` politikas un tiesības noņemtas. Funkcijas `rpc_delete_post(p_post)` un `rpc_delete_comment(p_comment)` atļauj autoram, grupas kapteinim un globālajam administratoram, atkārtots izsaukums neko nemaina. `rpc_moderate_report(p_report, p_action)` ar darbībām `remove` un `dismiss` ir tikai globālajam administratoram. Lasīšanas politikas, viesu skati, balsis un emoji reakcijas izdzēsto neredz. Trigeri aizliedz atjaunošanu, izdzēstas tēmas labošanu un jaunas atbildes, balsis un reakcijas izdzēstai tēmai. Storage tīrīšana izdzēstas tēmas vai atbildes failu dzēš pēc 30 dienām, ja nav atvērta ziņojuma.
+- Migrācija v18b (`20261208090200_v18b_message_archive_core.sql` un `..._rls.sql`): tabula `moderation_archive`. Kad ziņai uzliek `deleted_at`, trigeris `guard_message_update` saglabā tekstu, GIF un uzlīmi arhīvā, un ziņā tie kļūst null. Arhīvu lasa tikai globālais administrators, rakstīt nevar neviens lietotājs. Migrācija v18c pievieno ārējo atslēgu uz `messages` ar `on delete cascade`.
+- `lib/actions/forum.ts` servera darbība `deleteForumItem` sauc `rpc_delete_post` vai `rpc_delete_comment`. `lib/actions/admin.ts` `moderateReport` sauc `rpc_moderate_report`.
+- `components/forum/DeleteForumItem.tsx` ir poga un logs. Tēmas lapa `app/(app)/g/[slug]/[kanals]/[id]/page.tsx` pogu rāda autoram, kapteinim un globālajam administratoram. Datubāze to pašu pārbauda vēlreiz.
+- `lib/data/forum.ts` filtrē `deleted_at`, jo globālais administrators caur RLS redz arī izdzēsto. `lib/data/admin.ts` atzīmē izdzēstos mērķus un izdzēstas ziņas tekstu ņem no arhīva.
+
+### Kuru prasību tas izpilda
+`CLAUDE.md`: lietotāji ir nepilngadīgi, katram ierakstam ir "Ziņot", globālie administratori redz arī privāto grupu saturu. Klienta kartīte TL-E0EBB431: vairāki administratori ar tiesībām savā grupā. `docs/BACKLOG.md` sadaļa K: lomu gājiens kapteinim un administratoram (atstāts 6. ciklā) un mīkstā dzēšana tēmām un atbildēm (atstāta 18. ciklā). Drošības puse aprakstīta `drosiba.md` sadaļā "Cikls 21".
+
+### Kā tas pārbaudīts
+- `e2e/moderesana.spec.ts` (4 testi, 390 px): biedrs neredz "Dzēst tēmu" pie kapteiņa tēmas, izdzēš savu tēmu, tā pazūd no saraksta un atver 404. Kapteinis izdzēš biedra atbildi savā grupā. Globālais administrators `/admin` nospiež "Dzēst tēmu" un "Jā, dzēst tēmu", ziņojums aizveras, tēma pazūd arī viņam un biedram. Katrā solī tests pārbauda `deleted_at`, `deleted_by` un ziņojuma statusu datubāzē.
+- `e2e/lomas.spec.ts`: 4 lomas, 24 lapas, 390 un 1440 px. Jaunas pārbaudes: čata pogas "Ielikt emoji", "Sūtīt GIF" un "Pievienot failu" ir tikai biedram, "Dzēst tēmu" tikai kapteinim savā grupā un administratoram, "Mainīt profila bildi" tikai profila īpašniekam, "Kārtot grupas" tikai ienākušam lietotājam.
+- `supabase/test.sql` testi 110 līdz 121. `npm run db:attack` 39 jauni mēģinājumi (`scripts/attack/cases-softdelete.ts`), kopā 340, visi atteikti.
+- Aģents `drosibas-audits`: 0 kritisku, 1 augsts (izlabots ar v18b), 1 vidējs un 3 zemi (atstāti, aprakstīti `drosiba.md`). Aģents `tekstu-redaktors` pārrakstīja 8 tekstus. Aģents `dizaina-qa` atrada 8 defektus, 5 izlaboti (pogas "Dzēst" un "Ziņot" telefonā 44 px, apstiprinājums un nosaukums pēc veida `/admin`, mierīgāka pogas krāsa, logu virsraksti burtveidolā Bricolage). Atstāti: gaišā režīma attēli, Next izstrādes poga attēlos (BACKLOG punkts 14), attēls kapteiņa skatam.
+
+### Attēli
+- 54. attēls. Logs "Dzēst tēmu?" administratoram telefonā, 390 px (`atteli/54-dzest-temu-390.png`).
+- 55. attēls. Logs "Dzēst tēmu?" datorā, 1440 px (`atteli/55-dzest-temu-1440.png`).
+- 56. attēls. Ziņojums `/admin` ar pogām "Dzēst tēmu" un "Noraidīt ziņojumu", 390 px (`atteli/56-admin-zinojums-390.png`).
+- 57. attēls. Tas pats datorā, 1440 px (`atteli/57-admin-zinojums-1440.png`).

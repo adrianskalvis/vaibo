@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
-import { addCaptain, deleteDemoData, handleReport, removeCaptain } from "@/lib/actions/admin";
+import { addCaptain, deleteDemoData, handleReport, moderateReport, removeCaptain } from "@/lib/actions/admin";
 import { reviewShip } from "@/lib/actions/ships";
 import type { ActionResult } from "@/lib/types";
 
@@ -34,15 +34,47 @@ function ErrorText({ text }: { text: string | null }) {
   );
 }
 
-export function ReportActions({ id }: { id: string }) {
+const REMOVE_LABEL = { message: "Dzēst ziņu", post: "Dzēst tēmu", comment: "Dzēst atbildi" } as const;
+type Removable = keyof typeof REMOVE_LABEL;
+
+// Ziņu, tēmu un atbildi dzēš no šejienes ar apstiprinājumu, tāpat kā forumā.
+// Profilu un projektu labo to pašu lapās, tāpēc tiem ir tikai "Aizvērt ziņojumu".
+export function ReportActions({ id, targetType, deleted }: { id: string; targetType: string; deleted: boolean }) {
   const { error, pending, run } = useAction();
+  const [confirm, setConfirm] = useState(false);
+  const removable = targetType in REMOVE_LABEL && !deleted;
+  const label = removable ? REMOVE_LABEL[targetType as Removable] : "";
+
+  if (confirm) {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="danger" disabled={pending} onClick={() => run(() => moderateReport({ id, action: "remove" }))}>
+          {pending ? "Dzēšu" : `Jā, ${label.toLowerCase()}`}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => setConfirm(false)}>
+          Atcelt
+        </Button>
+        <ErrorText text={error} />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" disabled={pending} onClick={() => run(() => handleReport({ id, status: "resolved" }))}>
-        Atrisināts
-      </Button>
-      <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => handleReport({ id, status: "dismissed" }))}>
-        Noraidīt
+      {removable ? (
+        <Button size="sm" variant="dangerSoft" disabled={pending} onClick={() => setConfirm(true)}>
+          {label}
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          disabled={pending}
+          onClick={() => run(() => (deleted ? moderateReport({ id, action: "remove" }) : handleReport({ id, status: "resolved" })))}
+        >
+          Aizvērt ziņojumu
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => moderateReport({ id, action: "dismiss" }))}>
+        Noraidīt ziņojumu
       </Button>
       <ErrorText text={error} />
     </div>

@@ -54,6 +54,7 @@ export default async function AdminPage() {
                 <li key={r.id} className="rounded-[12px] bg-raised p-4">
                   <p className="text-xs font-semibold text-muted">
                     {TYPE_LABELS[r.target_type]}, ziņoja {r.reporter}, {timeAgo(r.created_at)}
+                    {r.deleted && ", saturs jau izdzēsts"}
                   </p>
                   <p className="mt-1 line-clamp-2">
                     {r.href ? (
@@ -66,7 +67,7 @@ export default async function AdminPage() {
                   </p>
                   <p className="mt-1 text-sm text-muted">Iemesls: {r.reason}</p>
                   <div className="mt-3">
-                    <ReportActions id={r.id} />
+                    <ReportActions id={r.id} targetType={r.target_type} deleted={r.deleted} />
                   </div>
                 </li>
               ))}

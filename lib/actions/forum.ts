@@ -86,6 +86,32 @@ export async function addComment(input: z.input<typeof commentSchema>): Promise<
   return { ok: true };
 }
 
+const deleteSchema = z.object({
+  kind: z.enum(["post", "comment"]),
+  id: z.uuid(),
+  path: z.string().regex(/^\/g\/[a-z0-9-]{2,40}\/forums\/[0-9a-f-]{36}$/),
+});
+
+const DELETE_RPC = { post: "rpc_delete_post", comment: "rpc_delete_comment" } as const;
+const DELETE_ARG = { post: "p_post", comment: "p_comment" } as const;
+
+// Mīkstā dzēšana (migrācija v18). Drīkst autors, grupas kapteinis un globālais administrators, to pārbauda datubāze.
+// Rinda paliek ziņojumu izskatīšanai, lasītāji to vairs neredz.
+export async function deleteForumItem(input: z.input<typeof deleteSchema>): Promise<ActionResult> {
+  const parsed = deleteSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nepareizi dati." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { kind, id, path } = parsed.data;
+  const { error } = await sb.rpc(DELETE_RPC[kind], { [DELETE_ARG[kind]]: id });
+  if (error) {
+    console.error("deleteForumItem", kind, error.code, error.message);
+    return { ok: false, error: error.code === "P0001" ? error.message : "Neizdevās izdzēst. Pamēģini vēlreiz." };
+  }
+  revalidatePath(kind === "post" ? path.replace(/\/[0-9a-f-]{36}$/, "") : path);
+  return { ok: true };
+}
+
 const voteSchema = z.object({ postId: z.uuid(), value: z.union([z.literal(-1), z.literal(0), z.literal(1)]) });
 
 // Balss: 1, -1 vai 0 (noņemt). Rezultātu pārrēķina datubāzes trigeris.

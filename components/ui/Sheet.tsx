@@ -113,7 +113,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
             <div className="touch-none" onPointerDown={(e) => dragControls.start(e)}>
               <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-raised sm:hidden" aria-hidden />
               <div className="flex items-center justify-between px-5 pt-3 pb-2">
-                <h2 id={titleId} className="text-lg font-bold">
+                <h2 id={titleId} className="font-display text-lg font-bold">
                   {title}
                 </h2>
                 <button

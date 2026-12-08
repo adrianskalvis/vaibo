@@ -243,3 +243,31 @@ Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus pu
 
 ### Atstāts
 - `vaibo_rail_layout_ok` var izsaukt jebkurš lietotājs. Tā datus nelasa un ir vajadzīga CHECK noteikumam.
+
+## Cikls 21 (08.12., no 05:18): mīkstā dzēšana, moderēšana un lomu gājiens
+Šis cikls paņēma punktus, kas bija atstāti visilgāk: lomu gājienu kapteinim un administratoram ar darbībām (solīts 6. ciklā) un mīksto dzēšanu tēmām un atbildēm (atstāta 18. ciklā).
+
+### Atrasts un izlabots
+- Zems no 18. cikla. Tēmas un atbildes tika dzēstas pilnībā ar tiešu `DELETE`. Ja autors izdzēsa tēmu, par kuru bija atvērts ziņojums, pierādījums pazuda, un tīrīšana failu izdzēsa pēc 24 stundām. Labojums: migrācija v18. Kolonnas `deleted_at` un `deleted_by`, tiešas `DELETE` tiesības noņemtas, dzēšana tikai caur `rpc_delete_post` un `rpc_delete_comment` (autors, grupas kapteinis, globālais administrators). Izdzēsto neredz biedri un viesi, arī skatos `public_posts` un `public_comments` un `reply_count`. Izdzēstai tēmai nevar pievienot atbildi, balsi vai emoji. Atjaunot nevar. Fails paliek 30 dienas un, kamēr ir atvērts ziņojums, netiek tīrīts.
+- Trūkums. Globālais administrators ziņojumu varēja tikai atzīmēt kā atrisinātu, saturu noņemt nevarēja. Labojums: `rpc_moderate_report` ar darbībām `remove` un `dismiss`. `remove` mīksti dzēš ziņu, tēmu vai atbildi un aizver visus atvērtos ziņojumus par to pašu mērķi. `/admin` ir poga "Dzēst ziņu", "Dzēst tēmu" vai "Dzēst atbildi" ar apstiprinājumu.
+- Augsts (`drosibas-audits`). Izdzēstas čata ziņas teksts palika rindā. Politika `read_messages` izdzēstās ziņas nefiltrē, jo čatā vajag vietturi, tāpēc teksts bija lasāms ar REST, lapas datos un Realtime notikumā. Tas bija jau pirms šī cikla, bet dzēšana no `/admin` to padarīja svarīgu. `npm run db:attack` pirms labojuma: "BODY VISIBLE". Labojums: migrācija v18b. Dzēšot ziņu, trigeris `guard_message_update` pārnes tekstu, GIF un uzlīmi uz tabulu `moderation_archive` (lasa tikai globālais administrators) un ziņā tos iestata uz null. 0 jau izdzēstas ziņas ar tekstu palika pēc migrācijas. Izdzēstu ziņu nevar labot.
+- Kļūda paša labojumā. `comments.deleted_by` ir otrā ārējā atslēga uz `profiles`, un PostgREST iegultais `profiles(...)` kļuva divdomīgs (PGRST201). Forumā atbildes nerādījās apmēram 10 minūtes pēc v18 uzlikšanas. Atrada `e2e/moderesana.spec.ts`. Labojums: `profiles!comments_author_id_fkey`.
+- v14 `guard_attachment_link` lasīja `new.sticker_id` tēmām un atbildēm, kurām tāda lauka nav. Faila rindas dzēšana, ja tēma to vēl lietoja, krita. Atrada DB tests 117, v18 funkciju pārraksta.
+
+### Testi
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:test` | 121 tests, jauni 110 līdz 121, 0 kļūdu |
+| `npm run db:attack` | 340 mēģinājumi, visi atteikti, jauni 39 (`scripts/attack/cases-softdelete.ts`) |
+| `e2e/moderesana.spec.ts` | 4 no 4: biedrs dzēš savu tēmu, kapteinis dzēš biedra atbildi, administrators noņem ziņoto tēmu |
+| `e2e/lomas.spec.ts` | 5 no 5, jaunas pārbaudes: čata pogas emoji, GIF un fails tikai biedram, "Dzēst tēmu" tikai kapteinim savā grupā un administratoram, profila bildes poga tikai īpašniekam, "Kārtot grupas" tikai ienākušam |
+| `npm audit` | 0 ievainojamību |
+| Atslēgu meklēšana 2 jaunos commit | 0 atradumu |
+
+### Atstāts
+- Vidējs. Parakstīta saite uz failu derīga 6 stundas. Pēc tēmas dzēšanas fails paliek lejupielādējams tam, kas lapu jau atvēra.
+- Zems. `handleReport` un kolonnu tiesība `update (status, handled_by)` ļauj globālajam administratoram aizvērt ziņojumu bez `rpc_moderate_report`. To var tikai globālais administrators.
+- Zems. `file_report` nepārbauda, vai mērķis eksistē. Autors var ziņot par savu izdzēsto tēmu, un tās fails netiek tīrīts, kamēr ziņojums atvērts. Limits ir 10 ziņojumi stundā.
+- Zems. Izdzēstai tēmai administrators `/admin` redz tikai virsrakstu, teksta priekšskatījuma nav.
+- `moderation_archive` rindas glabājas, kamēr ziņa ir datubāzē (v18c ārējā atslēga ar `on delete cascade`). Vajag tīrīšanu pēc 90 dienām, ja par ziņu nav atvērta ziņojuma.
+- Lomu gājienā viesim `/admin` reizēm parādās React izstrādes kļūda `performance.measure` ar negatīvu laiku. Tā ir tikai `next dev`, tests to ignorē tikai 404 lapām.

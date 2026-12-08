@@ -63,6 +63,7 @@ Katrā šādā ciklā izvēlies to, kas nav darīts ilgāk:
 - Grupas administrators var ar `rpc_set_club_admin` un `club_members.role` pārvaldīt tikai savu grupu. Nākamajā K ciklā: lomu gājiens ar Playwright kapteinim un administratoram visās lapās.
 - Cikls 17 (08.12.): metadatu pārbaude failiem un profila bildēm tagad ir atļauto bloku saraksts (JPEG IPTC, komentāri, PNG `tIME` un animācija vairs neiet cauri).
 - [x] Cikls 18 (08.12.): Storage tīrīšana (migrācija v16, `npm run storage:gc`, ikdienas GitHub Action, DB testi 103 un 104, `db:attack` 291), `/api/so` 20 meklējumi minūtē, `npm audit` 0, atslēgas vēsturē 0, callback bez `redirect`, servera `fetch` tikai uz fiksētām adresēm. Nav darīts: smilškaste un skolotāja loma (funkciju vēl nav), mīkstā dzēšana tēmām ar ziņojumu.
+- [x] Cikls 21 (08.12.): mīkstā dzēšana tēmām un atbildēm, "Noņemt saturu" `/admin`, izdzēstas ziņas teksts uz arhīvu (migrācijas v18, v18b, v18c, DB testi 110 līdz 121, `db:attack` 340), lomu gājiens ar darbībām (`e2e/moderesana.spec.ts`, jaunas pārbaudes `e2e/lomas.spec.ts`), `npm audit` 0. Nav darīts: smilškaste un skolotāja loma (funkciju vēl nav), parakstītas saites 6 h pēc dzēšanas.
 - Rezultāts: `docs/dokumentacijai/drosiba.md` un jauni testi, kas kļūdu vairs nelaiž atpakaļ.
 
 ## F. No kritikas
