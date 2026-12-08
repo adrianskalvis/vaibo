@@ -226,3 +226,20 @@ Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus pu
 - Dāvanu koda pārbaudei (`rpc_redeem_gift`) nav ātruma limita. Kodu ir 2^40, ar 100 pieprasījumiem sekundē visu pārbaude prasa apmēram 350 gadus.
 - Ātruma ierobežotāji `/api/so`, `/api/gif` un `/api/avatar` ir katras Vercel instances atmiņā. Galvenie limiti (faili, ziņas, reakcijas) ir datubāzē.
 - Smilškastes pārbaude un skolotāja lomas gājiens: spēļu un klases lomas vēl nav.
+
+## Cikls 20: grupu joslas secība (BACKLOG punkts 8)
+- Jauna tabula `rail_layouts` (migrācijas v17 un v17b). RLS: lietotājs lasa tikai savu rindu. Tiešas rakstīšanas tiesību nav, rakstīšana tikai caur `rpc_save_rail_layout`, kas ņem `auth.uid()`.
+- Forma pārbaudīta divreiz: pārlūka un servera pusē ar zod (`lib/rail/layout.ts`), datubāzē ar CHECK `vaibo_rail_layout_ok`. Izmērs līdz 16 384 baitiem, tāpēc viena rinda nevar augt.
+- Mapes nosaukums ir lietotāja teksts. Tas nonāk tikai React tekstā, `title`, `aria-label` un `option`, HTML netiek ievietots. Bidi un neredzamās zīmes atsaka `safeText` un datubāze.
+- Saglabāšana apvienota ar 400 ms aizturi, tāpēc 10 ātri Alt un bultiņas spiedieni ir viens pieprasījums. Atsevišķs ātruma limits nav vajadzīgs: katrs pieprasījums pārraksta vienu rindu.
+
+### Testi
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:test` | testi 105 līdz 109 jauni, 0 kļūdu |
+| `npm run db:attack` | 301 mēģinājums, visi atteikti, jauni 10 (`scripts/attack/cases-rail.ts`) |
+| `npm run test:unit` | 64 testi, jauni 13 (`lib/rail/layout.test.ts`) |
+| `drosibas-audits` | 0 kritisku, 0 augstu, 0 vidēju, 6 zemi, visi izlaboti |
+
+### Atstāts
+- `vaibo_rail_layout_ok` var izsaukt jebkurš lietotājs. Tā datus nelasa un ir vajadzīga CHECK noteikumam.

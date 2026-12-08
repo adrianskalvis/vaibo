@@ -237,6 +237,21 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 11. nodaļa, attēli no 39 līdz 45. Ekrānuzņēmumi visām sadaļām `docs/screens/vaibo-plus/`.
 - Adrianam nekas jauns nav jādara.
 
+### Cikls 20 (no 04:50 līdz 05:19): punkts 8, grupu josla kā Discord
+- Joslā grupas velk ar peli. Svītra rāda vietu "pirms" vai "pēc", rāmis rāda "iekšā". Grupa uz grupas izveido atvērtu mapi "Jaunā mape" pirmās grupas krāsā. Mapi atver un aizver ar klikšķi, aizvērta rāda līdz 4 krāsu laukumiem.
+- Tastatūra: Alt un bultiņa uz grupas pārceļ to par vienu vietu, ekrāna lasītājs pasaka jauno vietu. Labais klikšķis, Shift+F10 vai poga "Kārtot grupas" (redzama ar Tab) atver logu "Grupu secība joslā": nosaukums, 5 krāsas, augšup, lejup, likt mapē, izņemt, izjaukt.
+- Telefonā sarakstā "Grupas un kanāli" ir tā pati secība, mapes atveras un aizveras, apakšā "Kārtot grupas".
+- Migrācijas v17 (tabula `rail_layouts`, CHECK `vaibo_rail_layout_ok`, `rpc_save_rail_layout`) un v17b (pēc audita: `pg_temp`, palīgfunkciju tiesības) uzliktas Supabase.
+- `Sheet` tagad paņem fokusu, tur Tab logā un atdod fokusu pogai. Tas attiecas uz visiem logiem.
+- `drosibas-audits` 0 kritisku, augstu un vidēju, 6 zemi, visi izlaboti. `tekstu-redaktors` 12 teksti 4 failos. `dizaina-qa` 14 defekti, visi izlaboti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 64 no 64, `npm run test:e2e` 18 no 18, `npm run db:test` 0 kļūdu (testi 105 līdz 109), `npm run db:attack` 301 no 301.
+- Neizdevās pirmajā reizē: e2e 7. solis nometa grupu uz citas grupas vidus, un tas pareizi izveidoja jaunu mapi. Tests tagad nomet uz augšmalas.
+- Lēmums: telefonā pirksts joslu ritina, tāpēc vilkšana ir tikai pelei un pildspalvai. Telefonā kārto logā.
+- Lēmums: secība glabājas vienā jsonb rindā lietotājam, ne rindā katrai grupai. Viena saglabāšana ir viens `upsert`, un mapes nevajag atsevišķu tabulu.
+- Lēmums: `docs/DB_V2.md` saka, ka `schema.sql` un `rls.sql` nemaina, tāpēc v17 ir tikai migrācijās.
+- Dokumentācija: `IZMAINAS.md` 12. nodaļa, attēli no 46 līdz 53, `drosiba.md` sadaļa "Cikls 20". Ekrānuzņēmumi `docs/screens/grupu-josla/`.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

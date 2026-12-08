@@ -1,10 +1,12 @@
 import { Compass, Gift, Plus, ShieldCheck, SignIn, Sparkle, UserCircle } from "@phosphor-icons/react/dist/ssr";
-import { ClubIcon } from "@/components/shell/ClubIcon";
 import { RailLink } from "@/components/shell/RailLink";
-import type { MyClub } from "@/lib/data/clubs";
+import { ClubRail } from "@/components/shell/rail/ClubRail";
+import type { RailClub } from "@/components/shell/rail/types";
+import type { RailLayout } from "@/lib/rail/layout";
 
 interface ServerRailProps {
-  clubs: MyClub[];
+  clubs: RailClub[];
+  layout: RailLayout;
   guest: boolean;
   username?: string | null;
   isAdmin?: boolean;
@@ -12,16 +14,12 @@ interface ServerRailProps {
 
 const roundTile = "grid size-12 place-items-center rounded-[20px] bg-surface transition-[border-radius,background-color,color] duration-200";
 
-// Grupu josla kreisajā malā: tavas grupas, meklēšana, "+". Apakšā balvas, Vaibo+ un profils.
-export function ServerRail({ clubs, guest, username, isAdmin }: ServerRailProps) {
+// Grupu josla kreisajā malā: tavas grupas (velkamas, ar mapēm), meklēšana, "+". Apakšā balvas, Vaibo+ un profils.
+export function ServerRail({ clubs, layout, guest, username, isAdmin }: ServerRailProps) {
   return (
     <nav aria-label="Grupas" className="flex h-full w-[72px] flex-col items-center overflow-y-auto bg-bg py-3 thin-scroll">
-      <ul className="flex w-full flex-col gap-2">
-        {clubs.map((club) => (
-          <RailLink key={club.id} href={`/g/${club.slug}/cats`} match={`/g/${club.slug}`} label={club.name}>
-            <ClubIcon name={club.name} color={club.color} locked={club.visibility === "private"} />
-          </RailLink>
-        ))}
+      {clubs.length > 0 && <ClubRail key={clubs.map((c) => c.id).join()} clubs={clubs} initial={layout} />}
+      <ul className={clubs.length > 0 ? "mt-2 flex w-full flex-col gap-2" : "flex w-full flex-col gap-2"}>
         {clubs.length > 0 && <li className="mx-auto my-1 h-0.5 w-8 rounded-full bg-raised" aria-hidden />}
         <RailLink href="/atklat" match="/atklat" label="Atrast grupas">
           <span className={`${roundTile} text-[var(--zale-ink)] hover:bg-zale hover:text-on-color`}>

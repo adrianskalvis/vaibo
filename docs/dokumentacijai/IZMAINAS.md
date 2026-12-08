@@ -376,3 +376,42 @@ Trīs priekšrocības (kustīgs avatārs, faili līdz 50 MB, 10 spēļu vietas) 
 - 43. attēls. Vārda krāsa čatā un vāka fona izvēle datorā, 1440 px (`atteli/43-vaiboplus-varda-krasa-1440.png`).
 - 44. attēls. Plāns telefonā: paziņojums par Stripe un mēneša cena, 390 px (`atteli/44-vaiboplus-plans-390.png`).
 - 45. attēls. Salīdzinājuma tabula telefonā, 390 px (`atteli/45-vaiboplus-salidzini-390.png`).
+
+## 12. Grupu josla kā Discord: secība un mapes
+
+### Ko tas dod lietotājam
+Kreisajā joslā lietotājs ar peli velk savas grupas un noliek tās vajadzīgajā secībā. Kamēr grupu velk, starp ikonām parādās balta svītra, kas rāda, kur grupa nonāks. Ja grupu uzvelk uz citas grupas vidus, ap mērķi parādās rāmis, un pēc atlaišanas abas grupas nonāk vienā mapē. Mape sākumā saucas "Jaunā mape" un ir pirmās grupas krāsā. Atvērta mape ir pelēka kapsula ar mapes zīmi augšā un grupām zem tās, aizvērta mape ir viens kvadrāts ar līdz 4 krāsainiem laukumiem, kā Discord. Ar klikšķi mapi atver un aizver.
+
+Ar labo peles pogu uz grupas vai mapes atveras logs "Grupu secība joslā". Tajā mapei maina nosaukumu un vienu no 5 krāsām, grupas pārceļ augšup vai lejup, liek mapē, izņem no mapes un mapi izjauc. Tas pats logs ir tastatūras ceļš: joslā pēc pēdējās grupas ir poga "Kārtot grupas", kas parādās tikai ar Tab fokusu. Uz grupas joslā Alt un bultiņa augšup vai lejup pārceļ to par vienu vietu, un ekrāna lasītājs pasaka jauno vietu, piemēram, "Python pirmie soļi: 2. vieta no 4.". Telefonā sarakstā "Grupas un kanāli" ir tā pati secība un mapes, mapi var atvērt un aizvērt, un apakšā ir poga "Kārtot grupas".
+
+Secība saglabājas lietotājam datubāzē. Pēc pārlādes vai citā datorā josla izskatās tāpat. Jaunas grupas nonāk beigās, pamestās pazūd, un mape, kurā palikusi viena grupa, izjūk.
+
+### Kā tas uzbūvēts
+- Tabula `rail_layouts` (migrācija v17): `user_id` (primārā atslēga, dzēšas kopā ar profilu), `layout` (jsonb) un `updated_at`. Forma: `{"v":1,"items":[{"t":"club","id":...},{"t":"folder","id":"f_...","name":...,"color":...,"open":...,"clubs":[...]}]}`. CHECK `vaibo_rail_layout_ok` pieļauj līdz 200 vienībām, mapē no 2 līdz 100 grupām, nosaukumu no 1 līdz 32 zīmēm, krāsu tikai no komplekta, katru grupu un mapi vienu reizi un līdz 16 384 baitiem.
+- Rakstīšana tikai caur `rpc_save_rail_layout(p_layout)`, kas saglabā `auth.uid()` rindu. RLS ļauj lasīt tikai savu rindu, tiešas `insert`, `update` un `delete` tiesības nav nevienam lietotājam. Migrācija v17b pēc drošības audita pievieno `pg_temp` meklēšanas ceļa beigās un atņem palīgfunkcijām izpildes tiesības.
+- `lib/rail/layout.ts`: tīras funkcijas bez blakusefektiem. `normalize` saskaņo saglabāto secību ar grupām, kurās lietotājs ir. `move` pārvieto grupu vai mapi (pirms, pēc, iekšā). `step` ir tastatūras solis. Pārējās ir `updateFolder`, `ungroup`, `takeOut` un `parseLayout` (zod, tie paši noteikumi kā datubāzē).
+- `lib/actions/rail.ts` (servera darbība `saveRailLayout`) un `lib/data/rail.ts` (lasīšana). `app/(app)/layout.tsx` nolasa secību reizē ar grupām un nodod to datora joslai un telefona sarakstam.
+- `components/shell/rail/`: `ClubRail.tsx` (josla, Alt un bultiņas, paziņojumi ekrāna lasītājam), `useRailDrag.ts` (vilkšana ar `pointer` notikumiem, svītra un rāmis), `RailFolderItem.tsx` (mape), `RailOrganizer.tsx` (logs), `MobileRail.tsx` (telefona saraksts), `useRailLayout.ts` (secība uzreiz redzama, serverī saglabāta pēc 400 ms, aizverot cilni nosūtīta uzreiz).
+- Grupas pārslīd uz jauno vietu ar `motion` `layout`. Ja ieslēgts `prefers-reduced-motion`, tās pārlec uzreiz.
+- `components/ui/Sheet.tsx`: logs tagad paņem fokusu, Tab paliek logā, un pēc aizvēršanas fokuss atgriežas uz pogu. Tas uzlabo visus logus lietotnē.
+
+### Kuru prasību tas izpilda
+Adriana prasība `docs/BACKLOG.md` punktā 8: velk grupu, lai pārkārtotu, uzvelk vienu uz otras un rodas mape ar nosaukumu un krāsu, mapi var atvērt un aizvērt, secība saglabājas lietotājam, ir arī tastatūras ceļš. `docs/PRODUKTS.md`: lietotne izskatās un uzvedas kā Discord, grupu josla kreisajā malā. Izkārtojums nav mainīts, josla tikai papildināta.
+
+### Kā tas pārbaudīts
+- `e2e/grupu-josla.spec.ts`: jauns lietotājs pievienojas 3 grupām, trešo grupu velk virs pirmās, pirmo uzvelk uz trešās (rodas mape "Jaunā mape" ar 2 grupām), ar labo klikšķi maina nosaukumu uz "Skola" un krāsu uz "Plūme", aizver mapi, ar Alt un bultiņu pārceļ grupu pāri mapei, pārlādē lapu un redz to pašu secību, aizvērtu mapi, nosaukumu un krāsu, tad izvelk grupu no mapes, un mape izjūk.
+- `lib/rail/layout.test.ts` (13 testi): jaunas un pamestas grupas, pārvietošana, mapes izveide un izjukšana, mape nevar būt mapē, tastatūras solis, nosaukuma tīrīšana, dublikāti, lielie burti un neredzamās zīmes tiek atteikti.
+- `supabase/test.sql` testi 105 līdz 109: derīgas formas, 16 dažādi atteikumi ar precīzu kļūdas tekstu, saglabāšana un pārrakstīšana, dzēšana kopā ar demo profilu, RLS ar `anon` un `authenticated` lomām.
+- `npm run db:attack` 10 jauni uzbrukumi (`scripts/attack/cases-rail.ts`): cita lietotāja secības lasīšana, tieša rakstīšana, `rpc` bez konta. Visi 301 atteikti.
+- Aģents `drosibas-audits`: 0 kritisku, augstu un vidēju, 6 zemi (visi izlaboti ar v17b, `lib/rail/layout.ts` un 400 ms aizturi). Aģents `tekstu-redaktors` pārrakstīja 12 tekstus. Aģents `dizaina-qa` atrada 14 defektus, 14 izlaboti (piemēram, loga fokuss, mapes zīmes kontrasts gaišajā režīmā, nesalasāmi 6 px iniciāļi aizvērtā mapē, vilktā ikona aizsedza svītru, telefonā nevarēja kārtot).
+- `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 64 no 64, `npm run test:e2e` 18 no 18, `npm run db:test` 0 kļūdu.
+
+### Attēli
+- 46. attēls. Grupu velk uz citas grupas: ap mērķi ir rāmis, rodas mape, 1440 px (`atteli/46-grupu-josla-velk-mape-1440.png`).
+- 47. attēls. Grupu velk virs pirmās grupas: balta svītra rāda jauno vietu, 1440 px (`atteli/47-grupu-josla-velk-svitra-1440.png`).
+- 48. attēls. Atvērta mape ar 3 grupām joslā, 1440 px (`atteli/48-grupu-josla-mape-atverta-1440.png`).
+- 49. attēls. Aizvērta mape ar 3 krāsu laukumiem, 1440 px (`atteli/49-grupu-josla-mape-aizverta-1440.png`).
+- 50. attēls. Logs "Grupu secība joslā" ar mapes nosaukumu, krāsām un grupu pogām, 1440 px (`atteli/50-grupu-josla-logs-1440.png`).
+- 51. attēls. Atvērta mape gaišajā režīmā, 1440 px (`atteli/51-grupu-josla-gaisais-1440.png`).
+- 52. attēls. Telefona saraksts ar mapi un pogu "Kārtot grupas", 390 px (`atteli/52-grupu-josla-telefons-390.png`).
+- 53. attēls. Logs "Grupu secība joslā" telefonā, 390 px (`atteli/53-grupu-josla-telefons-logs-390.png`).

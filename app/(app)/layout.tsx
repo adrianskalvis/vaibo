@@ -2,27 +2,32 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ServerRail } from "@/components/shell/ServerRail";
 import { MobileBar } from "@/components/shell/MobileBar";
-import { ClubIcon } from "@/components/shell/ClubIcon";
+import { MobileRail } from "@/components/shell/rail/MobileRail";
+import type { RailClub } from "@/components/shell/rail/types";
 import { getMyClubs } from "@/lib/data/clubs";
 import { getMe } from "@/lib/data/me";
+import { getRailLayout } from "@/lib/data/rail";
+import { normalize } from "@/lib/rail/layout";
 
 // Lietotnes rāmis kā Discord: grupu josla pa kreisi, saturs vidū.
 // /ienakt lapas ir ārpus šīs grupas, tāpēc pāradresācija uz plūsmu neveido cilpu.
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const [me, clubs] = await Promise.all([getMe(), getMyClubs()]);
+  const [me, clubs, savedRail] = await Promise.all([getMe(), getMyClubs(), getRailLayout()]);
 
   if (me && !me.profile.onboarded_at) redirect("/ienakt/sakums");
 
+  // Grupu josla un telefona saraksts rāda lietotāja kārtību un mapes (BACKLOG punkts 8).
+  const railClubs: RailClub[] = clubs.map((c) => ({
+    id: c.id,
+    slug: c.slug,
+    name: c.name,
+    color: c.color,
+    locked: c.visibility === "private",
+  }));
+  const railLayout = normalize(savedRail, railClubs.map((c) => c.id));
   const groupsPanel = (
     <ul className="space-y-1 pb-4">
-      {clubs.map((club) => (
-        <li key={club.id}>
-          <Link href={`/g/${club.slug}/cats`} className="flex min-h-14 items-center gap-3 rounded-[12px] px-2 hover:bg-raised">
-            <ClubIcon name={club.name} color={club.color} size={40} locked={club.visibility === "private"} />
-            <span className="font-semibold">{club.name}</span>
-          </Link>
-        </li>
-      ))}
+      {railClubs.length > 0 && <MobileRail key={railClubs.map((c) => c.id).join()} clubs={railClubs} initial={railLayout} />}
       <li>
         <Link href="/atklat" className="flex min-h-14 items-center gap-3 rounded-[12px] px-2 font-semibold text-muted hover:bg-raised">
           Atrast vēl grupas
@@ -45,7 +50,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex h-dvh overflow-hidden">
       <div className="hidden shrink-0 md:block">
-        <ServerRail clubs={clubs} guest={!me} username={me?.profile.username} isAdmin={me?.profile.is_global_admin} />
+        <ServerRail clubs={railClubs} layout={railLayout} guest={!me} username={me?.profile.username} isAdmin={me?.profile.is_global_admin} />
       </div>
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
       <MobileBar profileHref={me ? `/u/${me.profile.username}` : "/ienakt"} groupsPanel={groupsPanel} />

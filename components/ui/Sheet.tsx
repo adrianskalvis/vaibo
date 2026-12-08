@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
-import { useEffect, useId, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "@phosphor-icons/react";
 
@@ -27,6 +27,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
   const reduce = useReducedMotion();
   const isClient = useIsClient();
   const dragControls = useDragControls();
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -39,6 +40,42 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       document.body.style.overflow = prev;
     };
   }, [open, onClose]);
+
+  // Fokuss logā: atverot pāriet uz logu (ja lauks ar autoFocus to jau nepaņēma), Tab paliek logā,
+  // aizverot atgriežas uz pogu, kas logu atvēra (dizaina-qa, cikls 20).
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      if (dialog && !dialog.contains(document.activeElement)) dialog.focus();
+    });
+    const onTab = (e: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      if (e.key !== "Tab" || !dialog || dialogs[dialogs.length - 1] !== dialog) return;
+      const items = dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]):not([type="radio"]:not(:checked)), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = dialog.contains(document.activeElement);
+      if (e.shiftKey && (document.activeElement === first || !inside)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onTab);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", onTab);
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [open]);
 
   if (!isClient) return null;
 
@@ -54,10 +91,12 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
             onClick={onClose}
           />
           <motion.div
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className="relative w-full max-w-lg rounded-t-[20px] bg-surface pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:mb-6 sm:rounded-[20px]"
+            className="relative w-full max-w-lg rounded-t-[20px] bg-surface outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:mb-6 sm:rounded-[20px]"
             initial={{ y: reduce ? 0 : "100%" }}
             animate={{ y: 0 }}
             exit={{ y: reduce ? 0 : "100%" }}

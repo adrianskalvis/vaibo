@@ -1140,3 +1140,158 @@ select exists (select 1 from attachments_gc_delete() where id = 'a0000000-0000-0
 select pg_temp.try_sql($$select * from attachments_gc_delete(interval '1 hour')$$) = 'P0001' as short_unlinked_rejected_ok,
        pg_temp.try_sql($$select * from attachments_gc_delete(interval '24 hours', interval '1 day')$$) = 'P0001' as short_deleted_rejected_ok;
 rollback;
+
+-- ============================================================
+-- v17 grupu joslas izkārtojums (supabase/migrations/20261208080000_v17_rail_layout_core.sql)
+-- ============================================================
+-- Izkārtojums ar n grupām augšējā līmenī un mapēm pa m grupām. Visi uuid jauni, tātad bez dublikātiem.
+create or replace function pg_temp.rail(p_clubs integer, p_folders integer default 0, p_folder_size integer default 2)
+returns jsonb language sql volatile as $$
+  select jsonb_build_object('v', 1, 'items',
+    coalesce((select jsonb_agg(jsonb_build_object('t', 'club', 'id', gen_random_uuid()::text)) from generate_series(1, p_clubs)), '[]'::jsonb)
+    || coalesce((select jsonb_agg(jsonb_build_object('t', 'folder', 'id', 'f_mape' || f, 'name', 'Mape ' || f, 'color', 'zale', 'open', true,
+                   'clubs', (select jsonb_agg(gen_random_uuid()::text) from generate_series(1, p_folder_size))))
+                 from generate_series(1, p_folders) f), '[]'::jsonb))
+$$;
+
+\echo '105. vaibo_rail_layout_ok: tukšs, grupas, mape ar 2 un ar 100 grupām, 200 ierakstu, garumzīmes nosaukumā: true'
+select vaibo_rail_layout_ok('{"v":1,"items":[]}') as empty_ok,
+       vaibo_rail_layout_ok(pg_temp.rail(3, 1, 2)) as clubs_and_folder_ok,
+       vaibo_rail_layout_ok(pg_temp.rail(0, 1, 100)) as folder_100_ok,
+       vaibo_rail_layout_ok(pg_temp.rail(200)) as items_200_ok,
+       vaibo_rail_layout_ok(jsonb_build_object('v', 1, 'items', jsonb_build_array(jsonb_build_object(
+         't', 'folder', 'id', 'f_abcd', 'name', 'Mājasdarbi 🦊', 'color', 'plume', 'open', false,
+         'clubs', jsonb_build_array(gen_random_uuid()::text, gen_random_uuid()::text))))) as latvian_name_ok;
+
+\echo '106. vaibo_rail_layout_error: katram atteikumam sava kļūda (dublikāts, mapes dublikāts, krāsa, 1 grupa mapē, 101 grupa, 33 zīmes, tukšs nosaukums, nezināma atslēga 3 vietās, 201 ieraksts, > 16384 baiti, v 2, lielie burti, t cits)'
+create temp table t106 as select
+  gen_random_uuid()::text as a, gen_random_uuid()::text as b, gen_random_uuid()::text as c;
+create temp table r106 as select label, vaibo_rail_layout_error(layout) as err, vaibo_rail_layout_ok(layout) as ok from (
+  select 'dup_top', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','club','id',a), jsonb_build_object('t','club','id',a))) from t106
+  union all
+  select 'dup_folder_top', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','club','id',a),
+    jsonb_build_object('t','folder','id','f_abcd','name','M','color','zale','open',true,'clubs',jsonb_build_array(b, a)))) from t106
+  union all
+  select 'dup_folder_id', jsonb_build_object('v',1,'items',jsonb_build_array(
+    jsonb_build_object('t','folder','id','f_abcd','name','M','color','zale','open',true,'clubs',jsonb_build_array(a, b)),
+    jsonb_build_object('t','folder','id','f_abcd','name','N','color','zale','open',true,'clubs',jsonb_build_array(c, gen_random_uuid()::text)))) from t106
+  union all
+  select 'color', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','folder','id','f_abcd','name','M','color','sarkans','open',true,'clubs',jsonb_build_array(a, b)))) from t106
+  union all
+  select 'one_club', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','folder','id','f_abcd','name','M','color','zale','open',true,'clubs',jsonb_build_array(a)))) from t106
+  union all
+  select 'folder_101', pg_temp.rail(0, 1, 101)
+  union all
+  select 'name_33', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','folder','id','f_abcd','name',repeat('ā', 33),'color','zale','open',true,'clubs',jsonb_build_array(a, b)))) from t106
+  union all
+  select 'name_blank', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','folder','id','f_abcd','name',U&'\200B ','color','zale','open',true,'clubs',jsonb_build_array(a, b)))) from t106
+  union all
+  select 'key_root', '{"v":1,"items":[],"x":1}'::jsonb
+  union all
+  select 'key_club', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','club','id',a,'name','x'))) from t106
+  union all
+  select 'key_folder', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','folder','id','f_abcd','name','M','color','zale','open',true,'clubs',jsonb_build_array(a, b),'icon','x'))) from t106
+  union all
+  select 'items_201', pg_temp.rail(201)
+  union all
+  select 'bytes', pg_temp.rail(100, 3, 100)
+  union all
+  select 'version', '{"v":2,"items":[]}'::jsonb
+  union all
+  select 'upper_uuid', jsonb_build_object('v',1,'items',jsonb_build_array(jsonb_build_object('t','club','id',upper(a)))) from t106
+  union all
+  select 'bad_t', '{"v":1,"items":[{"t":"channel","id":"x"}]}'::jsonb
+) x(label, layout);
+select count(*) = 16 and not bool_or(ok) as all_rejected_ok from r106;
+select bool_and(err = 'Grupa izkārtojumā atkārtojas') as duplicate_club_ok from r106 where label in ('dup_top', 'dup_folder_top');
+select (select err from r106 where label = 'dup_folder_id') = 'Mapes id atkārtojas' as duplicate_folder_ok,
+       (select err from r106 where label = 'color') = 'Mapes krāsa ir zale, kirsis, saule, debess vai plume' as color_ok,
+       (select err from r106 where label = 'one_club') = 'Mapē ir 2 līdz 100 grupu' as one_club_ok,
+       (select err from r106 where label = 'folder_101') = 'Mapē ir 2 līdz 100 grupu' as folder_101_ok,
+       (select err from r106 where label = 'name_33') = 'Mapes nosaukums ir 1 līdz 32 zīmes' as long_name_ok,
+       (select err from r106 where label = 'name_blank') = 'Mapes nosaukums ir 1 līdz 32 zīmes' as blank_name_ok,
+       (select err from r106 where label = 'key_root') = 'Izkārtojumā drīkst būt tikai v un items' as root_key_ok,
+       (select err from r106 where label = 'key_club') = 'Grupas ierakstā drīkst būt tikai t un id' as club_key_ok,
+       (select err from r106 where label = 'key_folder') = 'Mapē drīkst būt tikai t, id, name, color, open un clubs' as folder_key_ok,
+       (select err from r106 where label = 'items_201') = 'Joslā ne vairāk kā 200 ierakstu' as items_201_ok,
+       (select err from r106 where label = 'bytes') = 'Izkārtojums ir lielāks par 16384 baitiem' as too_big_ok,
+       (select err from r106 where label = 'version') = 'Nezināma izkārtojuma versija' as version_ok,
+       (select err from r106 where label = 'upper_uuid') = 'Grupas id nav derīgs uuid' as upper_uuid_ok,
+       (select err from r106 where label = 'bad_t') = 'Ieraksta veids t ir club vai folder' as bad_t_ok;
+select vaibo_rail_layout_ok('null'::jsonb) = false and vaibo_rail_layout_ok('[]'::jsonb) = false
+   and vaibo_rail_layout_ok('{"v":1,"items":{}}') = false and vaibo_rail_layout_ok('{"v":1,"items":[1]}') = false
+   and vaibo_rail_layout_ok('{"v":1,"items":[{"t":"folder","id":"f_abcd","name":"M","color":"zale","open":"true","clubs":[]}]}') = false
+   as wrong_types_ok;
+drop table t106, r106;
+
+\echo '107. save_rail_layout: īpašnieks saglabā un nolasa; otrā saglabāšana pārraksta to pašu rindu; nederīgs izkārtojums 22023 un rinda nemainās; tiešs insert ar nederīgu formu 23514; nav profila P0002'
+begin;
+select save_rail_layout('00000000-0000-0000-0000-000000000002', '{"v":1,"items":[{"t":"club","id":"11111111-1111-4111-8111-111111111111"}]}');
+select layout = '{"v":1,"items":[{"t":"club","id":"11111111-1111-4111-8111-111111111111"}]}'::jsonb as owner_reads_ok
+from rail_layouts where user_id = '00000000-0000-0000-0000-000000000002';
+update rail_layouts set updated_at = now() - interval '1 day' where user_id = '00000000-0000-0000-0000-000000000002';
+select save_rail_layout('00000000-0000-0000-0000-000000000002', '{"v":1,"items":[]}');
+select count(*) = 1 as one_row_ok,
+       bool_and(layout = '{"v":1,"items":[]}'::jsonb) as overwritten_ok,
+       bool_and(updated_at > now() - interval '1 minute') as updated_at_ok
+from rail_layouts where user_id = '00000000-0000-0000-0000-000000000002';
+select pg_temp.try_sql($$select save_rail_layout('00000000-0000-0000-0000-000000000002', '{"v":1,"items":[{"t":"folder","id":"f_abcd","name":"M","color":"melns","open":true,"clubs":["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]}]}')$$) = '22023' as invalid_rpc_rejected_ok;
+select layout = '{"v":1,"items":[]}'::jsonb as row_unchanged_ok from rail_layouts where user_id = '00000000-0000-0000-0000-000000000002';
+select pg_temp.try_sql($$insert into rail_layouts (user_id, layout) values ('00000000-0000-0000-0000-000000000003', '{"v":1,"items":[],"admin":true}')$$) = '23514' as direct_check_ok,
+       pg_temp.try_sql($$select save_rail_layout(gen_random_uuid(), '{"v":1,"items":[]}')$$) = 'P0002' as missing_profile_ok;
+rollback;
+
+\echo '108. rail_layouts: profila dzēšana izdzēš izkārtojumu (cascade, demo dzēšanai is_demo nav vajadzīgs)'
+begin;
+insert into profiles (id, username, is_demo) values ('00000000-0000-0000-0000-0000000000d1', 'demo-josla', true);
+select save_rail_layout('00000000-0000-0000-0000-0000000000d1', '{"v":1,"items":[]}');
+select delete_demo_data() is not null as demo_deleted_ok;
+select not exists (select 1 from rail_layouts where user_id = '00000000-0000-0000-0000-0000000000d1') as cascade_ok;
+rollback;
+
+\echo '109. v17 rls fails ar Supabase lomām: īpašnieks saglabā caur rpc un redz savu; otrs neredz; tiešs insert, update, delete 42501; anon rpc un select 42501; save_rail_layout pārlūkam 42501'
+-- Lokāli auth shēmas nav. auth.uid() makets lasa request.jwt.claim.sub tāpat kā Supabase. require_uid no v2_rls.
+begin;
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+grant usage on schema auth to anon, authenticated;
+create or replace function public.require_uid() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Vispirms ienāc';
+  end if;
+  return auth.uid();
+end $$;
+\ir migrations/20261208080100_v17_rail_layout_rls.sql
+select relrowsecurity as rls_enabled_ok from pg_class where oid = 'public.rail_layouts'::regclass;
+create temp table r109 (label text, state text);
+grant insert, select on r109 to anon, authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+set local role authenticated;
+select rpc_save_rail_layout('{"v":1,"items":[{"t":"club","id":"11111111-1111-4111-8111-111111111111"}]}');
+select count(*) = 1 as owner_sees_own_ok from rail_layouts;
+insert into r109 values
+  ('insert_own', pg_temp.try_sql($$insert into rail_layouts (user_id, layout) values ('00000000-0000-0000-0000-000000000002', '{"v":1,"items":[]}') on conflict do nothing$$)),
+  ('update_own', pg_temp.try_sql($$update rail_layouts set layout = '{"v":1,"items":[]}'$$)),
+  ('delete_own', pg_temp.try_sql($$delete from rail_layouts$$)),
+  ('save_for_other', pg_temp.try_sql($$select save_rail_layout('00000000-0000-0000-0000-000000000003', '{"v":1,"items":[]}')$$)),
+  ('rpc_invalid', pg_temp.try_sql($$select rpc_save_rail_layout('{"v":1,"items":[{"t":"club","id":"x"}]}')$$));
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
+select count(*) = 0 as other_user_sees_nothing_ok from rail_layouts;
+insert into r109 values ('other_update', pg_temp.try_sql($$update rail_layouts set layout = '{"v":1,"items":[]}' where user_id = '00000000-0000-0000-0000-000000000002'$$));
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r109 values
+  ('anon_rpc', pg_temp.try_sql($$select rpc_save_rail_layout('{"v":1,"items":[]}')$$)),
+  ('anon_select', pg_temp.try_sql($$select 1 from rail_layouts$$));
+reset role;
+select bool_and(state = '42501') and count(*) = 7 as denied_ok
+from r109 where label in ('insert_own', 'update_own', 'delete_own', 'save_for_other', 'other_update', 'anon_rpc', 'anon_select');
+select state = '22023' as rpc_invalid_rejected_ok from r109 where label = 'rpc_invalid';
+select layout = '{"v":1,"items":[{"t":"club","id":"11111111-1111-4111-8111-111111111111"}]}'::jsonb as owner_row_intact_ok
+from rail_layouts where user_id = '00000000-0000-0000-0000-000000000002';
+rollback;
