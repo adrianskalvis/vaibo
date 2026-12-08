@@ -108,12 +108,13 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
       <ol className="space-y-2">
         {comments.map((c) => (
           <li key={c.id} className="rounded-[20px] bg-surface p-4">
-            <p className="flex items-center gap-2 text-sm text-muted">
+            {/* Telefonā segvārds saīsinās, lai pogas "Dzēst" un "Ziņot" ietilpst 390 px rindā. */}
+            <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
               <Avatar name={c.author} src={c.avatar_url} userId={c.author_id ?? undefined} size={24} />
-              <Link href={`/u/${c.author}`} className="font-semibold text-text hover:underline">
+              <Link href={`/u/${c.author}`} className="min-w-0 truncate font-semibold text-text hover:underline">
                 {c.author}
               </Link>
-              {timeAgo(c.created_at)}
+              <span className="shrink-0 whitespace-nowrap">{timeAgo(c.created_at)}</span>
               <span className="flex-1" />
               {canDelete(c.author_id) && <DeleteForumItem kind="comment" id={c.id} path={path} moderator={c.author_id !== me?.id} />}
               {me && <ReportButton targetType="comment" targetId={c.id} compact />}

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { ServerRail } from "@/components/shell/ServerRail";
 import { MobileBar } from "@/components/shell/MobileBar";
 import { MobileRail } from "@/components/shell/rail/MobileRail";
+import { OnlinePresence } from "@/components/presence/OnlinePresence";
+import { SearchPalette } from "@/components/search/SearchPalette";
 import type { RailClub } from "@/components/shell/rail/types";
 import { getMyClubs } from "@/lib/data/clubs";
 import { getMe } from "@/lib/data/me";
@@ -34,6 +36,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </Link>
       </li>
       {[
+        ...(me ? [{ href: "/draugi", label: "Draugi" }] : []),
         { href: "/balvas", label: "Balvas" },
         { href: "/vaibo-plus", label: "Vaibo+" },
         ...(me?.profile.is_global_admin ? [{ href: "/admin", label: "Administrēšana" }] : []),
@@ -47,13 +50,17 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     </ul>
   );
 
+  // Klātbūtne (kas tiešsaistē) un Cmd+K meklēšana ir visā lietotnē.
   return (
-    <div className="flex h-dvh overflow-hidden">
-      <div className="hidden shrink-0 md:block">
-        <ServerRail clubs={railClubs} layout={railLayout} guest={!me} username={me?.profile.username} isAdmin={me?.profile.is_global_admin} />
+    <OnlinePresence meId={me?.id ?? null}>
+      <div className="flex h-dvh overflow-hidden">
+        <div className="hidden shrink-0 md:block">
+          <ServerRail clubs={railClubs} layout={railLayout} guest={!me} username={me?.profile.username} isAdmin={me?.profile.is_global_admin} />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+        <MobileBar profileHref={me ? `/u/${me.profile.username}` : "/ienakt"} groupsPanel={groupsPanel} />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
-      <MobileBar profileHref={me ? `/u/${me.profile.username}` : "/ienakt"} groupsPanel={groupsPanel} />
-    </div>
+      <SearchPalette />
+    </OnlinePresence>
   );
 }

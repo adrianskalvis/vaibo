@@ -1688,3 +1688,308 @@ select count(*) = 1 as archived_ok from moderation_archive where target_id = '18
 delete from messages where id = '18c00000-0000-0000-0000-000000000001';
 select count(*) = 0 as cascade_ok from moderation_archive where target_id = '18c00000-0000-0000-0000-000000000001';
 rollback;
+
+-- ============================================================
+-- v19 draugi un bloķēšana (supabase/migrations/20261208100000_v19_friends_core.sql un _rls.sql)
+-- ============================================================
+\echo '122. friend_request: jauns pieprasījums ir pending, responded_at null; atkārtots pieprasījums atgriež pending un rindu nedublē'
+begin;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003') = 'pending' as first_pending_ok,
+       friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003') = 'pending' as repeat_pending_ok;
+select count(*) = 1 and bool_and(status = 'pending' and responded_at is null) as one_pending_row_ok
+from friendships where requester_id = '00000000-0000-0000-0000-000000000002';
+rollback;
+
+\echo '123. friend_request: pretējs pieprasījums apstiprina esošo (accepted), rinda viena; vēlreiz abos virzienos accepted'
+begin;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002') = 'accepted' as reverse_accepts_ok;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003') = 'accepted' as already_friends_ok;
+select count(*) = 1 and bool_and(status = 'accepted' and responded_at is not null and requester_id = '00000000-0000-0000-0000-000000000002') as one_accepted_row_ok
+from friendships;
+rollback;
+
+\echo '124. friend_request sev: 22023; tieša rinda ar sevi: 23514'
+begin;
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002')$$)
+       = '22023 Sev draugu pieprasījumu sūtīt nevar' as self_request_refused_ok,
+       pg_temp.try_sql($$insert into friendships (requester_id, addressee_id, status) values ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'pending')$$) = '23514' as self_row_refused_ok;
+rollback;
+
+\echo '125. Pārim viena rinda: pretēja virziena rinda 23505; accepted bez responded_at 23514'
+begin;
+insert into friendships (requester_id, addressee_id, status) values ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', 'pending');
+select pg_temp.try_sql($$insert into friendships (requester_id, addressee_id, status) values ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002', 'pending')$$) = '23505' as reverse_duplicate_refused_ok,
+       pg_temp.try_sql($$insert into friendships (requester_id, addressee_id, status) values ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000005', 'accepted')$$) = '23514' as accepted_without_time_refused_ok;
+rollback;
+
+\echo '126. Bloks (v19b): bloķētais saņem pending bez rindas; bloķētājs P0002 ar to pašu tekstu kā nezināmam lietotājam; tieša rinda arī P0002 (trigeris)'
+begin;
+select block_user('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002')$$) as blocked_msg,
+       pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003')$$) as blocker_msg,
+       pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', gen_random_uuid())$$) as unknown_msg
+\gset
+select friend_request('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000002') = 'pending' as blocked_gets_pending_ok;
+select :'blocker_msg' = 'P0002 Lietotājs nav atrasts' and :'blocker_msg' = :'unknown_msg' as same_generic_error_ok;
+select pg_temp.try_sql($$insert into friendships (requester_id, addressee_id, status) values ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002', 'pending')$$) = 'P0002' as direct_row_refused_ok;
+select count(*) = 0 as no_blocked_rows_ok from friendships where '00000000-0000-0000-0000-000000000003' in (requester_id, addressee_id);
+rollback;
+
+\echo '127. block_user izdzēš draudzību, otrreiz bloķēt drīkst (viena rinda); unblock_user noņem bloku, pēc tam pieprasīt var'
+begin;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002');
+select block_user('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002');
+select block_user('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002');
+select count(*) = 0 as friendship_removed_ok from friendships;
+select count(*) = 1 as one_block_ok from user_blocks where blocker_id = '00000000-0000-0000-0000-000000000003';
+select pg_temp.try_sql($$select block_user('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000003')$$) = '22023' as self_block_refused_ok;
+select unblock_user('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002');
+select count(*) = 0 as unblocked_ok from user_blocks;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003') = 'pending' as request_after_unblock_ok;
+rollback;
+
+\echo '128. friend_respond: tikai adresāts; svešs vai pats sūtītājs P0002; apstiprina ar responded_at; noraidīšana dzēš rindu; friend_remove atsauc'
+begin;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select pg_temp.try_msg($$select friend_respond('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000002', true)$$) = 'P0002 Pieprasījums nav atrasts' as stranger_refused_ok,
+       pg_temp.try_msg($$select friend_respond('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', true)$$) = 'P0002 Pieprasījums nav atrasts' as requester_refused_ok;
+select count(*) = 1 as still_pending_ok from friendships where status = 'pending';
+select friend_respond('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002', true);
+select count(*) = 1 as accepted_ok from friendships where status = 'accepted' and responded_at is not null;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004');
+select friend_respond('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000002', false);
+select count(*) = 0 as declined_deleted_ok from friendships where addressee_id = '00000000-0000-0000-0000-000000000004';
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005');
+select friend_remove('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005');
+select friend_remove('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002');
+select count(*) = 0 as removed_ok from friendships;
+rollback;
+
+\echo '129. Ātruma limits: 20 jauni pieprasījumi stundā der, 21. P0001 ar tekstu latviski; vecāki par stundu neskaitās'
+begin;
+insert into profiles (id, username)
+select ('19000000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid, 'draugs-' || n from generate_series(1, 21) n;
+select bool_and(friend_request('00000000-0000-0000-0000-000000000002', ('19000000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid) = 'pending') as twenty_ok
+from generate_series(1, 20) n;
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', '19000000-0000-0000-0000-000000000021')$$)
+       = 'P0001 Pārāk daudz draugu pieprasījumu. Pamēģini pēc stundas.' as twenty_first_refused_ok;
+update friendships set created_at = now() - interval '2 hours' where requester_id = '00000000-0000-0000-0000-000000000002';
+-- No v19b limits skaita žurnālu, tāpēc arī tā rindas kļūst vecākas par stundu.
+update friend_request_log set created_at = now() - interval '2 hours' where requester_id = '00000000-0000-0000-0000-000000000002';
+select friend_request('00000000-0000-0000-0000-000000000002', '19000000-0000-0000-0000-000000000021') = 'pending' as after_hour_ok;
+rollback;
+
+\echo '130. v19 rls: bloķētais neredz bloķētāja draugus; trešais redz citu accepted, bet ne pending; dalībnieks redz savu pending; user_blocks redz tikai bloķētājs; anon 42501'
+-- Lokāli auth shēmas nav. Maketi kā testā 109.
+begin;
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+grant usage on schema auth to anon, authenticated;
+create or replace function public.require_uid() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Vispirms ienāc';
+  end if;
+  return auth.uid();
+end $$;
+\ir migrations/20261208100100_v19_friends_rls.sql
+-- anna(2)-janis(3) un anna(2)-elza(4) accepted, karlis(5)->marta(6) pending, janis(3)-marta(6) accepted. anna bloķē edgaru(7).
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002');
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004');
+select friend_request('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000002');
+select friend_request('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000006');
+select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000006');
+select friend_request('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000003');
+select block_user('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007');
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000007', true);
+select count(*) filter (where '00000000-0000-0000-0000-000000000002' in (requester_id, addressee_id)) = 0 as blocked_sees_no_blocker_friends_ok,
+       count(*) = 1 as blocked_sees_unrelated_accepted_ok
+from friendships;
+select count(*) = 0 as blocked_sees_no_blocks_ok from user_blocks;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+select count(*) = 3 and count(*) filter (where status = 'pending') = 0 as third_sees_accepted_only_ok from friendships;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000006', true);
+select count(*) filter (where status = 'pending') = 1 as participant_sees_own_pending_ok from friendships;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+select count(*) = 1 as blocker_sees_own_block_ok from user_blocks;
+select pg_temp.try_sql($$select is_blocked_by('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007')$$) = '42501' as helper_not_callable_ok;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+select pg_temp.try_sql($$select 1 from friendships$$) = '42501' and pg_temp.try_sql($$select 1 from user_blocks$$) = '42501' as anon_denied_ok;
+reset role;
+rollback;
+
+\echo '131. v19 rls: tieša rakstīšana 42501; core funkcijas pārlūkam 42501; rpc_friend_respond svešam pieprasījumam P0002; rpc darbojas; anon rpc 42501'
+begin;
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+grant usage on schema auth to anon, authenticated;
+create or replace function public.require_uid() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Vispirms ienāc';
+  end if;
+  return auth.uid();
+end $$;
+\ir migrations/20261208100100_v19_friends_rls.sql
+select friend_request('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000006');
+create temp table r131 (label text, state text);
+grant insert, select on r131 to anon, authenticated;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+insert into r131 values
+  ('insert_accepted', pg_temp.try_sql($$insert into friendships (requester_id, addressee_id, status, responded_at) values ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000003', 'accepted', now())$$)),
+  ('update_status', pg_temp.try_sql($$update friendships set status = 'accepted', responded_at = now()$$)),
+  ('delete_rows', pg_temp.try_sql($$delete from friendships$$)),
+  ('insert_block', pg_temp.try_sql($$insert into user_blocks (blocker_id, blocked_id) values ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000003')$$)),
+  ('core_request', pg_temp.try_sql($$select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004')$$)),
+  ('core_respond', pg_temp.try_sql($$select friend_respond('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000005', true)$$)),
+  ('core_block', pg_temp.try_sql($$select block_user('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004')$$)),
+  ('rpc_respond_foreign', pg_temp.try_msg($$select rpc_friend_respond('00000000-0000-0000-0000-000000000005', true)$$));
+select rpc_friend_request('00000000-0000-0000-0000-000000000003') = 'pending' as rpc_request_ok;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
+select rpc_friend_respond('00000000-0000-0000-0000-000000000004', true);
+select count(*) = 1 as rpc_accept_ok from friendships where status = 'accepted';
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r131 values
+  ('anon_request', pg_temp.try_sql($$select rpc_friend_request('00000000-0000-0000-0000-000000000003')$$)),
+  ('anon_block', pg_temp.try_sql($$select rpc_block_user('00000000-0000-0000-0000-000000000003')$$));
+reset role;
+select bool_and(state = '42501') and count(*) = 9 as denied_42501_ok from r131 where label <> 'rpc_respond_foreign';
+select state = 'P0002 Pieprasījums nav atrasts' as rpc_respond_foreign_ok from r131 where label = 'rpc_respond_foreign';
+select (select status from friendships where requester_id = '00000000-0000-0000-0000-000000000005') = 'pending' as foreign_request_intact_ok,
+       (select count(*) from user_blocks) = 0 as no_blocks_ok;
+rollback;
+
+\echo '132. Profila dzēšana izdzēš draudzības un blokus (cascade, demo dzēšanai is_demo nav vajadzīgs)'
+begin;
+insert into profiles (id, username, is_demo) values ('00000000-0000-0000-0000-0000000000d2', 'demo-draugs', true);
+select friend_request('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-000000000002');
+select block_user('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-000000000003');
+select delete_demo_data() is not null as demo_deleted_ok;
+select (select count(*) from friendships) = 0 and (select count(*) from user_blocks) = 0 as cascade_ok;
+rollback;
+
+-- ============================================================
+-- v19b draugu drošība (supabase/migrations/20261208100200_v19b_friends_hardening_core.sql un _rls.sql)
+-- ============================================================
+\echo '133. v19b: adresāts bloķējis sūtītāju: friend_request atgriež pending, rindas nav, žurnālā viena rinda; otrreiz 24 h kļūda kā pēc noraidīšanas'
+begin;
+select block_user('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002') = 'pending' as silent_pending_ok;
+select count(*) = 0 as no_friendship_row_ok from friendships;
+select count(*) = 1 as logged_ok from friend_request_log
+where requester_id = '00000000-0000-0000-0000-000000000003' and addressee_id = '00000000-0000-0000-0000-000000000002';
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002')$$)
+       = 'P0001 Šim cilvēkam pieprasījumu varēsi sūtīt rīt.' as repeat_like_decline_ok;
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003')$$)
+       = 'P0002 Lietotājs nav atrasts' as blocker_still_error_ok;
+rollback;
+
+\echo '134. v19b: sūtīšana un atsaukšana pēc kārtas 20 cilvēkiem der, 21. sūtīšana P0001; žurnāla rindas vecākas par stundu neskaitās'
+begin;
+insert into profiles (id, username)
+select ('19b00000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid, 'draugs-b' || n from generate_series(1, 21) n;
+do $$
+begin
+  for n in 1..20 loop
+    if friend_request('00000000-0000-0000-0000-000000000002', ('19b00000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid) <> 'pending' then
+      raise exception 'loop % not pending', n;
+    end if;
+    perform friend_remove('00000000-0000-0000-0000-000000000002', ('19b00000-0000-0000-0000-0000000000' || lpad(n::text, 2, '0'))::uuid);
+  end loop;
+end $$;
+select count(*) = 0 as all_cancelled_ok from friendships where requester_id = '00000000-0000-0000-0000-000000000002';
+select count(*) = 20 as twenty_logged_ok from friend_request_log where requester_id = '00000000-0000-0000-0000-000000000002';
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', '19b00000-0000-0000-0000-000000000021')$$)
+       = 'P0001 Pārāk daudz draugu pieprasījumu. Pamēģini pēc stundas.' as twenty_first_refused_ok;
+update friend_request_log set created_at = now() - interval '2 hours' where requester_id = '00000000-0000-0000-0000-000000000002';
+select friend_request('00000000-0000-0000-0000-000000000002', '19b00000-0000-0000-0000-000000000021') = 'pending' as after_hour_ok;
+rollback;
+
+\echo '135. v19b: tam pašam adresātam reizi 24 h pēc noraidīšanas un atsaukšanas; pēc 24 h der; pēc apstiprinātas draudzības der uzreiz; rindas vecākas par 2 dienām dzēstas'
+begin;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select friend_respond('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002', false);
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003')$$)
+       = 'P0001 Šim cilvēkam pieprasījumu varēsi sūtīt rīt.' as after_decline_refused_ok;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004');
+select friend_remove('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004');
+select pg_temp.try_msg($$select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004')$$)
+       = 'P0001 Šim cilvēkam pieprasījumu varēsi sūtīt rīt.' as after_cancel_refused_ok;
+update friend_request_log set created_at = now() - interval '25 hours' where addressee_id = '00000000-0000-0000-0000-000000000003';
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003') = 'pending' as after_day_ok;
+select friend_request('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000006');
+select friend_respond('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000005', true);
+select friend_remove('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000005');
+select friend_request('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000006') = 'pending' as after_accepted_ok;
+insert into friend_request_log (requester_id, addressee_id, created_at)
+values ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', now() - interval '3 days');
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000006');
+select count(*) = 0 as old_rows_cleaned_ok from friend_request_log where created_at < now() - interval '2 days';
+rollback;
+
+\echo '136. v19b rls: friend_request_log lietotājam un anon 42501; public.vaibo_friendship_visible nav, private versija anon nav; politika joprojām slēpj bloķētāja draugus; core funkcijas authenticated 42501'
+begin;
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+grant usage on schema auth to anon, authenticated;
+create or replace function public.require_uid() returns uuid
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Vispirms ienāc';
+  end if;
+  return auth.uid();
+end $$;
+\ir migrations/20261208100100_v19_friends_rls.sql
+\ir migrations/20261208100300_v19b_friends_hardening_rls.sql
+select to_regprocedure('public.vaibo_friendship_visible(uuid, uuid)') is null as public_helper_dropped_ok,
+       to_regprocedure('private.vaibo_friendship_visible(uuid, uuid)') is not null as private_helper_ok,
+       not has_function_privilege('anon', 'private.vaibo_friendship_visible(uuid, uuid)', 'execute') as anon_no_helper_ok,
+       not has_schema_privilege('anon', 'private', 'usage') as anon_no_private_schema_ok,
+       not has_table_privilege('authenticated', 'friend_request_log', 'select') as no_log_grant_ok,
+       (select relrowsecurity from pg_class where oid = 'friend_request_log'::regclass) as log_rls_on_ok,
+       (select count(*) = 0 from pg_policies where tablename = 'friend_request_log') as log_no_policies_ok;
+select friend_request('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003');
+select friend_request('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002');
+select block_user('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007');
+create temp table r136 (label text, state text);
+grant insert, select on r136 to anon, authenticated;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000007', true);
+select count(*) = 0 as blocked_sees_no_blocker_friends_ok from friendships;
+insert into r136 values
+  ('log_read', pg_temp.try_sql($$select 1 from friend_request_log$$)),
+  ('log_insert', pg_temp.try_sql($$insert into friend_request_log (requester_id, addressee_id) values ('00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000002')$$)),
+  ('log_delete', pg_temp.try_sql($$delete from friend_request_log$$)),
+  ('core_request', pg_temp.try_sql($$select friend_request('00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000004')$$)),
+  ('core_log_accept', pg_temp.try_sql($$select vaibo_log_accept('00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000004')$$));
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+select count(*) = 1 as third_sees_accepted_ok from friendships;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r136 values
+  ('anon_log_read', pg_temp.try_sql($$select 1 from friend_request_log$$)),
+  ('anon_core_request', pg_temp.try_sql($$select friend_request('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000003')$$)),
+  ('anon_helper', pg_temp.try_sql($$select private.vaibo_friendship_visible('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002')$$));
+reset role;
+select bool_and(state = '42501') and count(*) = 8 as denied_42501_ok from r136;
+select count(*) = 1 as log_untouched_ok from friend_request_log;
+rollback;

@@ -446,3 +446,38 @@ Izdzēsts ieraksts paliek datubāzē. To neredz biedri un viesi, bet globālais 
 - 55. attēls. Logs "Dzēst tēmu?" datorā, 1440 px (`atteli/55-dzest-temu-1440.png`).
 - 56. attēls. Ziņojums `/admin` ar pogām "Dzēst tēmu" un "Noraidīt ziņojumu", 390 px (`atteli/56-admin-zinojums-390.png`).
 - 57. attēls. Tas pats datorā, 1440 px (`atteli/57-admin-zinojums-1440.png`).
+
+## 14. Meklēšana un draugi
+
+### Ko tas dod lietotājam
+Ienācis lietotājs cita lietotāja profilā redz pogu "Pievienot draugu". Pēc tās poga kļūst par uzrakstu "Pieprasījums nosūtīts" ar pogu "Atsaukt". Otrs lietotājs pieprasījumu redz jaunajā lapā `/draugi` un var to pieņemt vai noraidīt. Ja abi viens otram nosūta pieprasījumu, tie kļūst par draugiem uzreiz. Draugu profilā ir pogas "Draugi" un "Noņemt no draugiem". Profilā redzams arī šī cilvēka draugu saraksts ar saitēm uz viņu vākiem.
+
+Lapā `/draugi` ir trīs daļas: draugi ar zaļu punktu tiem, kas šobrīd ir tiešsaistē, pieprasījumi (ienākošie un paša nosūtītie) un bloķētie. Katrā profilā ir poga "Bloķēt" ar apstiprinājumu. Bloķēšana uzreiz noņem draudzību. Bloķētais lietotājs vairs neredz bloķētāja draugu sarakstu un nevar nosūtīt pieprasījumu. Kļūdas teksts viņam ir tāds pats kā neesošam lietotājam, tāpēc viņš neuzzina, ka ir bloķēts. Bloķēšanu var atcelt lapā `/draugi`.
+
+Meklēšana atveras ar Cmd+K vai Ctrl+K jebkurā lietotnes lapā, ar lupas pogu grupu joslā un ar pogu "Meklēt" telefona apakšējā joslā. Tā meklē cilvēkus pēc segvārda, grupas, foruma tēmas un pasākumus, katram veidam līdz 5 rezultātiem. Rezultātus izvēlas ar bultiņām, Enter atver, Esc aizver. Viesis meklē tikai publiskās grupās, tēmās un pasākumos, cilvēkus viņš neredz.
+
+### Kā tas uzbūvēts
+- Migrācija v19 (`supabase/migrations/20261208100000_v19_friends_core.sql` un `..._rls.sql`): tabula `friendships` (pieprasītājs, adresāts, statuss `pending` vai `accepted`, laiki) ar unikālu indeksu pārim neatkarīgi no virziena un tabula `user_blocks`. Trigeris `guard_friendship` aizliedz draudzības rindu starp bloķētiem lietotājiem arī ar servisa atslēgu. Abu profilu rindas tiek bloķētas (`FOR UPDATE`), lai divi pretēji pieprasījumi vienlaikus neizveido divas rindas.
+- Funkcijas `rpc_friend_request`, `rpc_friend_respond`, `rpc_friend_remove`, `rpc_block_user` un `rpc_unblock_user`. Tiešas rakstīšanas tiesību pārlūkam nav. Migrācija v19b (`20261208100200_v19b_friends_hardening_core.sql` un `..._rls.sql`) pēc drošības audita pievieno žurnālu `friend_request_log`: pieprasījumu skaits ir ierobežots ar 20 stundā arī tad, ja tos atsauc, un tam pašam cilvēkam var sūtīt vienu pieprasījumu 24 stundās. Ja adresāts sūtītāju bloķējis, funkcija atbild tāpat kā parasti un neko neieraksta.
+- RLS: draudzības dalībnieki redz savas rindas. Citi ienākuši lietotāji redz tikai apstiprinātas draudzības, un tikai tad, ja neviena puse viņu nav bloķējusi (`vaibo_friendship_visible`). Bloķējumu sarakstu redz tikai bloķētājs. Viesis neredz neko.
+- `lib/actions/friends.ts` (5 servera darbības ar uuid pārbaudi), `lib/data/friends.ts` (saraksti un attiecība ar vienu profilu), `lib/actions/search.ts` (garums līdz 60 zīmēm, `%` un `_` aizsargāti, RLS nosaka, ko lietotājs redz).
+- Klātbūtne: `components/presence/OnlinePresence.tsx` pievienojas Supabase Realtime kanālam `presence:online` ar lietotāja ID un nodod tiešsaistes sarakstu draugu lapai.
+- Saskarne: `app/(app)/draugi/page.tsx`, `components/friends/FriendControls.tsx` un `FriendsPanels.tsx`, `components/search/SearchPalette.tsx` un `SearchButton.tsx`. Grupu joslā un telefona joslā pievienotas pogas, izkārtojums nav mainīts.
+- Demo: `npm run demo:friends` izveido 80 draudzības un 2 pieprasījumus starp 40 demo lietotājiem. Katram ir vismaz 4 draugi.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 9 (meklēšana, draugu pieprasījums, pieņemšana, noņemšana, bloķēšana, draugu saraksts ar klātbūtni). Klienta kartīte TL-E0EBB431: relācijas starp biedriem. `CLAUDE.md`: lietotāji ir nepilngadīgi, tāpēc draudzība ir abpusēja un bloķēšana uzreiz slēdz piekļuvi. Draudzība ir pamats punktam 9a, jo privātās ziņas būs tikai starp apstiprinātiem draugiem.
+
+### Kā tas pārbaudīts
+- `e2e/draugi.spec.ts` ar diviem lietotājiem: A nosūta pieprasījumu no B profila, B to pieņem lapā `/draugi`, abi redz viens otru draugos. A bloķē B, B vairs neredz A draugu sarakstu un nevar nosūtīt pieprasījumu. Cmd+K atrod B pēc segvārda, un Enter atver profilu.
+- `supabase/test.sql` testi 122 līdz 136: pieprasījums, abpusējs pieprasījums, pieprasījums sev, dubults pāris, bloķēšana abos virzienos, bloķēšana noņem draudzību, atbild tikai adresāts, 21. pieprasījums stundā, bloķēts lietotājs neredz bloķētāja draugus (130. tests), tieša rakstīšana aizliegta, profila dzēšana dzēš rindas, bloķētajam klusa atbilde (133), "nosūta, atsauc" cikls apstājas pie 21. pieprasījuma (134), 24 stundu noteikums (135), žurnāls lietotājam nav lasāms (136).
+- `npm run db:attack` 20 jauni mēģinājumi (`scripts/attack/cases-friends.ts`), kopā 360, visi atteikti.
+- Aģents `drosibas-audits`: 0 kritisku, 3 augsti un 1 vidējs (izlaboti ar v19b), 4 zemi (2 izlaboti, 2 aprakstīti `drosiba.md` sadaļā "Cikls 22"). Aģents `tekstu-redaktors` pārrakstīja 3 tekstus. Aģents `dizaina-qa` atrada 8 defektus, 7 izlaboti (bezsaistes avatāra kontrasts, tiešsaistes punkts, aizvēršanas poga un iebraukšana meklēšanas logam, avatāri rezultātos, "Noņemt no draugiem" ar apstiprinājumu, tukšie stāvokļi). Atstāts: "Noņemt" un "Bloķēt" profilā vienā izvēlnē.
+
+### Attēli
+- 58. attēls. Lapa "Draugi" telefonā, 390 px (`atteli/58-draugi-390.png`).
+- 59. attēls. Lapa "Draugi" datorā, 1440 px (`atteli/59-draugi-1440.png`).
+- 60. attēls. Profils ar draugu pogām telefonā, 390 px (`atteli/60-profils-390.png`).
+- 61. attēls. Profils ar draugu pogām un draugu sarakstu datorā, 1440 px (`atteli/61-profils-1440.png`).
+- 62. attēls. Meklēšanas logs telefonā, 390 px (`atteli/62-meklesana-390.png`).
+- 63. attēls. Meklēšanas logs pēc Cmd+K datorā, 1440 px (`atteli/63-meklesana-1440.png`).

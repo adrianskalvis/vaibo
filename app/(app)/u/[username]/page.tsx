@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fire, Lightning, Sparkle, UserCircle } from "@phosphor-icons/react/dist/ssr";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -14,6 +15,8 @@ import { stickerSrc } from "@/lib/stickers";
 import { getMe } from "@/lib/data/me";
 import { getCover, getLevel, getOwnedStickers, getProfileByUsername } from "@/lib/data/profile";
 import { getShips } from "@/lib/data/ships";
+import { getFriendsOf, getRelation } from "@/lib/data/friends";
+import { FriendControls } from "@/components/friends/FriendControls";
 import { signOut } from "@/lib/actions/auth";
 
 export async function generateMetadata({ params }: PageProps<"/u/[username]">): Promise<Metadata> {
@@ -49,7 +52,14 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   }
   if (!profile) notFound();
   const isMe = me.id === profile.id;
-  const [cover, owned, level, ships] = await Promise.all([getCover(profile.id), getOwnedStickers(profile.id), getLevel(profile.id), getShips({ limit: 60 })]);
+  const [cover, owned, level, ships, friends, relation] = await Promise.all([
+    getCover(profile.id),
+    getOwnedStickers(profile.id),
+    getLevel(profile.id),
+    getShips({ limit: 60 }),
+    getFriendsOf(profile.id),
+    getRelation(profile.id),
+  ]);
   const isPlus = Boolean(profile.plus_until && new Date(profile.plus_until) > new Date());
   const theirShips = ships.filter((s) => s.author === profile.username);
 
@@ -80,6 +90,11 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
             {profile.bio && <p className="mt-1 text-muted">{profile.bio}</p>}
           </div>
           {!isMe && <ReportButton targetType="profile" targetId={profile.id} />}
+          {!isMe && (
+            <div className="w-full">
+              <FriendControls userId={profile.id} username={profile.username} relation={relation} />
+            </div>
+          )}
         </section>
 
         <dl className="mt-5 grid grid-cols-3 gap-2">
@@ -146,6 +161,22 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               {theirShips.map((s) => (
                 <li key={s.id} className="flex">
                   <ShipCard ship={s} className="w-full" />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {friends.length > 0 && (
+          <section className="mt-8">
+            <h2 className="mb-3 font-display text-xl font-bold">Draugi ({friends.length})</h2>
+            <ul className="flex flex-wrap gap-2">
+              {friends.map((f) => (
+                <li key={f.id}>
+                  <Link href={`/u/${f.username}`} className="flex min-h-11 items-center gap-2 rounded-[12px] bg-surface py-1.5 pr-3 pl-1.5 text-sm font-semibold hover:bg-raised">
+                    <Avatar name={f.username} src={f.avatar_url} userId={f.id} size={28} />
+                    {f.username}
+                  </Link>
                 </li>
               ))}
             </ul>

@@ -15,6 +15,7 @@
     "demo:gifs": "tsx scripts/demo/seed-gifs.ts",
     "demo:files": "tsx scripts/demo/seed-files.ts",
     "demo:avatars": "tsx scripts/demo/seed-avatars.ts",
+    "demo:friends": "tsx scripts/demo/seed-friends.ts",
     "test:e2e": "playwright test",
     "screens": "tsx scripts/screens.ts",
     "test:cleanup": "tsx scripts/test-cleanup.ts",

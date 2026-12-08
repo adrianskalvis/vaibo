@@ -271,3 +271,34 @@ Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus pu
 - Zems. Izdzēstai tēmai administrators `/admin` redz tikai virsrakstu, teksta priekšskatījuma nav.
 - `moderation_archive` rindas glabājas, kamēr ziņa ir datubāzē (v18c ārējā atslēga ar `on delete cascade`). Vajag tīrīšanu pēc 90 dienām, ja par ziņu nav atvērta ziņojuma.
 - Lomu gājienā viesim `/admin` reizēm parādās React izstrādes kļūda `performance.measure` ar negatīvu laiku. Tā ir tikai `next dev`, tests to ignorē tikai 404 lapām.
+
+## Cikls 22 (08.12., no 06:46): draugi un meklēšana (BACKLOG punkts 9)
+
+### Kas aizsargāts
+- `friendships` un `user_blocks` pārlūks nevar rakstīt tieši. Visas izmaiņas iet caur `rpc_friend_request`, `rpc_friend_respond`, `rpc_friend_remove`, `rpc_block_user` un `rpc_unblock_user`.
+- Trigeris `guard_friendship` neļauj izveidot draudzību starp bloķētiem lietotājiem arī ar servisa atslēgu. Abu profilu rindas tiek bloķētas, lai divi pretēji pieprasījumi neizveido divas rindas.
+- Citu draudzības redz tikai apstiprinātas un tikai tad, ja neviena puse skatītāju nav bloķējusi. Bloķējumus redz tikai bloķētājs. Viesis neredz neko. Abas tabulas nav Realtime publikācijā.
+- Meklēšana atgriež tikai `id`, `username` un avatāru. Vaicājums ir līdz 60 zīmēm, `%`, `_`, `\` un `*` ir aizsargāti. Viesis cilvēkus nemeklē.
+
+### Audits (`drosibas-audits`)
+0 kritisku, 3 augsti, 1 vidējs, 4 zemi. Augstie un vidējais izlaboti ar migrāciju v19b, divi zemie kodā.
+
+| Smagums | Problēma | Labojums |
+| --- | --- | --- |
+| Augsts | `vaibo_friendship_visible` bija izsaucama kā `/rest/v1/rpc/...` un atklāja, vai upuris tevi bloķējis. | Funkcija pārcelta uz shēmu `private`, ko PostgREST nerāda (v19b). |
+| Augsts | Bloķētais uz "Pievienot draugu" saņēma "Lietotājs nav atrasts", lai gan profils atveras. | Bloķētajam funkcija atbild `pending` un neko neieraksta, kā noraidījumam (v19b, tests 133). |
+| Augsts | Limits 20 stundā skaitīja esošās rindas, tāpēc "nosūta, atsauc" cikls to apgāja. | Tabula `friend_request_log` bez lietotāju tiesībām. Limits skaita žurnālu, tam pašam cilvēkam viens pieprasījums 24 stundās (v19b, testi 134 un 135). |
+| Vidējs | Iekšējām funkcijām `friend_request(p_me, ...)` tiesības noņemtas tikai `public`. | v19b noņem izpildes tiesības arī `anon` un `authenticated`. |
+| Zems | PostgREST `ilike` uztver `*` kā `%`. | `lib/actions/search.ts` aizsargā arī `*`. |
+| Zems | `.or()` filtrā ID ievietots tekstā. | `lib/data/friends.ts` pirms tam pārbauda uuid formātu. |
+
+### Pārbaudes
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:test` | 136 testi, jauni 122 līdz 136, 0 kļūdu |
+| `npm run db:attack` | 360 mēģinājumi, visi atteikti, jauni 20 (`scripts/attack/cases-friends.ts`) |
+| `e2e/draugi.spec.ts` | pieprasījums, pieņemšana, bloķēšana, Cmd+K ar diviem lietotājiem |
+
+### Atstāts
+- Zems. Bloķētais redz 0 draugu, bet viņa otrs konts redz visus. No tā var nojaust bloku. Risinājums būtu rādīt draugu sarakstu tikai draugiem, to izlems punktā 9b ar privātuma iestatījumiem.
+- Zems. Pēc klusā `pending` bloķētais pēc pārlādes atkal redz "Pievienot draugu". Tas izskatās kā noraidījums.

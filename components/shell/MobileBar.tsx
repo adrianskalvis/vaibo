@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { CalendarCheck, Compass, SquaresFour, UserCircle } from "@phosphor-icons/react";
+import { CalendarCheck, Compass, MagnifyingGlass, SquaresFour, UserCircle } from "@phosphor-icons/react";
+import { OPEN_SEARCH_EVENT } from "@/components/search/SearchPalette";
 import { Sheet } from "@/components/ui/Sheet";
 import { cx } from "@/lib/cx";
 
@@ -13,7 +14,7 @@ interface MobileBarProps {
   groupsPanel: ReactNode;
 }
 
-// 390 px: apakšējā josla ar 4 vietām. "Grupas" atver kanālus kā Sheet no apakšas.
+// 390 px: apakšējā josla ar 5 vietām. "Grupas" atver kanālus kā Sheet no apakšas.
 export function MobileBar({ profileHref, groupsPanel }: MobileBarProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -35,6 +36,10 @@ export function MobileBar({ profileHref, groupsPanel }: MobileBarProps) {
           <Compass weight="fill" size={24} aria-hidden />
           Atrast
         </Link>
+        <button onClick={() => window.dispatchEvent(new Event(OPEN_SEARCH_EVENT))} className={cx(item, "text-muted")}>
+          <MagnifyingGlass weight="bold" size={24} aria-hidden />
+          Meklēt
+        </button>
         <Link href="/mani-pasakumi" className={cx(item, tone(pathname.startsWith("/mani-pasakumi")))}>
           <CalendarCheck weight="fill" size={24} aria-hidden />
           Pasākumi

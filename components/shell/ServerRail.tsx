@@ -1,4 +1,5 @@
-import { Compass, Gift, Plus, ShieldCheck, SignIn, Sparkle, UserCircle } from "@phosphor-icons/react/dist/ssr";
+import { Compass, Gift, MagnifyingGlass, Plus, ShieldCheck, SignIn, Sparkle, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr";
+import { SearchButton } from "@/components/search/SearchButton";
 import { RailLink } from "@/components/shell/RailLink";
 import { ClubRail } from "@/components/shell/rail/ClubRail";
 import type { RailClub } from "@/components/shell/rail/types";
@@ -14,13 +15,18 @@ interface ServerRailProps {
 
 const roundTile = "grid size-12 place-items-center rounded-[20px] bg-surface transition-[border-radius,background-color,color] duration-200";
 
-// Grupu josla kreisajā malā: tavas grupas (velkamas, ar mapēm), meklēšana, "+". Apakšā balvas, Vaibo+ un profils.
+// Grupu josla kreisajā malā: tavas grupas (velkamas, ar mapēm), meklēšana, "+". Apakšā draugi, balvas, Vaibo+ un profils.
 export function ServerRail({ clubs, layout, guest, username, isAdmin }: ServerRailProps) {
   return (
     <nav aria-label="Grupas" className="flex h-full w-[72px] flex-col items-center overflow-y-auto bg-bg py-3 thin-scroll">
       {clubs.length > 0 && <ClubRail key={clubs.map((c) => c.id).join()} clubs={clubs} initial={layout} />}
       <ul className={clubs.length > 0 ? "mt-2 flex w-full flex-col gap-2" : "flex w-full flex-col gap-2"}>
         {clubs.length > 0 && <li className="mx-auto my-1 h-0.5 w-8 rounded-full bg-raised" aria-hidden />}
+        <li className="flex justify-center">
+          <SearchButton className={`${roundTile} text-muted hover:rounded-[14px] hover:bg-raised hover:text-text`}>
+            <MagnifyingGlass weight="bold" size={22} />
+          </SearchButton>
+        </li>
         <RailLink href="/atklat" match="/atklat" label="Atrast grupas">
           <span className={`${roundTile} text-[var(--zale-ink)] hover:bg-zale hover:text-on-color`}>
             <Compass weight="fill" size={24} />
@@ -41,6 +47,13 @@ export function ServerRail({ clubs, layout, guest, username, isAdmin }: ServerRa
         )}
       </ul>
       <ul className="mt-auto flex w-full flex-col gap-2 pt-4">
+        {!guest && (
+          <RailLink href="/draugi" match="/draugi" label="Draugi">
+            <span className={`${roundTile} text-[var(--debess-ink)] hover:bg-debess hover:text-on-color`}>
+              <UsersThree weight="fill" size={22} />
+            </span>
+          </RailLink>
+        )}
         <RailLink href="/balvas" match="/balvas" label="Balvas">
           <span className={`${roundTile} text-[var(--saule-ink)] hover:bg-saule hover:text-on-color`}>
             <Gift weight="fill" size={22} />

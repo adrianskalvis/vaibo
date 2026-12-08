@@ -16,6 +16,7 @@ import { cleanupFilesFixture, filesAttempts, type FilesCreated } from "./attack/
 import { avatarsAttempts, cleanupAvatarsFixture, type AvatarsCreated } from "./attack/cases-avatars";
 import { railAttempts } from "./attack/cases-rail";
 import { softDeleteAttempts } from "./attack/cases-softdelete";
+import { friendsAttempts } from "./attack/cases-friends";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -82,6 +83,8 @@ async function main(): Promise<number> {
       // Mīkstā dzēšana (v18): dzēš tikai rpc_delete_*, izdzēsto neredz, ziņojumus izskata tikai globālais administrators.
       // Pirms emoji cikla: viens emoji mēģinājums uz izdzēstas tēmas.
       ...(await softDeleteAttempts(fixture)),
+      // Draugi (v19): raksta tikai rpc, pending redz tikai dalībnieki, bloķētais neredz bloķētāja draugus.
+      ...(await friendsAttempts(fixture, created)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.
       ...emojiAttempts(fixture),
       // Ziņojumu un grupu plūdi atstāj rindas, tāpēc pašās beigās.

@@ -267,6 +267,19 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 13. nodaļa, attēli no 54 līdz 57, `drosiba.md` sadaļa "Cikls 21".
 - Adrianam nekas jauns nav jādara.
 
+### Cikls 22 (no 06:46 līdz 07:30): punkts 9, meklēšana un draugi
+- Cmd+K vai Ctrl+K, lupa grupu joslā un "Meklēt" telefona joslā atver meklēšanu: cilvēki, grupas, tēmas, pasākumi, katram līdz 5. Viesis meklē tikai publisko saturu, cilvēkus neredz.
+- Profilā "Pievienot draugu", "Atsaukt", "Pieņemt", "Noraidīt", "Noņemt no draugiem" (ar apstiprinājumu), "Bloķēt" (ar apstiprinājumu) un profila draugu saraksts. Lapa `/draugi`: draugi ar tiešsaistes punktu (Realtime kanāls `presence:online`), pieprasījumi, bloķētie.
+- Migrācija v19: `friendships`, `user_blocks`, 5 `rpc_*`, trigeris pret draudzību ar bloķētu. Migrācija v19b pēc audita: palīgfunkcija shēmā `private`, `friend_request_log` limitam 20 stundā un 24 h noteikumam, bloķētajam klusa atbilde. Abas uzliktas Supabase.
+- Demo: `npm run demo:friends`, 80 draudzības un 2 pieprasījumi, katram no 40 demo lietotājiem vismaz 4 draugi.
+- `drosibas-audits` 0 kritisku, 3 augsti, 1 vidējs, 4 zemi. Augstie, vidējais un 2 zemie izlaboti, 2 zemie `drosiba.md`. `tekstu-redaktors` 3 teksti. `dizaina-qa` 8 defekti, 7 izlaboti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 64 no 64, `npm run db:test` 136 testi 0 kļūdu, `npm run db:attack` 360 no 360, `npm run test:e2e` 28 testi: pilnā palaišanā 26, pēc atkārtojuma `flow.spec.ts`, `draugi.spec.ts` un `lomas.spec.ts` zaļi.
+- Neizdevās pirmajā reizē: pilnajā e2e krita `flow.spec.ts` un `lomas.spec.ts`, jo v19b aģents tajā pašā laikā palaida otru Playwright ar kopīgu `test-results` un tīrīšanu. DB tests 129 vecināja `friendships`, bet v19b limits skaita žurnālu: tests papildināts ar žurnāla vecināšanu. `lomas.spec.ts` administratoram atrada 5 px horizontālu ritjoslu foruma tēmā 390 px (atbildes rindā "Dzēst" un "Ziņot" blakus garam segvārdam): segvārds tagad saīsinās.
+- Lēmums: "Uzaicināt draugu" grupā un pasākumā pārcelts uz jaunu punktu 9c, jo cikls beidzās 07:39. Spēles meklēšanā nav, jo spēļu vēl nav.
+- Lēmums: draugu sarakstu redz visi ienākušie, izņemot bloķētos. Ierobežojumu "tikai draugiem" izlems punktā 9b ar privātuma iestatījumiem.
+- Dokumentācija: `IZMAINAS.md` 14. nodaļa, attēli 58 līdz 63, `drosiba.md` sadaļa "Cikls 22". Ekrānuzņēmumi `docs/screens/draugi/`.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
