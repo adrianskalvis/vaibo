@@ -171,6 +171,27 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Atstāts: kanāla nosaukums 1440 px galvenē saīsinās līdz "ča…", kad blakus ir garš uzdevuma nosaukums (nav GIF kods). Ātruma ierobežojums ir katras instances atmiņā.
 - Dokumentācija: `IZMAINAS.md` 6. nodaļa, attēli no 21 līdz 26, `drosiba.md` sadaļa "Cikls 5".
 
+### Cikls 6 (no 01:32 līdz 01:44, pabeigts ciklā 7): kļūdu un drošības cikls (BACKLOG K)
+- Cikls 6 beidzās pēc 11 minūtēm ar nepabeigtiem fona aģentiem. Darbu (migrācija v13, ļauni ievaddati, lomu gājiens) cikla 7 sākumā pabeidza atsevišķs aģents un tas ir atsevišķā commit `1733445`.
+- Migrācija v13: `vaibo_text_ok` un `vaibo_https_url_ok` CHECK noteikumi 8 tabulās, šaurākas kolonnu tiesības, pasākumus veido tikai administrators savā vārdā. Uzlikta Supabase, sausā palaišana atrada 0 rindu, kas pārkāptu jaunos noteikumus.
+- Atrasts un izlabots: globālais administrators privātā grupā redzēja "Saturu redz tikai biedri." (`getClub`). Avatārs, kas nav `https`, vairs nebloķē konta izveidi. Forma un datubāze tagad skaita garumu vienādi (`lib/text-input.ts`).
+- `db-apply` pieņem `--only <fails>`, lai var uzlikt vienu migrāciju.
+- Pārbaudes: `db:test` 95 testi 0 kļūdu, `db:attack` 257 no 257, `e2e/lomas.spec.ts` 5 no 5.
+
+### Cikls 7 (no 01:44 līdz 02:40): punkts 5, faili un kods
+- Faili čatā, foruma atbildē un jaunā tēmā: saspraude, vilkšana, ielīmēšana no starpliktuves. Līdz 10 MB, 8 tipi (attēli, PDF, ZIP, JSON, teksts ar 31 koda paplašinājumu). Attēlu pārlūks pārkodē caur `canvas` bez EXIF. Serveris tipu nosaka pēc baitiem un atsaka attēlus ar metadatiem.
+- Supabase Storage privāts spainis `attachments`, parakstītas saites uz 6 stundām. Migrācijas v14 (core un rls) uzliktas Supabase pēc v13 (secība svarīga: v13 pārraksta `comments` tiesības).
+- Koda bloki: ielīmēts kods kļūst par ```valoda bloku, ziņā izcelts ar `highlight.js` (13 valodas, ielādējas tikai, kad vajag) un pogu "Kopēt".
+- Demo: 16 faili (9 koda faili, 7 attēli, uzzīmēti ar kodu) un 9 ziņas ar koda blokiem 9 čatos (`npm run demo:files`, arī `demo:seed` beigās).
+- `drosibas-audits`: 0 kritisku, 2 augsti (izlaboti: izdzēstas ziņas atjaunošana ar `deleted_at = null`, kas bija jau pirms failiem; diennakts limits 60 faili un 200 MB), 4 vidēji (3 izlaboti). `dizaina-qa` 7 defekti, 6 izlaboti (attēls tika apgriezts 390 px kolonnā, poga "Noņemt failu" saplūda ar kartīti, ikonu svars, gaišā koda fona krāsa, atkāpe, poga "Atcelt atbildi" 28 px). `tekstu-redaktors` 16 teksti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 33 no 33, `npm run test:e2e` 14 no 14, `npm run db:test` 100 testi 0 kļūdu (96 līdz 100 jauni), `npm run db:attack` 273 no 273.
+- Neizdevās pirmajā reizē: `main.py` Storage atteica, jo supabase-js sūta faila paša tipu (`text/x-python`), ne `contentType`. Tagad augšupielādē Blob ar atļauto tipu.
+- Lēmums: viens fails vienai ziņai, tēmai vai atbildei. Vaibo+ 50 MB vēl nav (punkts 7).
+- Lēmums: ziņa, kurā bija tikai fails, pēc faila rindas dzēšanas kļūst par izdzēstu ziņu. Atbilde saka "Fails izdzēsts.".
+- Nākamais solis: Storage objekti paliek pēc ziņas, grupas vai konta dzēšanas un nepievienoti melnraksti paliek. Vajag periodisku tīrīšanu ar servisa atslēgu (Vercel Cron vai GitHub Actions).
+- Dokumentācija: `IZMAINAS.md` 7. un 8. nodaļa, attēli no 27 līdz 32, `drosiba.md` sadaļa "Cikls 7".
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

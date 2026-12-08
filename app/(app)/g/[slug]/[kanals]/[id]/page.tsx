@@ -9,6 +9,8 @@ import { VoteButtons } from "@/components/forum/VoteButtons";
 import { CommentForm } from "@/components/forum/CommentForm";
 import { EmojiReactions } from "@/components/emoji/EmojiReactions";
 import { GifImage } from "@/components/gif/GifImage";
+import { AttachmentView } from "@/components/files/AttachmentView";
+import { RichText } from "@/components/code/RichText";
 import { RegisterPanel } from "@/components/events/RegisterPanel";
 import { ReportButton } from "@/components/ReportButton";
 import { Avatar } from "@/components/ui/Avatar";
@@ -61,7 +63,8 @@ export default async function DetailPage({ params }: PageProps<"/g/[slug]/[kanal
 async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | null }) {
   const data = await getTopic(id);
   if (!data || data.post.club_id !== club.id) notFound();
-  const { post, comments, reactions, gifs } = data;
+  const { post, comments, reactions, gifs, attachments } = data;
+  const postFile = post.attachment_id ? attachments[post.attachment_id] : undefined;
   const postGif = post.gif_id ? gifs[post.gif_id] : undefined;
   const canWrite = Boolean(me && club.isMember);
   const path = `/g/${club.slug}/forums/${post.id}`;
@@ -78,8 +81,9 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
             {timeAgo(post.created_at)}
           </p>
           <h1 className="mt-2 font-display text-2xl leading-tight font-extrabold md:text-3xl">{post.title}</h1>
-          <p className="mt-3 whitespace-pre-wrap break-words">{post.body}</p>
+          <RichText text={post.body} className="mt-3" />
           {postGif && <GifImage gif={postGif} className="mt-3" />}
+          {postFile && <AttachmentView attachment={postFile} />}
           <EmojiReactions kind="post" targetId={post.id} initial={reactions.post} canReact={canWrite} />
           <div className="mt-4 flex flex-wrap items-center gap-1.5">
             {(post.tags ?? []).map((t: string) => (
@@ -108,15 +112,16 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
               <span className="flex-1" />
               {me && <ReportButton targetType="comment" targetId={c.id} compact />}
             </p>
-            {c.body && <p className="mt-2 whitespace-pre-wrap break-words">{c.body}</p>}
+            {c.body && <RichText text={c.body} className="mt-2" />}
             {c.gif_id && gifs[c.gif_id] && <GifImage gif={gifs[c.gif_id]} className="mt-2" />}
+            {c.attachment_id && attachments[c.attachment_id] && <AttachmentView attachment={attachments[c.attachment_id]} />}
             <EmojiReactions kind="comment" targetId={c.id} initial={reactions.comments[c.id] ?? []} canReact={canWrite} />
           </li>
         ))}
       </ol>
       <div className="mt-4">
         {canWrite ? (
-          <CommentForm postId={post.id} path={path} />
+          <CommentForm postId={post.id} clubId={club.id} path={path} />
         ) : me ? (
           <p className="rounded-[20px] bg-surface p-4 text-sm text-muted">Atbildēt var grupas biedri. Spied &quot;Iekšā&quot; grupas joslā.</p>
         ) : (

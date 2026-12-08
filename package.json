@@ -13,16 +13,18 @@
     "demo:seed": "tsx scripts/demo-seed.ts",
     "demo:reset": "tsx scripts/demo-reset.ts",
     "demo:gifs": "tsx scripts/demo/seed-gifs.ts",
+    "demo:files": "tsx scripts/demo/seed-files.ts",
     "test:e2e": "playwright test",
     "screens": "tsx scripts/screens.ts",
     "test:cleanup": "tsx scripts/test-cleanup.ts",
     "db:attack": "tsx scripts/rls-attack.ts",
-    "test:unit": "tsx --test lib/emoji/index.test.ts lib/giphy-parse.test.ts"
+    "test:unit": "tsx --test lib/files/inspect.test.ts lib/emoji/index.test.ts lib/giphy-parse.test.ts lib/code/fence.test.ts lib/text-input.test.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "highlight.js": "^11.12.0",
     "motion": "^15.0.1",
     "next": "16.5.1",
     "react": "19.3.1",

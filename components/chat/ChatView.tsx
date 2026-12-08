@@ -10,6 +10,9 @@ import { SearchPanel } from "@/components/chat/SearchPanel";
 import { Composer, type SentMessage } from "@/components/chat/Composer";
 import { StickerGrid } from "@/components/chat/StickerGrid";
 import { GifImage } from "@/components/gif/GifImage";
+import { AttachmentView } from "@/components/files/AttachmentView";
+import { RichText } from "@/components/code/RichText";
+import { ATTACHMENT_COLUMNS, signAttachments, type Attachment } from "@/lib/files/attachment";
 import { EmojiSheet } from "@/components/emoji/EmojiPicker";
 import { EmojiChip, countEmoji } from "@/components/emoji/EmojiReactions";
 import { toggleEmojiReaction } from "@/lib/actions/reactions";
@@ -24,12 +27,14 @@ import { cx } from "@/lib/cx";
 
 interface ChatViewProps {
   channelId: string;
+  clubId: string;
   channelName: string;
   initialMessages: ChatMessage[];
   initialAuthors: Record<string, ChatAuthor>;
   initialReactions: ChatReaction[];
   initialEmojiReactions: ChatEmojiReaction[];
   initialGifs: Record<string, Gif>;
+  initialAttachments: Record<string, Attachment>;
   stickers: Sticker[];
   myStickerIds: string[];
   me: { id: string; username: string; isAdmin: boolean; isPlus: boolean; avatarUrl: string | null } | null;
@@ -56,13 +61,15 @@ const sameEmoji = (a: Pick<ChatEmojiReaction, "message_id" | "user_id" | "emoji"
   a.message_id === b.message_id && a.user_id === b.user_id && a.emoji === b.emoji;
 
 export function ChatView(props: ChatViewProps) {
-  const { channelId, channelName, stickers, myStickerIds, me, canWrite } = props;
+  const { channelId, clubId, channelName, stickers, myStickerIds, me, canWrite } = props;
   const [messages, setMessages] = useState(props.initialMessages);
   const [authors, setAuthors] = useState(props.initialAuthors);
   const [reactions, setReactions] = useState(props.initialReactions);
   const [emojiReactions, setEmojiReactions] = useState(props.initialEmojiReactions);
   const [gifs, setGifs] = useState(props.initialGifs);
   const gifsRef = useRef(gifs);
+  const [attachments, setAttachments] = useState(props.initialAttachments);
+  const attachmentsRef = useRef(attachments);
   const [reactError, setReactError] = useState<string | null>(null);
   const recent = useRecentEmoji();
   const quick = useMemo(() => [...new Set([...recent, ...DEFAULT_QUICK])].slice(0, QUICK_COUNT), [recent]);
@@ -80,6 +87,9 @@ export function ChatView(props: ChatViewProps) {
   useEffect(() => {
     gifsRef.current = gifs;
   }, [gifs]);
+  useEffect(() => {
+    attachmentsRef.current = attachments;
+  }, [attachments]);
   const stickerById = useMemo(() => new Map(stickers.map((s) => [s.id, s])), [stickers]);
   const myStickers = useMemo(() => stickers.filter((s) => myStickerIds.includes(s.id)), [stickers, myStickerIds]);
 
@@ -111,6 +121,14 @@ export function ChatView(props: ChatViewProps) {
       const { data } = await sb.from("giphy_gifs").select("id, title, width, height").eq("id", gifId).maybeSingle();
       if (data) setGifs((prev) => ({ ...prev, [gifId]: data as Gif }));
     };
+    // Svešas ziņas fails: rindu un parakstītu saiti dod RLS un Storage politika (tikai grupas lasītājiem).
+    const ensureAttachment = async (attachmentId: string | null) => {
+      if (!attachmentId || attachmentsRef.current[attachmentId]) return;
+      const { data } = await sb.from("attachments").select(ATTACHMENT_COLUMNS).eq("id", attachmentId).maybeSingle();
+      if (!data) return;
+      const signed = await signAttachments(sb, [data as Omit<Attachment, "url">]);
+      setAttachments((prev) => ({ ...prev, ...signed }));
+    };
     const channel = sb
       .channel(`chat:${channelId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `channel_id=eq.${channelId}` }, (payload: { new: unknown; old: unknown }) => {
@@ -118,6 +136,7 @@ export function ChatView(props: ChatViewProps) {
         setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
         void ensureAuthor(msg.author_id);
         void ensureGif(msg.gif_id);
+        void ensureAttachment(msg.attachment_id);
         const list = listRef.current;
         if (list && list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX) scrollToEnd();
       })
@@ -184,9 +203,10 @@ export function ChatView(props: ChatViewProps) {
     });
   };
 
-  const onSent = ({ id, body, stickerId, gif }: SentMessage) => {
+  const onSent = ({ id, body, stickerId, gif, attachment }: SentMessage) => {
     if (!me) return;
     if (gif) setGifs((prev) => (prev[gif.id] ? prev : { ...prev, [gif.id]: gif }));
+    if (attachment) setAttachments((prev) => ({ ...prev, [attachment.id]: attachment }));
     const sent: ChatMessage = {
       id,
       channel_id: channelId,
@@ -194,6 +214,7 @@ export function ChatView(props: ChatViewProps) {
       body: body || null,
       sticker_id: stickerId ?? null,
       gif_id: gif?.id ?? null,
+      attachment_id: attachment?.id ?? null,
       reply_to: replyTo?.id ?? null,
       created_at: new Date().toISOString(),
       edited_at: null,
@@ -246,6 +267,7 @@ export function ChatView(props: ChatViewProps) {
                       repliedAuthor={replied ? authors[replied.author_id] : undefined}
                       sticker={m.sticker_id ? stickerById.get(m.sticker_id) : undefined}
                       gif={m.gif_id ? gifs[m.gif_id] : undefined}
+                      attachment={m.attachment_id ? attachments[m.attachment_id] : undefined}
                       reactions={reactions.filter((r) => r.message_id === m.id)}
                       emojiReactions={emojiReactions.filter((r) => r.message_id === m.id)}
                       quick={quick}
@@ -271,6 +293,7 @@ export function ChatView(props: ChatViewProps) {
         {canWrite && me ? (
           <Composer
             channelId={channelId}
+            clubId={clubId}
             channelName={channelName}
             replyTo={replyTo}
             replyAuthor={replyTo ? authors[replyTo.author_id]?.username : undefined}
@@ -296,6 +319,7 @@ interface MessageRowProps {
   repliedAuthor?: ChatAuthor;
   sticker?: Sticker;
   gif?: Gif;
+  attachment?: Attachment;
   reactions: ChatReaction[];
   emojiReactions: ChatEmojiReaction[];
   quick: string[];
@@ -318,7 +342,7 @@ function countReactions(reactions: ChatReaction[], meId?: string) {
 }
 
 function MessageRow(props: MessageRowProps) {
-  const { message: m, author, grouped, replied, repliedAuthor, sticker, gif, stickerById, myStickers, me, canWrite, onReply, onReact, onEmojiReact, quick } = props;
+  const { message: m, author, grouped, replied, repliedAuthor, sticker, gif, attachment, stickerById, myStickers, me, canWrite, onReply, onReact, onEmojiReact, quick } = props;
   const [picker, setPicker] = useState(false);
   const [emojiPicker, setEmojiPicker] = useState(false);
   // Telefonā peles nav: pieskāriens ziņai atver un aizver darbību joslu.
@@ -343,7 +367,7 @@ function MessageRow(props: MessageRowProps) {
           <p className="mb-0.5 flex items-center gap-1 truncate text-xs text-muted">
             <ArrowBendUpLeft size={12} aria-hidden />
             <span className="font-semibold">{repliedAuthor?.username ?? "kāds"}</span>
-            <span className="truncate">{replied.deleted_at ? "ziņa izdzēsta" : (replied.body ?? (replied.gif_id ? "GIF" : "uzlīme"))}</span>
+            <span className="truncate">{replied.deleted_at ? "ziņa izdzēsta" : (replied.body ?? (replied.gif_id ? "GIF" : replied.attachment_id ? "fails" : "uzlīme"))}</span>
           </p>
         )}
         {!grouped && (
@@ -358,13 +382,15 @@ function MessageRow(props: MessageRowProps) {
           <p className="text-sm text-muted italic">Ziņa izdzēsta.</p>
         ) : (
           <>
-            {m.body && <p className={cx("break-words whitespace-pre-wrap", isJumbo(m.body) && "text-4xl leading-tight")}>{m.body}</p>}
+            {m.body && <RichText text={m.body} className={cx(isJumbo(m.body) && "text-4xl leading-tight")} />}
             {sticker && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={sticker.image_path} alt={sticker.name} width={96} height={96} className="sticker-shadow mt-1 size-24" />
             )}
             {gif && <GifImage gif={gif} />}
             {m.gif_id && !gif && <p className="text-sm text-muted">GIF</p>}
+            {attachment && <AttachmentView attachment={attachment} />}
+            {m.attachment_id && !attachment && <p className="text-sm text-muted">Fails</p>}
           </>
         )}
         {(counts.size > 0 || emojiCounts.length > 0) && (

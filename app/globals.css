@@ -170,3 +170,21 @@ h1, h2, h3, .font-display {
     scroll-behavior: auto !important;
   }
 }
+
+/* Koda bloki (components/code/CodeBlock.tsx). Krāsas nāk no *-ink mainīgajiem, tāpēc gaišais režīms pārslēdzas pats.
+   Kontrasts pret --code-bg: tumšajā vismaz 6,3:1 (ķirsis), gaišajā vismaz 4,6:1 (zāle). */
+:root, .cover-dark { --code-bg: #0e1020; }
+.light { --code-bg: var(--surface); }
+
+.code-block { background: var(--code-bg); color: var(--text); }
+.code-block pre { tab-size: 2; }
+
+.hljs-comment, .hljs-quote, .hljs-meta, .hljs-doctype { color: var(--muted); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-operator { color: var(--plume-ink); }
+.hljs-string, .hljs-regexp, .hljs-char.escape_, .hljs-template-tag { color: var(--zale-ink); }
+.hljs-number, .hljs-literal, .hljs-type, .hljs-attr, .hljs-selector-attr, .hljs-selector-pseudo { color: var(--saule-ink); }
+.hljs-title, .hljs-section, .hljs-function .hljs-title, .hljs-selector-id, .hljs-selector-class { color: var(--debess-ink); }
+.hljs-tag .hljs-name, .hljs-name, .hljs-variable, .hljs-template-variable, .hljs-property, .hljs-symbol, .hljs-attribute, .hljs-deletion { color: var(--kirsis-ink); }
+.hljs-addition { color: var(--zale-ink); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }

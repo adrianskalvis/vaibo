@@ -12,6 +12,7 @@ import { createUsers, nudgeBaseEvents, placeCoverStickers, setupClubs, setupEven
 import { seedChat, seedForum, seedReports } from "./demo/seed-content";
 import { seedEmojiReactions } from "./demo/seed-reactions";
 import { seedGifs } from "./demo/seed-gifs";
+import { seedFiles } from "./demo/seed-files";
 import { seedBackup, seedPastXp, seedPrizes, seedQuestHistory, seedQuests, seedRaffle, seedShips } from "./demo/seed-economy";
 import { resetRandom } from "./demo/rand";
 
@@ -44,6 +45,8 @@ async function seedAll(ctx: Ctx): Promise<void> {
   console.log(`Emoji reakcijas: ${emoji.message} ziņām, ${emoji.post} tēmām, ${emoji.comment} atbildēm`);
   // GIF pēc reakcijām: nejaušības secība iepriekšējiem soļiem nemainās. Bez atslēgas solis izlaists.
   console.log(`GIF ziņas: ${await seedGifs(ctx.db, optionalEnv("GIPHY_API_KEY"), ctx.now)}`);
+  const files = await seedFiles(ctx.db, ctx.now);
+  console.log(`Faili čatos: ${files.files} faili, ${files.code} koda ziņas`);
 }
 
 function optionalEnv(key: string): string | undefined {

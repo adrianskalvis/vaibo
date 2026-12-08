@@ -204,3 +204,56 @@ Ekrānuzņēmumi uzņemti ar samazinātu kustību, tāpēc GIF tajos ir nekustī
 - 24. attēls. GIF izvēlne datorā, 1440 px (`atteli/24-gif-izvele-1440.png`).
 - 25. attēls. Foruma atbilde ar tekstu un GIF, 390 px (`atteli/25-gif-forums-390.png`).
 - 26. attēls. Foruma atbilde datorā, 1440 px (`atteli/26-gif-forums-1440.png`).
+
+## 7. Ievaddatu noteikumi datubāzē (kļūdu un drošības cikls 6)
+
+### Ko tas dod lietotājam
+Segvārdi, grupu nosaukumi, tēmas, pasākumi, projekti un ziņojumi tagad pieņem tikai saprātīga garuma tekstu bez neredzamām zīmēm. Ja teksts neatbilst, forma pasaka latviski, kas jāizlabo. Iepriekš forma tekstu pieņēma, bet datubāze to atteica ar vispārīgu kļūdu. Globālais administrators tagad redz arī privāto grupu saturu, kā to prasa `CLAUDE.md`.
+
+### Kā tas uzbūvēts
+- Migrācija `supabase/migrations/20261208040000_v13_input_hardening_core.sql` pievieno funkcijas `vaibo_text_ok` (garums, tikai atstarpes, neredzamās un teksta virziena zīmes) un `vaibo_https_url_ok` (tikai `https://` saites līdz noteiktam garumam). Tās lieto CHECK noteikumi tabulās `profiles`, `clubs`, `channels`, `posts`, `comments`, `events`, `ships` un `reports`. `handle_new_user` atmet avatāru, kas nav `https`, un konts tiek izveidots.
+- Migrācija `20261208040100_v13_input_hardening_rls.sql` sašaurina kolonnu tiesības: pārlūks raksta tikai tās kolonnas, ko lietotne sūta (piemēram, ziņojumam vairs nevar ierakstīt `created_at` vai `status`). Pasākumus izveido tikai grupas administrators savā vārdā.
+- `lib/text-input.ts` atkārto datubāzes noteikumus servera darbībās, tāpēc lietotājs redz konkrētu kļūdu.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` sadaļa K: "Ļauni ievaddati: gari teksti, emoji, HTML un skriptu mēģinājumi ziņās, segvārdos, failu nosaukumos un spēļu nosaukumos" un lomu gājiens administratoram.
+
+### Kā tas pārbaudīts
+`supabase/test.sql` testi no 78 līdz 95, `npm run db:attack` 71 jauns mēģinājums (kopā 257, visi atteikti), `lib/text-input.test.ts`, `e2e/lomas.spec.ts` (viesis, biedrs, kapteinis un administrators 390 un 1440 px). Sīkāk `drosiba.md` sadaļā "Cikls 6".
+
+## 8. Faili čatā un forumā, kods kā koda bloks
+
+### Ko tas dod lietotājam
+Čatā, foruma atbildē un jaunā tēmā var pievienot failu trīs veidos: ar saspraudes pogu, ievelkot failu laukā vai ielīmējot attēlu no starpliktuves (piemēram, ekrānuzņēmumu). Fails var būt līdz 10 MB: attēls (PNG, JPG, WebP, GIF), PDF, ZIP, JSON vai koda fails (`.py`, `.js`, `.html`, `.sql` un vēl 25 paplašinājumi). Attēls ziņā ir priekšskatījums, kas atveras pilnā izmērā. Pārējiem failiem ir kartīte ar nosaukumu, izmēru un pogu "Lejupielādēt". Kamēr fails augšupielādējas, formā redzams "Augšupielādē" un poga "Sūtīt" gaida.
+
+Ja čatā vai forumā ielīmē vairākas koda rindas, tās pašas kļūst par koda bloku: lietotne uzmin valodu (Python, JavaScript, HTML, SQL un vēl 9), ziņā kods ir izcelts krāsās, augšā ir valodas nosaukums un poga "Kopēt". Koda bloku var uzrakstīt arī pats ar trim apostrofiem (```python).
+
+### Kā tas uzbūvēts
+- Augšupielāde notiek tieši no pārlūka uz Supabase Storage privāto spaini `attachments` (`lib/files/upload.ts`), jo Vercel servera funkcija 10 MB failu nepieņemtu. Pirms tam pārlūks attēlu pārzīmē caur `canvas` un saglabā no jauna. Tā pazūd EXIF dati, arī atrašanās vieta, kur bilde uzņemta. Pagrieziens no EXIF tiek ievērots, tāpēc bilde nestāv uz sāniem.
+- Faila nosaukumu Storage izdomā serveris (`newAttachmentPath`): `{grupas id}/{lietotāja id}/{nejaušs id}.{paplašinājums}`. Storage politika `attachments_upload` ļauj rakstīt tikai savā mapē, tikai grupā, kurā lietotājs ir biedrs, ne vairāk kā 20 failus 10 minūtēs, 60 failus un 200 MB diennaktī.
+- Pēc augšupielādes servera darbība `registerAttachment` (`lib/actions/files.ts`) failu nolasa ar servisa atslēgu un nosaka tipu pēc pirmajiem baitiem (`lib/files/inspect.ts`, `sniffMime`). Ja saturs neatbilst norādītajam tipam, ja attēlā vēl ir EXIF vai cits metadatu bloks, vai ja fails ir lielāks par 10 MB, fails tiek izdzēsts un lietotājs redz kļūdu. Bināram failam paplašinājums vienmēr atbilst saturam, un nosaukumā nevar būt teksta virziena zīmes (tās var noslēpt `.exe`). Tikai pēc pārbaudes serveris ieraksta rindu tabulā `attachments`.
+- Migrācija `supabase/migrations/20261208050000_v14_attachments_core.sql`: tabula `attachments` (`id`, `uploader_id`, `club_id`, `path`, `file_name`, `mime_type`, `size_bytes`, `width`, `height`, `created_at`, `is_demo`) ar CHECK noteikumiem; kolonnas `attachment_id` tabulās `messages`, `comments` un `posts`; trigeris `guard_attachment_link` (failu var pievienot tikai tā augšupielādētājs, tikai savas grupas ierakstam, tikai vienreiz, un pēc nosūtīšanas to nevar nomainīt); funkcija `attachment_visible` (failu redz tas, kurš redz ierakstu). Tā pati migrācija aizliedz atjaunot izdzēstu ziņu.
+- Migrācija `20261208050100_v14_attachments_rls.sql`: spainis ar 10 MB limitu un 8 atļautiem tipiem (bez HTML un SVG), Storage politikas lasīšanai un rakstīšanai, tabulas `attachments` RLS, skati `public_posts` un `public_comments` ar `attachment_id` viesiem.
+- Faili tiek rādīti ar parakstītām saitēm, kas derīgas 6 stundas (`lib/files/attachment.ts`). Saiti izsniedz tikai tad, ja Storage politika ļauj lietotājam failu redzēt. Privātas grupas failu ne-biedrs nevar ne lejupielādēt, ne saņemt saiti. Izdzēstas ziņas failu redz tikai globālais administrators. Failiem, kas nav attēli, saite ir lejupielāde, tāpēc HTML fails pārlūkā neatveras kā lapa.
+- Saskarne: `components/files/useFileAttach.ts` (vilkšana, ielīmēšana, izvēle), `components/files/AttachmentView.tsx` (attēls, kartīte, fails formā, vilkšanas pārklājums). Čatā jaunas citu cilvēku ziņas ar failu ienāk reāllaikā, un pārlūks pats pieprasa saiti.
+- Koda bloki: `lib/code/fence.ts` (``` bloku atrašana, `looksLikeCode`, `detectLanguage`, `wrapAsFence`), `components/code/CodeBlock.tsx` (izcelšana ar `highlight.js`, ielādējas tikai tad, kad lapā ir koda bloks), `components/code/RichText.tsx` (teksts ar koda blokiem čatā, tēmā un atbildēs).
+- Demo dati: `scripts/demo/seed-files.ts` (`npm run demo:files`) 9 demo čatos ieliek 9 koda failus, 7 attēlus (spēles līmenis, diagramma, termināļa logs u.c., uzzīmēti ar kodu bez ārējiem attēliem) un 9 ziņas ar koda blokiem. Visi ir atzīmēti ar `is_demo`.
+
+### Kuru prasību tas izpilda
+Adriana prasība `docs/BACKLOG.md` punktā 5: ievilkt vai ielīmēt failu čatā un forumā, līdz 10 MB, atļauto tipu saraksts, attēlu priekšskatījums, EXIF noņemšana, privāto grupu faili ar parakstītām saitēm, ielīmēts kods kā koda bloks ar valodu, izcelšanu un pogu "Kopēt". `docs/PRODUKTS.md` sadaļa "Papildinājumi 07.12. vakarā" ("Faili čatā un forumā: ievelc vai ielīmē"). `docs/NAKTS_CIKLS.md` noteikums "Attēliem noņem EXIF" un "Visam, ko lietotājs augšupielādē, ir Ziņot": fails ir ziņas, tēmas vai atbildes daļa, un tām visām ir poga "Ziņot".
+
+### Kā tas pārbaudīts
+- `e2e/faili.spec.ts`: attēls ar metadatu bloku aiziet čatā, rādās ar parakstītu Storage saiti, paliek pēc pārlādes un tiešām ielādējas; `main.py` ir kartīte ar lejupielādi; `virus.exe` tiek atteikts; ielīmēts Python kods kļūst par ```python bloku ar pogu "Kopēt".
+- `lib/files/inspect.test.ts` (8 testi): tips pēc baitiem, SVG un `.exe` atteikti, EXIF atrašana JPEG, PNG un WebP, nosaukumu tīrīšana, virziena zīmes, paplašinājums pēc satura. `lib/code/fence.test.ts` (10 testi): koda bloku atrašana, koda atpazīšana, valodas minēšana.
+- `supabase/test.sql` testi no 96 līdz 100: nepareizs ceļš, nosaukums, SVG, 11 MB fails, sveša mape; svešs fails ziņā, fails no citas grupas, viens fails divreiz; faila maiņa pēc nosūtīšanas; kurš redz failu (augšupielādētājs, biedrs, ne-biedrs, viesis, administrators, izdzēsta ziņa); izdzēstas ziņas atjaunošana.
+- `npm run db:attack`: 14 jauni mēģinājumi Supabase mākonī (lejupielāde, saite un saraksts no privātas grupas, faila rinda, augšupielāde svešā grupā un mapē, HTML un SVG, ceļš ar `..`, tieša faila rinda, sveša faila piesaiste, sveša faila dzēšana). Visi 273 mēģinājumi atteikti.
+- Aģents `drosibas-audits`: 0 kritisku, 2 augsti un 4 vidēji. Izlaboti abi augstie (izdzēstas ziņas atjaunošana, diennakts limits) un 3 vidējie (paplašinājums pēc satura, nepārbaudīta faila lasīšana tikai 15 minūtes, atkārtota reģistrācija vairs neizdzēš failu). Atstātais ir `drosiba.md` sadaļā "Cikls 7".
+- Aģents `tekstu-redaktors` pārrakstīja 16 tekstus, piemēram "Palaid, lai pievienotu failu" uz "Atlaid šeit, lai pievienotu failu līdz 10 MB".
+
+### Attēli
+- 27. attēls. Demo čats ar attēlu un GIF telefonā, 390 px (`atteli/27-faili-cats-390.png`).
+- 28. attēls. Tas pats čats datorā ar spēles līmeņa attēlu un JavaScript koda bloku, 1440 px (`atteli/28-faili-cats-1440.png`).
+- 29. attēls. Python koda bloks ar valodu un pogu "Kopēt" telefonā, 390 px (`atteli/29-koda-bloks-390.png`).
+- 30. attēls. Koda bloks datorā, 1440 px (`atteli/30-koda-bloks-1440.png`).
+- 31. attēls. Pievienots fails formā pirms nosūtīšanas un saspraudes poga, 390 px (`atteli/31-fails-forma-390.png`).
+- 32. attēls. Tas pats datorā, 1440 px (`atteli/32-fails-forma-1440.png`).

@@ -48,7 +48,7 @@ async function demoChats(db: Client): Promise<Chat[]> {
   return res.rows.map((r) => ({ slug: r.slug, chatId: r.chat_id, lastAt: r.times[0], prevAt: r.times[1] ?? r.times[0] }));
 }
 
-async function demoAuthors(db: Client, slug: string): Promise<string[]> {
+export async function demoAuthors(db: Client, slug: string): Promise<string[]> {
   const res = await db.query<{ id: string }>(
     `select p.id from club_members cm join clubs c on c.id = cm.club_id join profiles p on p.id = cm.user_id
      where c.slug = $1 and p.is_demo order by p.username`,

@@ -12,9 +12,10 @@ const sendSchema = z
     body: z.string().trim().max(2000, "Ziņa ir par garu. Līdz 2000 zīmēm.").optional(),
     stickerId: z.uuid().optional(),
     gifId: z.string().regex(GIF_ID).optional(),
+    attachmentId: z.uuid().optional(),
     replyTo: z.uuid().optional(),
   })
-  .refine((v) => Boolean(v.body) || Boolean(v.stickerId) || Boolean(v.gifId), "Tukšu ziņu nevar sūtīt.");
+  .refine((v) => Boolean(v.body) || Boolean(v.stickerId) || Boolean(v.gifId) || Boolean(v.attachmentId), "Tukšu ziņu nevar sūtīt.");
 
 // Ziņu raksta lietotājs ar savām tiesībām. RLS pārbauda biedrību, trigeris ātrumu.
 // GIF vispirms pārbauda serveris (vetGif), jo messages.gif_id drīkst norādīt tikai uz pārbaudītu giphy_gifs rindu.
@@ -23,7 +24,7 @@ export async function sendMessage(input: z.input<typeof sendSchema>): Promise<Ac
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Nepareiza ziņa." };
   const { sb, user } = await getSession();
   if (!user) return { ok: false, error: "Vispirms ienāc." };
-  const { channelId, body, stickerId, gifId, replyTo } = parsed.data;
+  const { channelId, body, stickerId, gifId, attachmentId, replyTo } = parsed.data;
   let gif: Gif | null = null;
   if (gifId) {
     const vet = await vetGif(gifId, user.id);
@@ -38,6 +39,7 @@ export async function sendMessage(input: z.input<typeof sendSchema>): Promise<Ac
       body: body || null,
       sticker_id: stickerId ?? null,
       gif_id: gif?.id ?? null,
+      attachment_id: attachmentId ?? null,
       reply_to: replyTo ?? null,
     })
     .select("id")
@@ -45,6 +47,7 @@ export async function sendMessage(input: z.input<typeof sendSchema>): Promise<Ac
   if (error) {
     if (error.message.includes("Pārāk ātri")) return { ok: false, error: "Pārāk ātri. Pagaidi 10 sekundes." };
     if (error.code === "42501") return { ok: false, error: "Rakstīt var tikai grupas biedri." };
+    if (error.message.includes("failu")) return { ok: false, error: "Šo failu šeit pievienot nevar. Augšupielādē to vēlreiz." };
     console.error("sendMessage", error.message);
     return { ok: false, error: "Ziņa neaizgāja. Pamēģini vēlreiz." };
   }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { notifyDiscord } from "@/lib/discord";
 import { FORUM_TAGS } from "@/lib/forum-tags";
@@ -12,10 +13,11 @@ import type { ActionResult } from "@/lib/types";
 const topicSchema = z.object({
   clubId: z.uuid(),
   clubSlug: z.string().regex(/^[a-z0-9-]{2,40}$/),
-  title: z.string().trim().min(3, "Virsrakstam vajag vismaz 3 zīmes.").max(140, "Virsraksts līdz 140 zīmēm."),
-  body: z.string().trim().min(10, "Pastāsti vairāk. Vismaz 10 zīmes.").max(5000, "Teksts līdz 5000 zīmēm."),
+  title: safeText({ min: 3, max: 140, minMessage: "Virsrakstam vajag vismaz 3 zīmes.", maxMessage: "Virsraksts līdz 140 zīmēm." }),
+  body: safeText({ min: 10, max: 5000, multiline: true, minMessage: "Pastāsti vairāk. Vismaz 10 zīmes.", maxMessage: "Teksts līdz 5000 zīmēm." }),
   tags: z.array(z.enum(FORUM_TAGS)).min(1, "Izvēlies vismaz 1 birku.").max(3, "Ne vairāk kā 3 birkas."),
   gifId: z.string().regex(GIF_ID).optional(),
+  attachmentId: z.uuid().optional(),
 });
 
 // GIF pārbauda serveris pirms ieraksta (lib/giphy.ts). Atgriež ID vai kļūdas tekstu.
@@ -35,11 +37,12 @@ export async function createTopic(input: z.input<typeof topicSchema>): Promise<A
   if ("error" in gif) return { ok: false, error: gif.error };
   const { data, error } = await sb
     .from("posts")
-    .insert({ club_id: clubId, author_id: user.id, title, body, tags, gif_id: gif.id })
+    .insert({ club_id: clubId, author_id: user.id, title, body, tags, gif_id: gif.id, attachment_id: parsed.data.attachmentId ?? null })
     .select("id")
     .single();
   if (error) {
     console.error("createTopic", error.message);
+    if (error.message.includes("failu")) return { ok: false, error: "Šo failu šeit pievienot nevar. Augšupielādē to vēlreiz." };
     return { ok: false, error: error.code === "42501" ? "Rakstīt var tikai grupas biedri." : "Tēma netika saglabāta." };
   }
   const path = `/g/${clubSlug}/forums/${data.id}`;
@@ -52,11 +55,12 @@ const commentSchema = z
   .object({
     postId: z.uuid(),
     parentId: z.uuid().optional(),
-    body: z.string().trim().max(3000, "Atbilde līdz 3000 zīmēm."),
+    body: safeText({ max: 3000, multiline: true, maxMessage: "Atbilde līdz 3000 zīmēm." }),
     gifId: z.string().regex(GIF_ID).optional(),
+    attachmentId: z.uuid().optional(),
     path: z.string().regex(/^\/g\/[a-z0-9-]{2,40}\/forums\/[0-9a-f-]{36}$/),
   })
-  .refine((v) => v.body.length > 0 || Boolean(v.gifId), "Tukšu atbildi nevar sūtīt.");
+  .refine((v) => v.body.length > 0 || Boolean(v.gifId) || Boolean(v.attachmentId), "Tukšu atbildi nevar sūtīt.");
 
 export async function addComment(input: z.input<typeof commentSchema>): Promise<ActionResult> {
   const parsed = commentSchema.safeParse(input);
@@ -71,9 +75,11 @@ export async function addComment(input: z.input<typeof commentSchema>): Promise<
     author_id: user.id,
     body: parsed.data.body,
     gif_id: gif.id,
+    attachment_id: parsed.data.attachmentId ?? null,
   });
   if (error) {
     console.error("addComment", error.message);
+    if (error.message.includes("failu")) return { ok: false, error: "Šo failu šeit pievienot nevar. Augšupielādē to vēlreiz." };
     return { ok: false, error: error.code === "42501" ? "Atbildēt var tikai grupas biedri." : "Atbilde netika saglabāta." };
   }
   revalidatePath(parsed.data.path);

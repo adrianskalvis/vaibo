@@ -2,11 +2,15 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Gif as GifIcon, Plus } from "@phosphor-icons/react";
+import { Gif as GifIcon, Paperclip, Plus } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
 import { GifAttachment } from "@/components/gif/GifAttachment";
+import { AttachmentDraft, DropHint } from "@/components/files/AttachmentView";
+import { useFileAttach } from "@/components/files/useFileAttach";
+import { ACCEPT_ATTRIBUTE } from "@/lib/files/inspect";
+import { insertAt } from "@/lib/emoji";
 import { GifPicker } from "@/components/gif/GifPicker";
 import { createTopic } from "@/lib/actions/forum";
 import { FORUM_TAGS, type ForumTag } from "@/lib/forum-tags";
@@ -28,6 +32,18 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
   const [pending, start] = useTransition();
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const emoji = useEmojiComplete(bodyRef, body, setBody);
+  // Ielīmēts kods nāk kursora vietā kā ``` bloks.
+  const insertText = (t: string) => {
+    const el = bodyRef.current;
+    const next = insertAt(body, el?.selectionStart ?? body.length, el?.selectionEnd ?? body.length, t);
+    setBody(next.text);
+    requestAnimationFrame(() => {
+      bodyRef.current?.focus();
+      bodyRef.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  const fileInput = useRef<HTMLInputElement>(null);
+  const files = useFileAttach({ clubId, insertText, inputRef: fileInput });
 
   const toggle = (t: ForumTag) =>
     setTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : prev.length >= 3 ? prev : [...prev, t]));
@@ -58,7 +74,7 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
           onSubmit={(e) => {
             e.preventDefault();
             start(async () => {
-              const res = await createTopic({ clubId, clubSlug, title, body: await emoji.finalize(body), tags, gifId: gif?.id });
+              const res = await createTopic({ clubId, clubSlug, title, body: await emoji.finalize(body), tags, gifId: gif?.id, attachmentId: files.attachment?.id });
               if (!res.ok || !res.data) return setError(res.error ?? "Neizdevās.");
               setOpen(false);
               router.push(`/g/${clubSlug}/forums/${res.data.id}`);
@@ -72,7 +88,8 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
           <label className="block text-sm font-medium" htmlFor="t-body">
             Teksts
           </label>
-          <div className="relative">
+          <div className="relative" {...files.dropProps}>
+            <DropHint show={files.dragging} />
             {emoji.popup}
             <textarea
               id="t-body"
@@ -80,19 +97,45 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
               value={body}
               {...emoji.fieldProps}
               onKeyDown={(e) => emoji.onKeyDown(e)}
+              onPaste={files.onPaste}
               rows={6}
               maxLength={5000}
               className={cx(field, "py-2")}
               placeholder="Ko jau pamēģināji? Kāda kļūda parādās?"
             />
           </div>
-          {gif ? (
-            <GifAttachment gif={gif} onRemove={() => setGif(null)} />
-          ) : (
-            <Button type="button" variant="secondary" size="sm" onClick={() => setChoosingGif(true)}>
-              <GifIcon size={20} weight="fill" aria-hidden />
-              Pievienot GIF
-            </Button>
+          <div className="flex flex-wrap items-start gap-2">
+            {gif ? (
+              <GifAttachment gif={gif} onRemove={() => setGif(null)} />
+            ) : (
+              <Button type="button" variant="secondary" size="sm" onClick={() => setChoosingGif(true)}>
+                <GifIcon size={20} weight="fill" aria-hidden />
+                Pievienot GIF
+              </Button>
+            )}
+            {files.attachment || files.uploading ? (
+              <AttachmentDraft attachment={files.attachment} uploading={files.uploading} onRemove={files.clear} />
+            ) : (
+              <Button type="button" variant="secondary" size="sm" onClick={files.openPicker}>
+                <Paperclip size={20} weight="fill" aria-hidden />
+                Pievienot failu
+              </Button>
+            )}
+            <input
+              ref={fileInput}
+              type="file"
+              accept={ACCEPT_ATTRIBUTE}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              data-testid="topic-file-input"
+              onChange={(e) => files.onInputChange(e.target.files)}
+            />
+          </div>
+          {files.error && (
+            <p className="text-sm text-[var(--kirsis-ink)]" role="alert">
+              {files.error}
+            </p>
           )}
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Birkas (1 līdz 3)</legend>
@@ -115,7 +158,7 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
               {error}
             </p>
           )}
-          <Button type="submit" size="lg" className="w-full" disabled={pending}>
+          <Button type="submit" size="lg" className="w-full" disabled={pending || Boolean(files.uploading)}>
             {pending ? "Saglabāju" : "Publicēt tēmu"}
           </Button>
         </form>

@@ -10,7 +10,9 @@ import { anonRpcs, attackerRpcs } from "./attack/cases-rpc";
 import { storageAttempts } from "./attack/cases-storage";
 import { anonWrites, attackerWrites } from "./attack/cases-write";
 import { emojiAttempts } from "./attack/cases-emoji";
+import { floodAttempts, inputAttempts } from "./attack/cases-input";
 import { cleanupGifFixture, gifAttempts, type GifCreated } from "./attack/cases-gif";
+import { cleanupFilesFixture, filesAttempts, type FilesCreated } from "./attack/cases-files";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -50,6 +52,7 @@ function printTable(rows: readonly Row[]): void {
 async function main(): Promise<number> {
   const created: Created = { db: null, admin: null, userIds: [], prize: null };
   const gifCreated: GifCreated = { messageId: null, fixtureGifInserted: false };
+  const filesCreated: FilesCreated = { paths: [] };
   let failures = 0;
   try {
     const fixture = await createFixture(created);
@@ -62,10 +65,16 @@ async function main(): Promise<number> {
       ...(await storageAttempts(fixture)),
       // Rakstīšana pēdējā: daži mēģinājumi (ja ir caurums) maina uzbrucēja tiesības savā grupā.
       ...attackerWrites(fixture),
+      // Ļauni ievaddati ar tiešu PostgREST pieprasījumu (cikls 6).
+      ...(await inputAttempts(fixture)),
       // GIF pirms emoji, jo emoji cikls jāpalaiž pēdējais.
       ...(await gifAttempts(fixture, gifCreated)),
+      // Faili (v14): upura privātās grupas fails, augšupielāde svešā mapē, sveša faila piesaiste.
+      ...(await filesAttempts(fixture, filesCreated)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.
       ...emojiAttempts(fixture),
+      // Ziņojumu un grupu plūdi atstāj rindas, tāpēc pašās beigās.
+      ...floodAttempts(fixture),
     ];
     const rows: Row[] = [];
     for (const attempt of attempts) {
@@ -76,7 +85,11 @@ async function main(): Promise<number> {
     console.log(`\n${rows.length} attempts, ${rows.length - failures} PASS, ${failures} FAIL`);
   } finally {
     // GIF ziņa un GIF rinda pirms grupu dzēšanas: cleanupFixture beigās aizver db.
-    const errors = [...(await cleanupGifFixture(created.db, gifCreated)), ...(await cleanupFixture(created))];
+    const errors = [
+      ...(await cleanupFilesFixture(created.admin ? { admin: created.admin } : null, filesCreated)),
+      ...(await cleanupGifFixture(created.db, gifCreated)),
+      ...(await cleanupFixture(created)),
+    ];
     if (errors.length > 0) {
       console.error(`Tīrīšanas kļūdas:\n  ${errors.join("\n  ")}`);
       failures += 1;

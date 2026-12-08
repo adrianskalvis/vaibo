@@ -130,3 +130,56 @@ Pēc v9 kontroles pārbaude ar parasta lietotāja atslēgu: tēmas izveide, labo
 - Vidējs. Ātruma ierobežojums ir servera atmiņā katrai Vercel instancei. Viens konts ar daudzām instancēm var iztērēt GIPHY atslēgas stundas limitu. Meklējumu kešs (10 minūtes) to mazina. Ja atslēga ir GIPHY "beta" (100 pieprasījumi stundā), pirms publicēšanas jāpieprasa produkcijas atslēga.
 - Zems. `vetGif` izpildās pirms biedrības pārbaudes. Nebiedrs var veikt 20 GIPHY pārbaudes minūtē, bet ziņu RLS tāpat atsaka.
 - Zems. Pārbaudītu GIF neatkārto pārbaudīt. Ja GIPHY vēlāk nomaina vērtējumu uz R, tas paliek lietojams līdz rindas dzēšanai.
+
+## Cikls 6 (08.12., pārtraukts 01:44, pabeigts vēlāk): ļauni ievaddati un lomu gājiens
+
+Cikls 6 tika pārtraukts 01:44, pirms tas bija pabeigts. Darbu pabeidza nākamā sesija: pārskatīja migrāciju v13, palaida visus testus un uzlika v13 Supabase mākonī.
+
+### Kas tika pārbaudīts
+- Ļauni ievaddati ar tiešu PostgREST pieprasījumu, kas apiet servera darbības un zod pārbaudi. Vērtības bija 10 000 zīmju teksts, tikai atstarpes, tikai U+200B, teksts ar U+202E (teksta virziena maiņa), nulles baits, 50 emoji un `<script>`. Tās tika sūtītas segvārdā, profila aprakstā, avatāra adresē, grupas nosaukumā un aprakstā, tēmas virsrakstā, tekstā un birkās, atbildē, pasākumā, projektā un ziņojumā.
+- Ātruma limiti ziņojumiem un jaunām grupām.
+- Kolonnas, kuras pārlūks varēja ierakstīt, lai gan lietotne tās nesūta.
+- Lomu gājiens ar Playwright: viesis, biedrs, kapteinis un globālais administrators, 24 lapas katrai lomai, 390 un 1440 px.
+
+### Atrasts un izlabots
+- Teksta laukos datubāze pārbaudīja tikai garumu vai neko. Tiešs pieprasījums varēja ierakstīt tekstu tikai no atstarpēm vai neredzamām zīmēm, vadības simbolus un U+202E, kas apgriež teksta virzienu un ļauj maskēt saites un failu nosaukumus. Labojums: funkcija `vaibo_text_ok` un CHECK katram teksta laukam ar tiem pašiem garumiem, kas ir servera darbībās.
+- Segvārdu varēja nomainīt uz HTML, tekstu ar atstarpēm vai U+202E. Segvārds ir adresē `/u/{segvārds}`. Labojums: CHECK `^[a-z0-9_.-]{2,32}$`.
+- `profiles.avatar_url` bija ierakstāms no pārlūka, arī `javascript:` un `data:` adreses. Labojums: kolonna noņemta no rakstīšanas tiesībām, un CHECK atļauj tikai `https://` adreses bez atstarpēm un pēdiņām (`vaibo_https_url_ok`).
+- Tēmas birkas bija jebkurš teksta masīvs. Labojums: 1 līdz 3 birkas no `lib/forum-tags.ts` saraksta.
+- `ships.repo_url` pieņēma jebko pēc `https://github.com/`, arī pēdiņas un `<script>`. Labojums: tikai `https://github.com/{lietotājs}/{repozitorijs}`.
+- Pārlūks varēja ierakstīt `reports.created_at`, `status` un `handled_by`, `ships.reviewed_by` un `is_demo`, `comments.created_at`, kā arī pasākumam svešu `created_by`, `is_demo` un citu grupu. Ar vecu `created_at` ziņojumu limits neskaitītu ierakstu. Labojums: kolonnu tiesības tikai tām kolonnām, ko lietotne sūta, un pasākuma politika pieprasa `created_by = auth.uid()`.
+- Ziņojumiem un grupām nebija ātruma limita. Labojums: trigeri atļauj 10 ziņojumus stundā un 5 jaunas grupas dienā lietotāja pieprasījumā. Servisa skripti limitu neskar.
+- Tiešs `DELETE` savai biedra rindai apgāja `rpc_leave_club` noteikumus. Lietotājs varēja iziet no galvenās grupas, un pēdējais administrators varēja pamest grupu ar biedriem. Labojums: trigeris `guard_member_change`.
+- Pārskatot v13, atrasts: jaunais avatāra CHECK apturētu konta izveidi, ja nodrošinātājs atdod `http://` vai citu nederīgu avatāru. Labojums: `handle_new_user` šādu avatāru neieraksta, un konts tiek izveidots bez tā.
+- Pārskatot v13, atrasts: regulārajā izteiksmē bija neredzamas zīmes (arī U+2028) tieši failā. Redaktori un rīki tās var sabojāt. Labojums: visas rakstītas kā `\uXXXX`.
+- Servera darbības skaitīja garumu UTF-16 vienībās, bet datubāze skaita Unicode zīmes. Grupas nosaukums no 2 emoji izgāja zod pārbaudi un datubāze to atteica ar vispārīgu kļūdu. Tas pats notika ar U+3164 un U+202E. Labojums: `lib/text-input.ts` ar tiem pašiem noteikumiem kā datubāzē, lietots grupās, tēmās, atbildēs, pasākumos, projektos, profilā un ziņojumos. Lietotājs redz latvisku kļūdu.
+- Ziņojumu limita kļūda netika parādīta lietotājam. Labojums: `fileReport` rāda datubāzes tekstu kļūdai P0001.
+- Lomu gājiens atrada kļūdu lietotnē: globālais administrators privātā grupā redzēja "Saturu redz tikai biedri.", lai gan datubāze (`can_read_club`) viņam saturu atļauj. Labojums: `getClub` (`lib/data/clubs.ts`) ņem vērā `is_global_admin`.
+- `npm run db:apply` varēja palaist tikai visus gaidošos failus. Labojums: arguments `--only`, lai paralēlas sesijas migrācijas netiktu uzliktas kopā ar šīm.
+
+### Testi
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm run db:test` | 95 testi, jauni 78 līdz 95, 0 kļūdu |
+| `npm run db:attack` | 257 mēģinājumi, visi atteikti; jauni 69 ļauno ievaddatu un 2 ātruma limitu mēģinājumi (`scripts/attack/cases-input.ts`) |
+| `npm run test:unit` | 25 testi, jauni 4 (`lib/text-input.test.ts`), 0 kļūdu |
+| `e2e/lomas.spec.ts` | 5 no 5 testiem izgāja uz tīras kopijas (pēdējais commit, v13 un `getClub` labojums) |
+| Mākoņa pārbaude pirms uzlikšanas | transakcijā ar atcelšanu: 0 rindu, kas pārkāpj jaunos CHECK, abi faili izpildās |
+
+Iepriekšējo testu 16, 35, 38, 63 un 64 dati tika papildināti ar birkām un garāku tekstu, jo `x` vairs neatbilst jaunajiem noteikumiem. Testā 38 iepriekšējais `x` būtu atteikts jaunā CHECK dēļ, nevis nezināmā tipa dēļ, tāpēc tagad tas pārbauda tieši tipu.
+
+### Atstāts
+- Ziņojumu un grupu limits strādā tikai lietotāja pieprasījumā. Servisa atslēga un SQL konsole limitu neskar apzināti, lai demo skripti strādātu.
+
+## Cikls 7 (08.12., no 01:44): faili un koda bloki
+
+Jauna piekļuve: Supabase Storage spainis `attachments` un tabula `attachments` (migrācijas v14). Pārbaudīts ar `npm run db:attack` (14 jauni mēģinājumi, kopā 273, visi atteikti) un `supabase/test.sql` testiem no 96 līdz 100.
+
+Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus punktus.
+- Augsts, izlabots: grupas administrators izdzēsa ziņu ar attēlu, bet autors to varēja atjaunot ar `deleted_at = null`. Kļūda bija jau pirms failiem. Tagad `guard_message_update` to aizliedz (tests 100).
+- Augsts, izlabots daļēji: augšupielādes limits bija tikai 20 faili 10 minūtēs. Tagad arī 60 faili un 200 MB diennaktī vienam lietotājam. Nav izlabots: nepievienoti faili un faili no izdzēstām ziņām paliek Storage. Tiem vajag periodisku tīrīšanu ar servisa atslēgu (nākamais solis).
+- Vidējs, izlabots: PDF vai ZIP ar nosaukumu `setup.bat` lejupielādējās kā `.bat`. Tagad bināra faila paplašinājums atbilst saturam, un nosaukumā nav teksta virziena zīmju (arī CHECK datubāzē).
+- Vidējs, izlabots: augšupielādētājs varēja nepārbaudītu failu (bez `registerAttachment`) izmantot kā failu hostingu. Tagad nepārbaudītu savu failu var lasīt tikai 15 minūtes.
+- Vidējs, izlabots: atkārtots `registerAttachment` izsaukums izdzēsa jau reģistrētu failu. Tagad serveris to atsaka un failu nedzēš.
+- Vidējs, nav izlabots: izdzēšot ziņu, grupu vai kontu, Storage objekts paliek. Tas jāizdara tai pašai tīrīšanai.
+- Zemi, atstāti: parakstīta saite derīga 6 stundas arī pēc izslēgšanas no grupas; ceļā redzams augšupielādētāja ID; EXIF nepārbauda GIF XMP un JPEG APP13; v13 vai v12b atkārtota palaišana noņem `insert(attachment_id)` tiesību (pareizā secība v13, tad v14 strādā).

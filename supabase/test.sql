@@ -951,3 +951,110 @@ select not vaibo_https_url_ok(U&'https://x.lv/\202Egnp.exe', 500) as url_rtl_rej
        not vaibo_https_url_ok(null, 500) as url_null_false_ok,
        vaibo_https_url_ok('https://lh3.googleusercontent.com/a/x=s96-c', 500) as url_plain_ok;
 
+\echo '96. Faila rinda: nepareizs ceļš, nosaukums ar slīpsvītru, SVG tips, 11 MB, ceļš ar citu lietotāju: kļūda 23514 (5 reizes)'
+begin;
+create temp table v14 as select
+  (select id from clubs where slug = 'vtdt-web') as club,
+  '00000000-0000-0000-0000-000000000002'::uuid as anna,
+  '00000000-0000-0000-0000-000000000003'::uuid as janis;
+select pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, path, file_name, mime_type, size_bytes)
+         values (%L, %L, '../../etc/passwd', 'a.png', 'image/png', 10)$$, anna, club)) = '23514' as bad_path_rejected_ok,
+       pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, path, file_name, mime_type, size_bytes)
+         values (%L, %L, %L, '../a.png', 'image/png', 10)$$, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.png')) = '23514' as bad_name_rejected_ok,
+       pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, path, file_name, mime_type, size_bytes)
+         values (%L, %L, %L, 'a.svg', 'image/svg+xml', 10)$$, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.svg')) = '23514' as svg_rejected_ok,
+       pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, path, file_name, mime_type, size_bytes)
+         values (%L, %L, %L, 'liels.zip', 'application/zip', 11534336)$$, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.zip')) = '23514' as too_big_rejected_ok,
+       pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, path, file_name, mime_type, size_bytes)
+         values (%L, %L, %L, 'a.png', 'image/png', 10)$$, anna, club, club || '/' || janis || '/' || gen_random_uuid() || '.png')) = '23514' as foreign_folder_rejected_ok
+from v14;
+rollback;
+
+\echo '97. Fails ziņā: svešs fails, fails no citas grupas, otrreiz tas pats fails ziņā un atbildē: kļūda (4 reizes); savs fails bez teksta: ok'
+begin;
+create temp table v14 as select
+  (select id from clubs where slug = 'vtdt-web') as club,
+  (select id from channels where club_id = (select id from clubs where slug = 'vtdt-web') and kind = 'chat') as chat,
+  (select id from channels where club_id = (select id from clubs where is_main) and kind = 'chat') as main_chat,
+  '00000000-0000-0000-0000-000000000002'::uuid as anna,
+  '00000000-0000-0000-0000-000000000003'::uuid as janis;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, width, height)
+select 'a0000000-0000-0000-0000-000000000001', anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.png', 'bilde.png', 'image/png', 1000, 640, 480 from v14;
+insert into posts (club_id, author_id, title, body, tags)
+select club, anna, 'Faila tēma', 'Tēma failu testam', array['jautājums'] from v14;
+select pg_temp.try_sql(format($$insert into messages (channel_id, author_id, attachment_id) values (%L, %L, 'a0000000-0000-0000-0000-000000000001')$$, chat, janis)) = 'P0001' as foreign_file_rejected_ok,
+       pg_temp.try_sql(format($$insert into messages (channel_id, author_id, attachment_id) values (%L, %L, 'a0000000-0000-0000-0000-000000000001')$$, main_chat, anna)) = 'P0001' as other_club_rejected_ok
+from v14;
+select pg_temp.try_sql(format($$insert into messages (channel_id, author_id, attachment_id) values (%L, %L, 'a0000000-0000-0000-0000-000000000001')$$, chat, anna)) = 'ok' as file_only_message_ok
+from v14;
+select pg_temp.try_sql(format($$insert into messages (channel_id, author_id, body, attachment_id) values (%L, %L, 'vēlreiz', 'a0000000-0000-0000-0000-000000000001')$$, chat, anna)) in ('P0001', '23505') as reuse_in_message_rejected_ok,
+       pg_temp.try_sql(format($$insert into comments (post_id, author_id, body, attachment_id) select id, %L, '', 'a0000000-0000-0000-0000-000000000001' from posts where title = 'Faila tēma'$$, anna)) = 'P0001' as reuse_in_comment_rejected_ok
+from v14;
+rollback;
+
+\echo '98. Ziņas failu pēc nosūtīšanas nomainīt vai noņemt: kļūda P0001 (2 reizes); faila rindas dzēšana padara ziņu ar tikai failu par izdzēstu'
+begin;
+create temp table v14 as select
+  (select id from clubs where slug = 'vtdt-web') as club,
+  (select id from channels where club_id = (select id from clubs where slug = 'vtdt-web') and kind = 'chat') as chat,
+  '00000000-0000-0000-0000-000000000002'::uuid as anna;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes)
+select x.id, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.txt', 'main.py', 'text/plain', 20
+from v14, (values ('a0000000-0000-0000-0000-000000000011'::uuid), ('a0000000-0000-0000-0000-000000000012'::uuid)) x(id);
+insert into messages (id, channel_id, author_id, attachment_id)
+select 'b0000000-0000-0000-0000-000000000001', chat, anna, 'a0000000-0000-0000-0000-000000000011' from v14;
+select pg_temp.try_sql($$update messages set attachment_id = 'a0000000-0000-0000-0000-000000000012' where id = 'b0000000-0000-0000-0000-000000000001'$$) = 'P0001' as swap_rejected_ok,
+       pg_temp.try_sql($$update messages set attachment_id = null where id = 'b0000000-0000-0000-0000-000000000001'$$) = 'P0001' as unlink_rejected_ok;
+delete from attachments where id = 'a0000000-0000-0000-0000-000000000011';
+select attachment_id is null and deleted_at is not null as file_row_delete_marks_deleted_ok from messages where id = 'b0000000-0000-0000-0000-000000000001';
+rollback;
+
+\echo '99. attachment_visible: augšupielādētājs redz nepievienotu, cits biedrs nē; privātas grupas ziņā redz biedrs, nebiedrs un viesis nē; izdzēstu redz tikai globālais administrators; publiskas grupas tēmā redz viesis'
+begin;
+create temp table v14 as select
+  '00000000-0000-0000-0000-000000000006'::uuid as marta,
+  '00000000-0000-0000-0000-000000000007'::uuid as edgars,
+  '00000000-0000-0000-0000-000000000004'::uuid as elza,
+  '00000000-0000-0000-0000-000000000001'::uuid as adrians;
+insert into clubs (slug, name, created_by, visibility) select 'failu-slepena', 'Failu slepenā', marta, 'private' from v14;
+insert into club_members (club_id, user_id) select id, '00000000-0000-0000-0000-000000000004' from clubs where slug = 'failu-slepena';
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes)
+select 'a0000000-0000-0000-0000-000000000021', marta, c.id, c.id || '/' || marta || '/' || gen_random_uuid() || '.pdf', 'darbs.pdf', 'application/pdf', 100
+from v14, clubs c where c.slug = 'failu-slepena';
+select attachment_visible('a0000000-0000-0000-0000-000000000021', marta) as uploader_sees_draft_ok,
+       not attachment_visible('a0000000-0000-0000-0000-000000000021', elza) as member_no_draft_ok
+from v14;
+insert into messages (channel_id, author_id, attachment_id)
+select ch.id, marta, 'a0000000-0000-0000-0000-000000000021'
+from v14, channels ch join clubs c on c.id = ch.club_id where c.slug = 'failu-slepena' and ch.kind = 'chat';
+select attachment_visible('a0000000-0000-0000-0000-000000000021', elza) as private_member_sees_ok,
+       not attachment_visible('a0000000-0000-0000-0000-000000000021', edgars) as private_outsider_blocked_ok,
+       not attachment_visible('a0000000-0000-0000-0000-000000000021', null) as private_guest_blocked_ok,
+       attachment_visible('a0000000-0000-0000-0000-000000000021', adrians) as global_admin_sees_ok
+from v14;
+update messages set deleted_at = now() where attachment_id = 'a0000000-0000-0000-0000-000000000021';
+select not attachment_visible('a0000000-0000-0000-0000-000000000021', elza) as deleted_member_blocked_ok,
+       attachment_visible('a0000000-0000-0000-0000-000000000021', adrians) as deleted_admin_sees_ok
+from v14;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, width, height)
+select 'a0000000-0000-0000-0000-000000000023', marta, c.id, c.id || '/' || marta || '/' || gen_random_uuid() || '.jpg', 'foto.jpg', 'image/jpeg', 100, 10, 10
+from v14, clubs c where c.slug = 'vtdt-web';
+insert into posts (club_id, author_id, title, body, tags, attachment_id)
+select c.id, marta, 'Publiska tēma ar failu', 'Publiskas tēmas fails', array['projekts'], 'a0000000-0000-0000-0000-000000000023'
+from v14, clubs c where c.slug = 'vtdt-web';
+select attachment_visible('a0000000-0000-0000-0000-000000000023', null) as public_post_guest_sees_ok,
+       (select visibility from clubs where slug = 'vtdt-web') = 'public' as vtdt_is_public_ok;
+rollback;
+
+\echo '100. Izdzēstu ziņu atjaunot (deleted_at atpakaļ uz null): kļūda P0001; virziena zīme faila nosaukumā: kļūda 23514'
+begin;
+insert into messages (id, channel_id, author_id, body)
+select 'b0000000-0000-0000-0000-000000000051', id, '00000000-0000-0000-0000-000000000002', 'izdzēsta'
+from channels where club_id = (select id from clubs where slug = 'vtdt-web') and kind = 'chat';
+update messages set deleted_at = now() where id = 'b0000000-0000-0000-0000-000000000051';
+select pg_temp.try_sql($$update messages set deleted_at = null where id = 'b0000000-0000-0000-0000-000000000051'$$) = 'P0001' as undelete_rejected_ok;
+select pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, path, file_name, mime_type, size_bytes)
+         values (%L, %L, %L, %L, 'image/png', 10)$$, '00000000-0000-0000-0000-000000000002', c.id,
+         c.id || '/00000000-0000-0000-0000-000000000002/' || gen_random_uuid() || '.png', U&'attels\202Egnp.exe')) = '23514' as bidi_name_rejected_ok
+from clubs c where c.slug = 'vtdt-web';
+rollback;
