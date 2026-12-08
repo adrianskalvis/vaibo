@@ -302,3 +302,17 @@ Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus pu
 ### Atstāts
 - Zems. Bloķētais redz 0 draugu, bet viņa otrs konts redz visus. No tā var nojaust bloku. Risinājums būtu rādīt draugu sarakstu tikai draugiem, to izlems punktā 9b ar privātuma iestatījumiem.
 - Zems. Pēc klusā `pending` bloķētais pēc pārlādes atkal redz "Pievienot draugu". Tas izskatās kā noraidījums.
+
+## Cikls 24 (08.12., no 07:30 līdz 07:39)
+Šis bija kļūdu un drošības cikls, bet līdz būves beigām bija 9 minūtes. Lomu gājiens un `e2e` testi (7 minūtes) tajās neietilpa. Tāpēc tika izdarītas tikai ātrās pārbaudes, kas kodu nemaina.
+
+| Pārbaude | Rezultāts |
+| --- | --- |
+| `npm audit` (visas un tikai produkcijas atkarības) | 0 ievainojamību |
+| Atslēgu meklēšana visā git vēsturē (`sk_`, `rk_`, `whsec_`, JWT, Postgres adreses ar paroli) | 0 atradumu |
+| `.env*` faili repozitorijā | tikai `.env.example` |
+| Drošības galvenes `lib/security-headers.ts` | `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `nosniff`, `X-Frame-Options: DENY`, HSTS produkcijā |
+
+### Atstāts
+- Smilškaste un skolotāja loma joprojām netika pārbaudītas, jo šo funkciju vēl nav.
+- Lomu gājiens privātajām ziņām (punkts 9a) jādara nākamajā K ciklā pēc tam, kad 9a būs uzbūvēts.

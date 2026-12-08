@@ -289,6 +289,13 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 15. nodaļa.
 - Nekas neizdevās. Adrianam nekas jauns nav jādara.
 
+### Cikls 24 (no 07:30 līdz 07:39): kļūdu un drošības cikls (K)
+- Lēmums: līdz beigām bija 9 minūtes, tāpēc tikai ātrās pārbaudes bez koda izmaiņām. Lomu gājiens un `e2e` (7 min) neietilpa.
+- `npm audit` 0, atslēgas git vēsturē 0, repozitorijā tikai `.env.example`, CSP un drošības galvenes `lib/security-headers.ts` vietā.
+- Kods nav mainīts, tāpēc `build`, `test:e2e`, `db:test` un ekrānuzņēmumi nav vajadzīgi.
+- Dokumentācija: `drosiba.md` sadaļa "Cikls 24".
+- Nekas neizdevās. Adrianam nekas jauns nav jādara. Nākamais punkts: 9a (privātās ziņas).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
