@@ -68,7 +68,7 @@ export function MembersBar({ clubId, members, meId }: { clubId: string; members:
                 <li key={m.user_id}>
                   <Link href={`/u/${m.username}`} className="flex min-h-11 items-center gap-2.5 rounded-[8px] px-2 hover:bg-raised">
                     <span className="relative">
-                      <Avatar name={m.username} src={m.avatar_url} size={32} className={isOnline ? "" : "opacity-60"} />
+                      <Avatar name={m.username} src={m.avatar_url} userId={m.user_id} size={32} className={isOnline ? "" : "opacity-60"} />
                       {isOnline && (
                         <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface bg-zale" aria-label="tiešsaistē" />
                       )}

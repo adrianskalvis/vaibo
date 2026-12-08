@@ -78,10 +78,17 @@ export function sniffMime(bytes: Uint8Array, fileName: string): AttachmentMime |
 
 // Vai attēlā ir EXIF vai cits metadatu bloks (tur var būt atrašanās vieta).
 // Pārlūks attēlus pārkodē bez tā, serveris pārbauda vēlreiz un atsaka.
+// Atļauto bloku saraksts (cikls 17, drosibas-audits): viss pārējais ir metadati vai animācija. Pārlūka canvas
+// raksta tikai atļautos blokus, tāpēc pārkodēts attēls vienmēr iziet cauri.
+const PNG_ALLOWED = ["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "pHYs", "sBIT", "bKGD"];
+const WEBP_ALLOWED = ["VP8 ", "VP8L", "VP8X", "ALPH", "ICCP"];
+// JPEG: APP0 (JFIF), APP2 (ICC krāsu profils), APP14 (Adobe krāsu telpa). APP1 (EXIF, XMP), APP13 (IPTC ar pilsētu) un COM nē.
+const JPEG_ALLOWED_APP = [0xe0, 0xe2, 0xee];
+
 export function hasExif(bytes: Uint8Array, mime: AttachmentMime): boolean {
   if (mime === "image/jpeg") return jpegHasExif(bytes);
-  if (mime === "image/png") return pngHasChunk(bytes, ["eXIf", "zTXt", "iTXt", "tEXt"]);
-  if (mime === "image/webp") return webpHasChunk(bytes, ["EXIF", "XMP "]);
+  if (mime === "image/png") return pngHasOtherChunk(bytes, PNG_ALLOWED);
+  if (mime === "image/webp") return webpHasOtherChunk(bytes, WEBP_ALLOWED);
   return false;
 }
 
@@ -93,35 +100,32 @@ function jpegHasExif(bytes: Uint8Array): boolean {
     // Sākas attēla dati (SOS) vai beigas (EOI): metadatu vairs nebūs.
     if (marker === 0xda || marker === 0xd9) return false;
     const len = (bytes[i + 2] << 8) | bytes[i + 3];
-    // APP1 ar "Exif" vai XMP.
-    if (marker === 0xe1) {
-      const head = ascii(bytes, i + 4, i + 10);
-      if (head.startsWith("Exif") || head.startsWith("http:")) return true;
-    }
+    const isApp = marker >= 0xe0 && marker <= 0xef;
+    if ((isApp && !JPEG_ALLOWED_APP.includes(marker)) || marker === 0xfe) return true;
     if (len < 2) return false;
     i += 2 + len;
   }
   return false;
 }
 
-function pngHasChunk(bytes: Uint8Array, types: readonly string[]): boolean {
+function pngHasOtherChunk(bytes: Uint8Array, allowed: readonly string[]): boolean {
   let i = 8;
   while (i + 8 <= bytes.length) {
     const len = ((bytes[i] << 24) >>> 0) + (bytes[i + 1] << 16) + (bytes[i + 2] << 8) + bytes[i + 3];
     const type = ascii(bytes, i + 4, i + 8);
-    if (types.includes(type)) return true;
+    if (!allowed.includes(type)) return true;
     if (type === "IEND") return false;
     i += 12 + len;
   }
   return false;
 }
 
-function webpHasChunk(bytes: Uint8Array, types: readonly string[]): boolean {
+function webpHasOtherChunk(bytes: Uint8Array, allowed: readonly string[]): boolean {
   let i = 12;
   while (i + 8 <= bytes.length) {
     const type = ascii(bytes, i, i + 4);
     const len = (bytes[i + 4] | (bytes[i + 5] << 8) | (bytes[i + 6] << 16) | (bytes[i + 7] << 24)) >>> 0;
-    if (types.includes(type)) return true;
+    if (!allowed.includes(type)) return true;
     i += 8 + len + (len % 2);
   }
   return false;

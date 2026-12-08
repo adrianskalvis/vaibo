@@ -8,6 +8,7 @@ import { ShipCard } from "@/components/ships/ShipCard";
 import { ReportButton } from "@/components/ReportButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Avatar } from "@/components/ui/Avatar";
+import { AvatarEditor } from "@/components/avatar/AvatarEditor";
 import { ButtonLink } from "@/components/ui/Button";
 import { stickerSrc } from "@/lib/stickers";
 import { getMe } from "@/lib/data/me";
@@ -57,7 +58,16 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
       <PageHeader title={profile.username} icon={<UserCircle weight="fill" size={22} />} />
       <div className="mx-auto w-full max-w-4xl flex-1 overflow-y-auto px-3 py-5 md:px-6">
         <section className="flex flex-wrap items-center gap-4">
-          <Avatar name={profile.username} src={profile.avatar_url} size={64} />
+          {isMe ? (
+            <AvatarEditor
+              userId={profile.id}
+              name={profile.username}
+              src={profile.avatar_url}
+              stickers={owned.map((s) => ({ id: s.id, slug: s.slug, name: s.name, rarity: s.rarity, image_path: s.image_path }))}
+            />
+          ) : (
+            <Avatar name={profile.username} src={profile.avatar_url} userId={profile.id} size={64} />
+          )}
           <div className="min-w-0 flex-1">
             <h2 className="flex flex-wrap items-center gap-2 font-display text-3xl font-extrabold">
               <span className={isPlus ? "text-[var(--plume-ink)]" : ""}>{profile.username}</span>

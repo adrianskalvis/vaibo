@@ -192,6 +192,26 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 7. un 8. nodaļa, attēli no 27 līdz 32, `drosiba.md` sadaļa "Cikls 7".
 - Adrianam nekas jauns nav jādara.
 
+### Cikli 8 līdz 16 (no 02:23 līdz 03:48): nekas
+- Visi 9 cikli beidzās pēc 0 minūtēm: "You've hit your 5-hour limit", limits atjaunojās 03:40. Cikls 8 paspēja uzrakstīt `lib/avatar/rules.ts` un migrāciju v15, tās paņēma cikls 17.
+
+### Cikls 17 (no 03:48): punkts 6, profila bilde
+- Profilā avatārs ir poga ar kameras zīmi. Uz tā var ievilkt bildi vai uzklikšķināt. Logs "Profila bilde": ievilkšana vai faila izvēle (JPG, PNG, WebP, GIF līdz 15 MB), savas uzlīmes kā avatārs, "Noņemt bildi".
+- Apgriešana: kvadrāta logs 272 px ar apļa masku, vilkšana ar peli un pirkstu, slīdnis, pogas, ritenītis, bultiņas un + un -. Saglabā 512 x 512 WebP (vai JPEG), pārzīmēts caur `canvas`, tāpēc bez EXIF.
+- `POST /api/avatar`: `Origin`, ienācis lietotājs, līdz 2 MB arī bez `Content-Length`, tips pēc baitiem, atļauto bloku saraksts, kvadrāts no 64 līdz 1024 px, 10 bildes 10 minūtēs. Ieraksta ar servisa atslēgu un izdzēš veco bildi.
+- Migrācijas v15 (core un rls) uzliktas Supabase 03:52. Spainis `avatars` publisks, lietotājiem rakstīšanas politiku nav.
+- Bilde uzreiz visur: `lib/avatar/store.ts` un `BroadcastChannel`. `Avatar` ar `userId` čatā, biedru sarakstā, forumā un profilā.
+- Demo: 20 demo lietotāji ar uzlīmju avatāriem (8 dažādas uzlīmes), `npm run demo:avatars`, arī `demo:seed` beigās.
+- `drosibas-audits` 0 kritisku, 0 augstu, 3 vidēji (visi izlaboti: metadatu atļauto bloku saraksts, kešs 1 h, ne 1 gads), 3 zemi (2 izlaboti). `tekstu-redaktors` 14 teksti. `dizaina-qa` 9 defekti, 8 izlaboti.
+- Atrasta un izlabota kļūda paša kodā: React izstrādes režīmā efekta tīrīšana aizvēra `ImageBitmap` pirms saglabāšanas ("The image source is detached"). Tagad bilde tiek atvērta no faila vēlreiz saglabājot.
+- `db:attack` tests par spaiņa `attachments` sarakstu krita pēc demo failiem: publisko grupu mapes redzēt drīkst. Tests pārrakstīts, lai pārbauda, ka privātās grupas mape nav redzama.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 41 no 41, `npm run test:e2e` 15 no 15, `npm run db:test` 102 testi 0 kļūdu, `npm run db:attack` 284 no 284.
+- Neizdevās: gaišā režīma ekrānuzņēmumi nav uzņemti. Citas cilvēka bildes maiņu redz pēc lapas atvēršanas, ne uzreiz (Realtime uz `profiles` nav ieslēgts, tas sūtītu arī XP izmaiņas).
+- Lēmums: maršruts, ne servera darbība, jo servera darbībām Next.js ķermeņa limits ir 1 MB.
+- Lēmums: profila bildes spainis ir publisks (bilde redzama visur, arī viesim forumā), privātās grupas faili paliek privātā spainī.
+- Dokumentācija: `IZMAINAS.md` 9. nodaļa, attēli no 33 līdz 38, `drosiba.md` sadaļa "Cikls 17".
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

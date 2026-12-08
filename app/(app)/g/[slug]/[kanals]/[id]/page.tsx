@@ -74,7 +74,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
         <VoteButtons postId={post.id} score={post.score} myVote={post.my_vote} canVote={canWrite} />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 text-sm text-muted">
-            <Avatar name={post.author} src={post.avatar_url} size={24} />
+            <Avatar name={post.author} src={post.avatar_url} userId={post.author_id ?? undefined} size={24} />
             <Link href={`/u/${post.author}`} className="font-semibold text-text hover:underline">
               {post.author}
             </Link>
@@ -104,7 +104,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
         {comments.map((c) => (
           <li key={c.id} className="rounded-[20px] bg-surface p-4">
             <p className="flex items-center gap-2 text-sm text-muted">
-              <Avatar name={c.author} src={c.avatar_url} size={24} />
+              <Avatar name={c.author} src={c.avatar_url} userId={c.author_id ?? undefined} size={24} />
               <Link href={`/u/${c.author}`} className="font-semibold text-text hover:underline">
                 {c.author}
               </Link>

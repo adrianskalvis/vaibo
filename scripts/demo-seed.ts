@@ -13,6 +13,7 @@ import { seedChat, seedForum, seedReports } from "./demo/seed-content";
 import { seedEmojiReactions } from "./demo/seed-reactions";
 import { seedGifs } from "./demo/seed-gifs";
 import { seedFiles } from "./demo/seed-files";
+import { seedAvatars } from "./demo/seed-avatars";
 import { seedBackup, seedPastXp, seedPrizes, seedQuestHistory, seedQuests, seedRaffle, seedShips } from "./demo/seed-economy";
 import { resetRandom } from "./demo/rand";
 
@@ -47,6 +48,7 @@ async function seedAll(ctx: Ctx): Promise<void> {
   console.log(`GIF ziņas: ${await seedGifs(ctx.db, optionalEnv("GIPHY_API_KEY"), ctx.now)}`);
   const files = await seedFiles(ctx.db, ctx.now);
   console.log(`Faili čatos: ${files.files} faili, ${files.code} koda ziņas`);
+  console.log(`Demo uzlīmju avatāri: ${await seedAvatars(ctx.db)}`);
 }
 
 function optionalEnv(key: string): string | undefined {

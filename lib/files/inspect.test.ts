@@ -45,6 +45,21 @@ test("hasExif atrod EXIF JPEG, PNG un WebP failos", () => {
   assert.equal(hasExif(bytes("GIF89a"), "image/gif"), false);
 });
 
+test("hasExif atsaka IPTC, komentārus, tIME un animāciju (atļauto bloku saraksts)", () => {
+  const jpegIptc = bytes([0xff, 0xd8, 0xff, 0xed, 0x00, 0x04, 0, 0, 0xff, 0xda]);
+  const jpegComment = bytes([0xff, 0xd8, 0xff, 0xfe, 0x00, 0x04, 0, 0, 0xff, 0xda]);
+  const jpegIcc = bytes([0xff, 0xd8, 0xff, 0xe2, 0x00, 0x04, 0, 0, 0xff, 0xda]);
+  assert.equal(hasExif(jpegIptc, "image/jpeg"), true);
+  assert.equal(hasExif(jpegComment, "image/jpeg"), true);
+  assert.equal(hasExif(jpegIcc, "image/jpeg"), false);
+  assert.equal(hasExif(bytes(PNG_SIG, pngChunk("IHDR", 13), pngChunk("tIME", 7), pngChunk("IEND")), "image/png"), true);
+  assert.equal(hasExif(bytes(PNG_SIG, pngChunk("IHDR", 13), pngChunk("acTL", 8), pngChunk("IEND")), "image/png"), true);
+  assert.equal(hasExif(bytes(PNG_SIG, pngChunk("IHDR", 13), pngChunk("sRGB", 1), pngChunk("IDAT", 2), pngChunk("IEND")), "image/png"), false);
+  const webp = (chunk: string) => bytes("RIFF", [0, 0, 0, 0], "WEBP", chunk, [2, 0, 0, 0], [0, 0]);
+  assert.equal(hasExif(webp("ANIM"), "image/webp"), true);
+  assert.equal(hasExif(webp("VP8L"), "image/webp"), false);
+});
+
 test("cleanFileName noņem ceļu un bīstamās zīmes", () => {
   assert.equal(cleanFileName("../../etc/passwd"), "passwd");
   assert.equal(cleanFileName("C:\\Users\\a\\darbs.py"), "darbs.py");

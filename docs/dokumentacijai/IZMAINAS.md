@@ -257,3 +257,40 @@ Adriana prasība `docs/BACKLOG.md` punktā 5: ievilkt vai ielīmēt failu čatā
 - 30. attēls. Koda bloks datorā, 1440 px (`atteli/30-koda-bloks-1440.png`).
 - 31. attēls. Pievienots fails formā pirms nosūtīšanas un saspraudes poga, 390 px (`atteli/31-fails-forma-390.png`).
 - 32. attēls. Tas pats datorā, 1440 px (`atteli/32-fails-forma-1440.png`).
+
+## 9. Profila bilde
+
+### Ko tas dod lietotājam
+Savā profilā lietotājs uzklikšķina uz avatāra (tam stūrī ir kameras zīme) vai ievelk uz tā bildi no datora. Atveras logs "Profila bilde". Tajā var ievilkt vai izvēlēties JPG, PNG, WebP vai GIF bildi līdz 15 MB. Pēc tam bildi apgriež: kvadrāta logā ar apļa masku bildi var vilkt ar peli vai pirkstu, tuvināt ar slīdni, pogām, peles ritenīti vai taustiņiem + un -, bultiņas to pārvieto. Poga "Saglabāt bildi" saglabā apgriezto daļu 512 x 512 pikseļu izmērā. Jaunā bilde uzreiz parādās profilā, čatā pie visām savām ziņām, biedru sarakstā un forumā, arī citās atvērtās Vaibo cilnēs, bez lapas pārlādes.
+
+Tajā pašā logā var izvēlēties kādu no savām uzlīmēm kā avatāru, bez augšupielādes. Uzlīme tiek rādīta uz pelēka apļa. Poga "Noņemt bildi" atgriež segvārda pirmo burtu.
+
+### Kā tas uzbūvēts
+- Pārlūks bildi atver ar `createImageBitmap` (ievērojot telefona foto pagriezienu), apgriež un pārzīmē caur `canvas` uz 512 x 512 (`lib/avatar/encode.ts`). Tā pazūd EXIF dati, arī atrašanās vieta. Saglabā WebP formātā, ja pārlūks to prot, citādi JPEG, un samazina kvalitāti, līdz bilde ir zem 2 MB. Apgriešanas aprēķini ir `lib/avatar/rules.ts` (`centerCrop`, `clampCrop`, `zoomCrop`, `sourceRect`): bilde vienmēr pārklāj visu logu, un tuvinot loga centrs paliek uz tā paša bildes punkta.
+- Saskarne: `components/avatar/AvatarEditor.tsx` (poga uz avatāra, logs, uzlīmju izvēle, noņemšana) un `components/avatar/AvatarCropper.tsx` (apgriešanas logs ar peli, pirkstu un tastatūru).
+- Maršruts `POST /api/avatar` (`app/api/avatar/route.ts`) pieņem bildes baitus. Tas pārbauda, ka pieprasījums nāk no pašas lapas (`Origin`), ka lietotājs ir ienācis, ka bilde nav lielāka par 2 MB (arī bez `Content-Length`), ka tips pēc pirmajiem baitiem ir WebP, JPEG vai PNG, ka nav metadatu bloku un ka bilde ir kvadrāts no 64 līdz 1024 pikseļiem (izmērs nolasīts no galvenes ar `imageSize`). Ierobežojums: 10 bildes 10 minūtēs. Tad serveris ar servisa atslēgu ieraksta bildi Storage spainī `avatars` ceļā `{lietotāja id}/{nejaušs id}.webp`, ieraksta adresi `profiles.avatar_url` un izdzēš lietotāja iepriekšējo augšupielādēto bildi (`lib/avatar/server.ts`).
+- Servera darbības `setStickerAvatar` un `removeAvatar` (`lib/actions/avatar.ts`), 20 maiņas 10 minūtēs.
+- Migrācija `supabase/migrations/20261208060000_v15_avatars_core.sql`: noteikums `profiles_avatar_url_https` pieņem tikai `https` saiti vai uzlīmes ceļu `/stickers/<nosaukums>.svg`; funkcija `set_sticker_avatar` pārbauda, ka uzlīme pieder lietotājam (rinda `user_stickers` tiek bloķēta ar `for share`).
+- Migrācija `20261208060100_v15_avatars_rls.sql`: publisks spainis `avatars` ar 2 MB limitu un tikai WebP, JPEG un PNG tipiem. Lietotājiem nav nevienas rakstīšanas politikas, raksta tikai serveris. Funkcija `rpc_set_sticker_avatar` ienākušiem lietotājiem.
+- Uzreiz visur: `lib/avatar/store.ts` glabā jauno adresi pārlūkā un ar `BroadcastChannel` paziņo citām cilnēm. Komponente `components/ui/Avatar.tsx` ar `userId` rāda šo adresi servera dotās vietā. Čats, biedru saraksts, forums un profils padod `userId`.
+- Metadatu pārbaude (`lib/files/inspect.ts`, `hasExif`) tagad ir atļauto bloku saraksts: JPEG pieņem tikai JFIF, ICC un Adobe blokus, PNG un WebP tikai attēla un krāsu blokus. Tas attiecas arī uz failiem čatā.
+- Demo dati: `scripts/demo/seed-avatars.ts` (`npm run demo:avatars`, arī `demo:seed` beigās) 20 demo lietotājiem uzliek vienu no viņu uzlīmēm kā avatāru. Izdomātu cilvēku foto netiek likti.
+
+### Kuru prasību tas izpilda
+Adriana prasība `docs/BACKLOG.md` punktā 6: ievelk attēlu, apgriež ar tuvinājumu, saglabā, redzama uzreiz visur, līdz 2 MB, pārkodēta bez EXIF, uzlīmes avatārs paliek kā izvēle bez augšupielādes. `docs/NAKTS_CIKLS.md` noteikumi "Attēliem noņem EXIF" un "Jaunai tabulai un Storage mapei uzreiz RLS". Profila bilde ir redzama profilā, kuram ir poga "Ziņot".
+
+### Kā tas pārbaudīts
+- `e2e/avatars.spec.ts`: lietotājs nosūta ziņu čatā, otrā cilnē ievelk 600 x 400 bildi uz avatāra, tuvina un saglabā. Profilā bilde ir no spaiņa `avatars` un ir 512 x 512. Čata cilnē bilde nomainās bez pārlādes. Pēc tam uzlīme kļūst par avatāru arī čatā. Serveris atsaka pieprasījumu bez `Origin` (403) un failu, kas nav bilde (415).
+- `lib/avatar/rules.test.ts` (7 testi): sava faila ceļš, uzlīmes ceļš, apgriešana, tuvināšana, izmērs no PNG, JPEG un WebP galvenes, kvadrāta noteikums. `lib/files/inspect.test.ts` jauns tests: IPTC, komentāri, `tIME` un animācija tiek atteikti, ICC un `sRGB` pieņemti.
+- `supabase/test.sql` testi 101 un 102: `https` un uzlīmes ceļš der, `http`, `javascript:`, ceļš ar `..` un ar vaicājumu neder; sava uzlīme kļūst par avatāru, sveša un neesoša tiek atteikta.
+- `npm run db:attack`: 9 jauni mēģinājumi (augšupielāde savā un svešā mapē, SVG ar skriptu, svešas bildes dzēšana, `avatar_url` maiņa sev un citam, sveša uzlīme, `set_sticker_avatar` citam, viesis). Visi 284 mēģinājumi atteikti.
+- Aģents `drosibas-audits`: 0 kritisku, 0 augstu, 3 vidēji un 3 zemi. Izlaboti visi 3 vidējie un 2 zemie. Atstātais ir `drosiba.md` sadaļā "Cikls 17".
+- Aģents `tekstu-redaktors` pārrakstīja 14 tekstus. Aģents `dizaina-qa` atrada 9 defektus, izlaboti 8. Gaišā režīma ekrānuzņēmumu nav.
+
+### Attēli
+- 33. attēls. Logs "Profila bilde" telefonā: bildes izvēle un savas uzlīmes, 390 px (`atteli/33-avatars-izvele-390.png`).
+- 34. attēls. Tas pats datorā, 1440 px (`atteli/34-avatars-izvele-1440.png`).
+- 35. attēls. Bildes apgriešana ar apļa masku un tuvinājuma slīdni telefonā, 390 px (`atteli/35-avatars-apgriesana-390.png`).
+- 36. attēls. Apgriešana datorā, 1440 px (`atteli/36-avatars-apgriesana-1440.png`).
+- 37. attēls. Čats pēc saglabāšanas: jaunā bilde pie savas ziņas, 390 px (`atteli/37-avatars-cats-390.png`).
+- 38. attēls. Čats datorā ar jauno bildi un demo lietotāju uzlīmju avatāriem biedru sarakstā, 1440 px (`atteli/38-avatars-cats-1440.png`).

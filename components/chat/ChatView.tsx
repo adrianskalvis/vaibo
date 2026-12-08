@@ -361,7 +361,7 @@ function MessageRow(props: MessageRowProps) {
         setTouchOpen((v) => !v);
       }}
     >
-      <div className="w-10 shrink-0">{!grouped && <Avatar name={name} src={author?.avatar_url} size={40} />}</div>
+      <div className="w-10 shrink-0">{!grouped && <Avatar name={name} src={author?.avatar_url} userId={m.author_id} size={40} />}</div>
       <div className="min-w-0 flex-1">
         {replied && (
           <p className="mb-0.5 flex items-center gap-1 truncate text-xs text-muted">

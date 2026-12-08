@@ -12,6 +12,22 @@ async function listBlocked(client: SupabaseClient, bucket: string): Promise<Outc
   return { refused: data.length === 0, got: `${data.length} objects` };
 }
 
+// Grupas, kuru saturu lietotājs drīkst redzēt: publiskās un tās, kurās viņš ir biedrs. Viesim tikai publiskās.
+async function visibleClubFolders(f: Fixture, userId: string | null): Promise<Set<string>> {
+  const res = await f.db.query<{ id: string }>(
+    "select id from clubs where visibility = 'public' or is_main or id in (select club_id from club_members where user_id = $1)",
+    [userId],
+  );
+  return new Set(res.rows.map((r) => r.id));
+}
+
+async function listOnlyVisible(client: SupabaseClient, bucket: string, visible: Set<string>, privateClubId: string): Promise<Outcome> {
+  const { data, error } = await client.storage.from(bucket).list("", { limit: 100 });
+  if (error) return { refused: true, got: errorText(error) };
+  const hidden = data.filter((o) => !visible.has(o.name) || o.name === privateClubId);
+  return { refused: hidden.length === 0, got: `${data.length} folders, ${hidden.length} not visible` };
+}
+
 async function downloadBlocked(client: SupabaseClient, bucket: string, path: string): Promise<Outcome> {
   const { data, error } = await client.storage.from(bucket).download(path);
   if (error) return { refused: true, got: errorText(error) };
@@ -43,11 +59,13 @@ export async function storageAttempts(f: Fixture): Promise<Attempt[]> {
       : [];
     const firstObject = objects[0]?.name;
     for (const [who, client] of clients) {
+      // attachments mapes ir grupu ID. Publiskas grupas faili ir publiski, tāpēc to mapes drīkst redzēt (cikls 17).
+      const visible = name === "attachments" ? await visibleClubFolders(f, who === "attacker" ? f.attackerId : null) : null;
       perBucket.push({
         group: "storage",
         name: `${who} list bucket '${name}'`,
-        expected: "error or 0 objects",
-        run: () => listBlocked(client, name),
+        expected: visible ? "only visible club folders" : "error or 0 objects",
+        run: () => (visible ? listOnlyVisible(client, name, visible, f.privateClub.id) : listBlocked(client, name)),
       });
       if (firstObject) {
         perBucket.push({

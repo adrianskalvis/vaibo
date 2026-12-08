@@ -1058,3 +1058,23 @@ select pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, p
          c.id || '/00000000-0000-0000-0000-000000000002/' || gen_random_uuid() || '.png', U&'attels\202Egnp.exe')) = '23514' as bidi_name_rejected_ok
 from clubs c where c.slug = 'vtdt-web';
 rollback;
+
+\echo '101. profiles_avatar_url_https: https saite un /stickers/<slug>.svg der; http, javascript:, ceļš ar .. un vaicājumu: kļūda 23514'
+begin;
+select pg_temp.try_sql($$update profiles set avatar_url = 'https://abc.supabase.co/storage/v1/object/public/avatars/x/y.webp' where id = '00000000-0000-0000-0000-000000000006'$$) = 'ok' as https_ok,
+       pg_temp.try_sql($$update profiles set avatar_url = '/stickers/zibens.svg' where id = '00000000-0000-0000-0000-000000000006'$$) = 'ok' as sticker_path_ok,
+       pg_temp.try_sql($$update profiles set avatar_url = 'http://example.com/a.png' where id = '00000000-0000-0000-0000-000000000006'$$) = '23514' as http_rejected_ok,
+       pg_temp.try_sql($$update profiles set avatar_url = 'javascript:alert(1)' where id = '00000000-0000-0000-0000-000000000006'$$) = '23514' as js_rejected_ok,
+       pg_temp.try_sql($$update profiles set avatar_url = '/stickers/../api/x.svg' where id = '00000000-0000-0000-0000-000000000006'$$) = '23514' as traversal_rejected_ok,
+       pg_temp.try_sql($$update profiles set avatar_url = '/stickers/zibens.svg?x=1' where id = '00000000-0000-0000-0000-000000000006'$$) = '23514' as query_rejected_ok;
+rollback;
+
+\echo '102. set_sticker_avatar: sava uzlīme kļūst par avatāru; svešai uzlīmei 42501; neesošai uzlīmei P0002'
+begin;
+delete from user_stickers where user_id = '00000000-0000-0000-0000-000000000006';
+insert into user_stickers (user_id, sticker_id, source) select '00000000-0000-0000-0000-000000000006', id, 'admin' from stickers where slug = 'kafija';
+select set_sticker_avatar('00000000-0000-0000-0000-000000000006', (select id from stickers where slug = 'kafija')) = '/stickers/kafija.svg' as own_sticker_ok;
+select avatar_url = '/stickers/kafija.svg' as avatar_saved_ok from profiles where id = '00000000-0000-0000-0000-000000000006';
+select pg_temp.try_sql($$select set_sticker_avatar('00000000-0000-0000-0000-000000000006', (select id from stickers where slug = 'zibens'))$$) = '42501' as foreign_sticker_rejected_ok,
+       pg_temp.try_sql($$select set_sticker_avatar('00000000-0000-0000-0000-000000000006', gen_random_uuid())$$) = 'P0002' as missing_sticker_rejected_ok;
+rollback;

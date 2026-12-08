@@ -13,6 +13,7 @@ import { emojiAttempts } from "./attack/cases-emoji";
 import { floodAttempts, inputAttempts } from "./attack/cases-input";
 import { cleanupGifFixture, gifAttempts, type GifCreated } from "./attack/cases-gif";
 import { cleanupFilesFixture, filesAttempts, type FilesCreated } from "./attack/cases-files";
+import { avatarsAttempts, cleanupAvatarsFixture, type AvatarsCreated } from "./attack/cases-avatars";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -53,6 +54,7 @@ async function main(): Promise<number> {
   const created: Created = { db: null, admin: null, userIds: [], prize: null };
   const gifCreated: GifCreated = { messageId: null, fixtureGifInserted: false };
   const filesCreated: FilesCreated = { paths: [] };
+  const avatarsCreated: AvatarsCreated = { paths: [] };
   let failures = 0;
   try {
     const fixture = await createFixture(created);
@@ -71,6 +73,8 @@ async function main(): Promise<number> {
       ...(await gifAttempts(fixture, gifCreated)),
       // Faili (v14): upura privātās grupas fails, augšupielāde svešā mapē, sveša faila piesaiste.
       ...(await filesAttempts(fixture, filesCreated)),
+      // Profila bilde (v15): spainis avatars un avatar_url tikai caur serveri vai savu uzlīmi.
+      ...(await avatarsAttempts(fixture, avatarsCreated)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.
       ...emojiAttempts(fixture),
       // Ziņojumu un grupu plūdi atstāj rindas, tāpēc pašās beigās.
@@ -87,6 +91,7 @@ async function main(): Promise<number> {
     // GIF ziņa un GIF rinda pirms grupu dzēšanas: cleanupFixture beigās aizver db.
     const errors = [
       ...(await cleanupFilesFixture(created.admin ? { admin: created.admin } : null, filesCreated)),
+      ...(await cleanupAvatarsFixture(created.admin ? { admin: created.admin } : null, avatarsCreated)),
       ...(await cleanupGifFixture(created.db, gifCreated)),
       ...(await cleanupFixture(created)),
     ];

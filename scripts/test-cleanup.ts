@@ -16,6 +16,15 @@ export async function cleanupTestUsers(): Promise<number> {
       const { error } = await adminClient().storage.from("attachments").remove(files.rows.map((r) => r.path));
       if (error) console.error("test-cleanup storage", error.message);
     }
+    // Profila bildes: spainī avatars katram lietotājam sava mape <user_id>/.
+    const users = await db.query<{ id: string }>("select id from auth.users where email like any($1::text[])", [TEST_EMAILS]);
+    for (const { id } of users.rows) {
+      const { data: list } = await adminClient().storage.from("avatars").list(id);
+      if (list?.length) {
+        const { error } = await adminClient().storage.from("avatars").remove(list.map((f) => `${id}/${f.name}`));
+        if (error) console.error("test-cleanup avatars", error.message);
+      }
+    }
     const res = await db.query("delete from auth.users where email like any($1::text[])", [TEST_EMAILS]);
     // Testa grupas paliek bez autora (created_by on delete set null), tāpēc tās dzēš atsevišķi.
     await db.query("delete from clubs where slug like 'e2e-grupa-%' and not is_main");

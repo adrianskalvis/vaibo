@@ -183,3 +183,11 @@ Aģents `drosibas-audits` atrada 0 kritisku, 2 augstus, 4 vidējus un 6 zemus pu
 - Vidējs, izlabots: atkārtots `registerAttachment` izsaukums izdzēsa jau reģistrētu failu. Tagad serveris to atsaka un failu nedzēš.
 - Vidējs, nav izlabots: izdzēšot ziņu, grupu vai kontu, Storage objekts paliek. Tas jāizdara tai pašai tīrīšanai.
 - Zemi, atstāti: parakstīta saite derīga 6 stundas arī pēc izslēgšanas no grupas; ceļā redzams augšupielādētāja ID; EXIF nepārbauda GIF XMP un JPEG APP13; v13 vai v12b atkārtota palaišana noņem `insert(attachment_id)` tiesību (pareizā secība v13, tad v14 strādā).
+
+## Cikls 17 (08.12., no 03:48): profila bilde
+- Spainī `avatars` lietotājs neraksta. Bildi pārbauda un ieraksta serveris (`app/api/avatar/route.ts`): `Origin`, līdz 2 MB arī bez `Content-Length`, tips pēc baitiem, bez metadatiem, kvadrāts no 64 līdz 1024 px, 10 bildes 10 minūtēs. Liels izmērs galvenē netiek cauri, tāpēc 2 MB PNG ar 20000 x 20000 pikseļiem pārlūkā neatveras.
+- `profiles.avatar_url` maina tikai serveris un `rpc_set_sticker_avatar` ar paša uzlīmi. CHECK pieņem tikai `https` vai `/stickers/<slug>.svg`.
+- `drosibas-audits` (0 kritisku, 0 augstu): izlabots, ka JPEG APP13 (IPTC ar pilsētu), komentāri, PNG `tIME` un animācija gāja cauri metadatu pārbaudei (tagad atļauto bloku saraksts, attiecas arī uz čata failiem); publiskas bildes kešs 1 gads saīsināts uz 1 stundu, lai noņemta bilde ātrāk pazūd; ķermeņa lasīšana ar limitu; ātruma ierobežojums uzlīmes avatāram un noņemšanai.
+- Atstāts: divas vienlaicīgas saglabāšanas var atstāt vienu nevajadzīgu failu spainī (pašreizējā bilde nekad netiek izdzēsta). Vajag periodisku tīrīšanu, tā pati, kas failiem (cikls 7).
+- `db:attack` tests "attacker list bucket 'attachments'" bija nepareizs pēc demo failiem: publisko grupu mapes drīkst redzēt. Tagad tests pārbauda, ka redzamas tikai publiskās un savas grupas mapes un nekad upura privātā grupa.
+- `npm run db:attack`: 284 no 284 atteikti.
