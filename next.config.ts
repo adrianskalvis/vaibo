@@ -4,6 +4,8 @@ import { securityHeaders } from "./lib/security-headers";
 const isDev = process.env.NODE_ENV !== "production";
 
 const nextConfig: NextConfig = {
+  // The floating dev indicator covered the mobile bottom bar (BACKLOG 14).
+  devIndicators: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders(process.env.NEXT_PUBLIC_SUPABASE_URL, isDev) }];
   },

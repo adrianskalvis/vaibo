@@ -280,6 +280,15 @@ Kļūdu ziņas ar diviem teikumiem ("Neizdevās. Pamēģini vēlreiz.") palika, 
 - Dokumentācija: `IZMAINAS.md` 14. nodaļa, attēli 58 līdz 63, `drosiba.md` sadaļa "Cikls 22". Ekrānuzņēmumi `docs/screens/draugi/`.
 - Adrianam nekas jauns nav jādara.
 
+### Cikls 23 (no 07:21 līdz 07:31): punkts 14, izstrādes indikators
+- `next.config.ts`: `devIndicators: false`. Next.js "N" poga izstrādes režīmā vairs neaizsedz telefona apakšējo joslu.
+- Stikla efekts navigācijai jau bija: `MobileBar.tsx` un `GlassNav.tsx` ar `bg-glass` un `backdrop-blur-xl`. Nav mainīts.
+- Lēmums: punkts 9a (privātās ziņas) netika sākts, jo līdz 07:39 bija 18 minūtes. Ņemts pirmais punkts, kas tajās ietilpst. 9a paliek nākamais.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run test:e2e` 28 no 28 (7,3 min). Datubāze nav mainīta, `db:test` nevajag. Jauni teksti nav, `tekstu-redaktors` nevajag.
+- Ekrānuzņēmumi netika uzņemti: indikators ir tikai `npm run dev`, produkcijas lapas nav mainītas.
+- Dokumentācija: `IZMAINAS.md` 15. nodaļa.
+- Nekas neizdevās. Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

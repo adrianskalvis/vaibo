@@ -481,3 +481,21 @@ Meklēšana atveras ar Cmd+K vai Ctrl+K jebkurā lietotnes lapā, ar lupas pogu 
 - 61. attēls. Profils ar draugu pogām un draugu sarakstu datorā, 1440 px (`atteli/61-profils-1440.png`).
 - 62. attēls. Meklēšanas logs telefonā, 390 px (`atteli/62-meklesana-390.png`).
 - 63. attēls. Meklēšanas logs pēc Cmd+K datorā, 1440 px (`atteli/63-meklesana-1440.png`).
+
+## 15. Izstrādes indikators izslēgts
+
+### Ko tas dod lietotājam
+Izstrādes režīmā (`npm run dev`) Next.js ekrāna apakšējā kreisajā stūrī zīmēja apaļu "N" pogu. Telefonā tā aizsedza pirmo pogu apakšējā navigācijas joslā. Tagad poga netiek zīmēta, un Adrians, pārbaudot lietotni uz sava datora, redz to pašu, ko lietotāji. Produkcijas versijā šī poga nekad nebija redzama, tāpēc lietotājiem nekas nemainās.
+
+### Kā tas uzbūvēts
+- `next.config.ts`: iestatījums `devIndicators: false`. Datubāze, maršruti un komponentes nav mainītas.
+- Otra punkta daļa, stikla efekts navigācijai, jau bija izdarīta agrāk: `components/shell/MobileBar.tsx` un `components/ui/GlassNav.tsx` izmanto caurspīdīgu fonu `bg-glass` ar `backdrop-blur-xl`. Šajā ciklā tas netika mainīts.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 14 un Adriana piezīme, ka izstrādes indikators aizsedz apakšējo joslu.
+
+### Kā tas pārbaudīts
+- `npm run build` bez kļūdām un `npm run test:e2e` ar visiem esošajiem testiem. Jauns tests netika rakstīts, jo indikators eksistē tikai izstrādes režīmā, bet e2e testi palaiž produkcijas versiju.
+
+### Attēli
+Jauni attēli netika uzņemti. Apakšējā josla telefonā redzama 60. attēlā (`atteli/60-profils-390.png`).

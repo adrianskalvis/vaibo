@@ -38,7 +38,7 @@ Secība ir prioritāte. Viens punkts vienā ciklā, ja tas nav mazs. Katrs treš
 - [ ] 13. Skolotājs un uzdevumi. Grupas veids "klase", izveidotājs ir skolotājs ar nozīmīti. Kanāls "uzdevumi": nosaukums, apraksts, termiņš, pielikumi, saite. Skolēns redz sarakstu pēc termiņa un atzīmē "Izdarīts". Atgādinājums 24 h un 2 h pirms termiņa (paziņojums lietotnē, pg_cron). Skolotājs redz, kurš atzīmējis. Google Classroom: skolotājs piesaista Google, izvēlas kursu un uzdevumus, tie ienāk kā Vaibo uzdevumi ar saiti atpakaļ. Vajag Google Cloud projektu ar Classroom API: līdz tam imports ir aiz karoga un testēts ar maketa atbildēm. Uzdevumi ir pilnvērtīgi bez Google: skolēns iesniedz failu, saiti vai darbnīcas projektu, skolotājs atstāj komentāru un vērtējumu, skolēns redz statusu (nav sākts, iesniegts, novērtēts, nokavēts). Gatavs, kad: e2e tests skolotājam un skolēnam, tests atgādinājumam.
 
 ## B. No iepriekšējā saraksta (tikai papildinājumi, izkārtojumu nemaini)
-- [ ] 14. Izstrādes indikators izslēgts (`devIndicators: false`), tas aizsedz apakšējo joslu. Stikla efekts navigācijai.
+- [x] 14. Izstrādes indikators izslēgts (`devIndicators: false`), tas aizsedz apakšējo joslu. Stikla efekts navigācijai. Izdarīts cikls 23: `devIndicators: false` `next.config.ts`, stikla efekts jau bija `MobileBar` un `GlassNav`.
 - [ ] 15. Balvu priekšmeti: 10 zīmējumi SVG uzlīmju stilā vispārīgo ikonu vietā.
 - [ ] 16. Čata sīkumi kā Discord: secīgas ziņas saplūst, darbību josla virs ziņas, raksta indikators, nelasīto līnija, @pieminēšana, savas ziņas labošana un dzēšana, `/` komandu izvēlne.
 - [ ] 17. Vāks v2: uzlīmju atvilktne, rokturi grozīšanai telefonā, slāņi, holo efekts. Uzlīmju albums ar 36 uzlīmēm.
