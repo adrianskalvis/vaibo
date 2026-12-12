@@ -10,7 +10,11 @@ interface SheetProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  // "lg" līdz 720 px: profila vidējais logs (BACKLOG punkts 25).
+  size?: "md" | "lg";
 }
+
+const WIDTHS = { md: "max-w-lg", lg: "max-w-[720px]" } as const;
 
 const spring = { type: "spring", stiffness: 420, damping: 36 } as const;
 
@@ -22,7 +26,7 @@ const useIsClient = () => useSyncExternalStore(noopSubscribe, () => true, () => 
 // Vilkšana sākas tikai galvā: saturs (emoji režģis, saraksti) telefonā ritinās ar pirkstu.
 // Renderē document.body portālā: galvenē ar backdrop-filter `fixed` citādi mērās pret galveni,
 // un logs atvērās virs ekrāna augšmalas (atrasts 08.12., cikls 3).
-export function Sheet({ open, onClose, title, children }: SheetProps) {
+export function Sheet({ open, onClose, title, children, size = "md" }: SheetProps) {
   const titleId = useId();
   const reduce = useReducedMotion();
   const isClient = useIsClient();
@@ -96,7 +100,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
             role="dialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            className="relative w-full max-w-lg rounded-t-[20px] bg-surface outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:mb-6 sm:rounded-[20px]"
+            className={`relative w-full ${WIDTHS[size]} rounded-t-[20px] bg-surface outline-none pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-float)] sm:mb-6 sm:rounded-[20px]`}
             initial={{ y: reduce ? 0 : "100%" }}
             animate={{ y: 0 }}
             exit={{ y: reduce ? 0 : "100%" }}

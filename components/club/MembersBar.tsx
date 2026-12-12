@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChalkboardTeacher, Crown } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
+import { UserLink } from "@/components/profile/UserLink";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { cx } from "@/lib/cx";
 
@@ -67,7 +68,7 @@ export function MembersBar({ clubId, members, meId, isClass = false }: { clubId:
               const isOnline = online.has(m.user_id);
               return (
                 <li key={m.user_id}>
-                  <Link href={`/u/${m.username}`} className="flex min-h-11 items-center gap-2.5 rounded-[8px] px-2 hover:bg-raised">
+                  <UserLink username={m.username} className="flex min-h-11 items-center gap-2.5 rounded-[8px] px-2 hover:bg-raised">
                     <span className="relative">
                       <Avatar name={m.username} src={m.avatar_url} userId={m.user_id} size={32} className={isOnline ? "" : "opacity-60"} />
                       {isOnline && (
@@ -81,7 +82,7 @@ export function MembersBar({ clubId, members, meId, isClass = false }: { clubId:
                       <ChalkboardTeacher weight="fill" size={14} className="shrink-0 text-[var(--debess-ink)]" aria-label="skolotājs" />
                     )}
                     {m.role === "admin" && !isClass && <Crown weight="fill" size={14} className="shrink-0 text-[var(--saule-ink)]" aria-label="kapteinis" />}
-                  </Link>
+                  </UserLink>
                 </li>
               );
             })}

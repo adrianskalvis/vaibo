@@ -15,6 +15,7 @@ import { RichText } from "@/components/code/RichText";
 import { RegisterPanel } from "@/components/events/RegisterPanel";
 import { ReportButton } from "@/components/ReportButton";
 import { Avatar } from "@/components/ui/Avatar";
+import { UserLink } from "@/components/profile/UserLink";
 import { ButtonLink } from "@/components/ui/Button";
 import { getChannels, getClub } from "@/lib/data/clubs";
 import { getMe, type Me } from "@/lib/data/me";
@@ -78,10 +79,12 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
         <VoteButtons postId={post.id} score={post.score} myVote={post.my_vote} canVote={canWrite} />
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-2 text-sm text-muted">
-            <Avatar name={post.author} src={post.avatar_url} userId={post.author_id ?? undefined} size={24} />
-            <Link href={`/u/${post.author}`} className="font-semibold text-text hover:underline">
+            <UserLink username={post.author} label={post.author} className="shrink-0 rounded-full">
+              <Avatar name={post.author} src={post.avatar_url} userId={post.author_id ?? undefined} size={24} />
+            </UserLink>
+            <UserLink username={post.author} className="font-semibold text-text hover:underline">
               {post.author}
-            </Link>
+            </UserLink>
             {timeAgo(post.created_at)}
           </p>
           <h1 className="mt-2 font-display text-2xl leading-tight font-extrabold md:text-3xl">{post.title}</h1>
@@ -110,10 +113,12 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
           <li key={c.id} className="rounded-[20px] bg-surface p-4">
             {/* Telefonā segvārds saīsinās, lai pogas "Dzēst" un "Ziņot" ietilpst 390 px rindā. */}
             <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
-              <Avatar name={c.author} src={c.avatar_url} userId={c.author_id ?? undefined} size={24} />
-              <Link href={`/u/${c.author}`} className="min-w-0 truncate font-semibold text-text hover:underline">
+              <UserLink username={c.author} label={c.author} className="shrink-0 rounded-full">
+                <Avatar name={c.author} src={c.avatar_url} userId={c.author_id ?? undefined} size={24} />
+              </UserLink>
+              <UserLink username={c.author} className="min-w-0 truncate font-semibold text-text hover:underline">
                 {c.author}
-              </Link>
+              </UserLink>
               <span className="shrink-0 whitespace-nowrap">{timeAgo(c.created_at)}</span>
               <span className="flex-1" />
               {canDelete(c.author_id) && <DeleteForumItem kind="comment" id={c.id} path={path} moderator={c.author_id !== me?.id} />}

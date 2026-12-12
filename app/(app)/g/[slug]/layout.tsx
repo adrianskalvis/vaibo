@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Globe, LockSimple } from "@phosphor-icons/react/dist/ssr";
 import { ChannelList } from "@/components/shell/ChannelList";
 import { MembersBar } from "@/components/club/MembersBar";
+import { ProfileClubScope } from "@/components/profile/ProfileCardProvider";
 import { JoinButton } from "@/components/club/JoinButton";
 import { BodyAccent } from "@/components/club/BodyAccent";
 import { getChannels, getClub, getMembers } from "@/lib/data/clubs";
@@ -15,6 +16,7 @@ export default async function ClubLayout({ children, params }: LayoutProps<"/g/[
   const [channels, members, me] = await Promise.all([getChannels(club.id), getMembers(club.id), getMe()]);
 
   return (
+    <ProfileClubScope clubId={club.id}>
     <div data-color={club.color} className="flex min-h-0 flex-1">
       <BodyAccent color={club.color} />
       <aside className="hidden w-60 shrink-0 flex-col bg-surface md:flex">
@@ -44,5 +46,6 @@ export default async function ClubLayout({ children, params }: LayoutProps<"/g/[
         </aside>
       )}
     </div>
+    </ProfileClubScope>
   );
 }

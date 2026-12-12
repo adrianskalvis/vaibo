@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Fire, Lightning, Sparkle, UserCircle } from "@phosphor-icons/react/dist/ssr";
+import { Fire, Lightning, PencilSimple, Sparkle, UserCircle } from "@phosphor-icons/react/dist/ssr";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { LaptopCover } from "@/components/cover/LaptopCover";
-import { ProfileEdit } from "@/components/cover/ProfileEdit";
 import { ShipCard } from "@/components/ships/ShipCard";
 import { ReportButton } from "@/components/ReportButton";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -122,17 +121,13 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           </div>
         </dl>
 
-        <section className="mt-6">
-          {isMe ? (
-            <ProfileEdit
-              cover={cover}
-              owned={owned.map((s) => ({ id: s.id, slug: s.slug, name: s.name, rarity: s.rarity, image_path: s.image_path }))}
-              bg={profile.cover_bg}
-              bio={profile.bio ?? ""}
-              isPlus={me.isPlus}
-            />
-          ) : (
-            <LaptopCover items={cover} bg={profile.cover_bg} label={`${profile.username} vāks ar ${cover.length} uzlīmēm`} />
+        <section className="mt-6 space-y-3">
+          <LaptopCover items={cover} bg={profile.cover_bg} label={isMe ? `Tavs vāks ar ${cover.length} uzlīmēm` : `${profile.username} vāks ar ${cover.length} uzlīmēm`} />
+          {isMe && (
+            <ButtonLink href="/profils" variant="secondary">
+              <PencilSimple weight="fill" size={16} aria-hidden />
+              Labot profilu
+            </ButtonLink>
           )}
         </section>
 

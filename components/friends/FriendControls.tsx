@@ -41,7 +41,7 @@ export function FriendControls({ userId, username, relation }: { userId: string;
       {relation === "pending_in" && (
         <>
           <Button size="sm" disabled={pending} onClick={() => run(() => respondFriendRequest(userId, true))}>
-            Pieņemt
+            Pieņemt draugu
           </Button>
           <Button size="sm" variant="secondary" disabled={pending} onClick={() => run(() => respondFriendRequest(userId, false))}>
             Noraidīt

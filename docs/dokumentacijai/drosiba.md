@@ -369,3 +369,12 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 - Izlabots vidējais: parsētājs pēc katra mezgla skatīja tekstu no jauna, neaizvērts `**` to padarīja kubisku (20 000 zīmes 22 s, foruma tēmas 5000 zīmes 204 ms servera renderēšanā). Tagad katra noteikuma nākamā atbilstība tiek glabāta, treknraksts ir līdz 300 zīmēm. Tests: 20 000 zīmes zem 300 ms.
 - Izlaboti 2 zemie: saite ar `\p{Cf}` zīmēm (arī U+202E) paliek teksts, ne-ASCII resursdators rāda punycode. Pieminēšana bez karoga `i`, lai `ſ` un Kelvina K neder.
 - Atstāts: brīdinājums pirms ārējas saites. BACKLOG 9a to prasa privātajās ziņām, tas jāieliek kopā ar 9a (`RichText` parametrs vai starplapa). Saite zaudē `)` beigās, tā nav drošības kļūda.
+
+## Nakts 3 (13.12.), cikls 2: profila kartīte (BACKLOG punkts 25, migrācija v23)
+- Jauns maršruts `GET /api/profils` un `lib/data/profile-card.ts`. Tikai ienākušiem, `zod` parametri, visi vaicājumi ar lietotāja sesiju, tāpēc RLS paliek robeža. Svešas privātas grupas `klubs` dod tādu pašu atbildi kā neesoša grupa, nosaukums un loma neparādās.
+- Migrācija v23: `rpc_xp_total(uuid)`, `security definer`, `search_path = public, pg_temp`, `require_uid()`, izpilde tikai `authenticated`. Atklāj tikai nopelnīto XP summu, ko līmenis jau rāda. `xp_total` paliek `service_role`. Tests 171.
+- `drosibas-audits`: 0 kritisku, 0 augstu, 2 vidēji, 3 zemi.
+- Izlaboti abi vidējie: kartītē un logā ir "Ziņot" (`ReportButton`, `profile`), maršrutam ir ātruma limits 60 pieprasījumi minūtē lietotājam.
+- Atstāts zems: ja profila īpašnieks ir bloķējis skatītāju, kartīte rāda aprakstu, vāku un projektus, tāpat kā `/u/[segvārds]`. Draugu skaits 0 netieši atklāj bloķēšanu. Vajag rpc ar bloķēšanas pārbaudi abos virzienos, kopā ar 9b privātuma iestatījumiem.
+- Atstāts zems: `getFriendsOf` nolasa visas draudzības bez limita. Ar limitu 60 minūtē tas nav bīstami, labot kopā ar draugu lapošanu.
+- Atrasts zems, jau iepriekš: `read_profiles using (true)` bez kolonnu tiesībām ļauj ienākušam lasīt `discord_id`, `is_minor` un `last_quest_date`. Ar `discord_id` svešinieks var atrast nepilngadīgo Discord. Nākamajā K ciklā: `revoke select on profiles`, `grant select (...)` publiskajām kolonnām, pārbaudīt visus `select` uz `profiles` kodā.

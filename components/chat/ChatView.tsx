@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowBendUpLeft, SmileyWink, Sticker as StickerIcon, Trash } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
+import { UserLink } from "@/components/profile/UserLink";
 import { Sheet } from "@/components/ui/Sheet";
 import { ReportButton } from "@/components/ReportButton";
 import { SearchPanel } from "@/components/chat/SearchPanel";
@@ -361,7 +362,14 @@ function MessageRow(props: MessageRowProps) {
         setTouchOpen((v) => !v);
       }}
     >
-      <div className="w-10 shrink-0">{!grouped && <Avatar name={name} src={author?.avatar_url} userId={m.author_id} size={40} />}</div>
+      <div className="w-10 shrink-0">
+        {!grouped && author && (
+          <UserLink username={author.username} label={author.username} className="block rounded-full">
+            <Avatar name={name} src={author.avatar_url} userId={m.author_id} size={40} />
+          </UserLink>
+        )}
+        {!grouped && !author && <Avatar name={name} userId={m.author_id} size={40} />}
+      </div>
       <div className="min-w-0 flex-1">
         {replied && (
           <p className="mb-0.5 flex items-center gap-1 truncate text-xs text-muted">
@@ -372,7 +380,13 @@ function MessageRow(props: MessageRowProps) {
         )}
         {!grouped && (
           <p className="flex items-baseline gap-2">
-            <span className={cx("font-semibold", author?.is_plus && "text-accent-ink")}>{name}</span>
+            {author ? (
+              <UserLink username={author.username} className={cx("font-semibold hover:underline", author.is_plus && "text-accent-ink")}>
+                {name}
+              </UserLink>
+            ) : (
+              <span className="font-semibold">{name}</span>
+            )}
             <time className="text-xs text-muted" dateTime={m.created_at}>
               {timeFmt.format(new Date(m.created_at))}
             </time>

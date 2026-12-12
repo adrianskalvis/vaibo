@@ -670,3 +670,45 @@ Ziņās, foruma tēmās un atbildēs tagad strādā noformējums rindā: `kods` 
 - 103. attēls. Panelis "Komandas un noformējums" datorā, 1440 px (`atteli/103-help-panelis-1440.png`).
 - 104. attēls. Ziņa ar kodu rindā, treknrakstu, koda bloku un saiti telefonā, 390 px (`atteli/104-noformejums-cata-390.png`).
 - 105. attēls. Tā pati ziņa datorā ar pogu "Kods" un padoma rindu ar "?", 1440 px (`atteli/105-noformejums-cata-1440.png`).
+
+## 20. Profila kartīte trīs soļos
+
+### Ko tas dod lietotājam
+Līdz šim klikšķis uz cilvēka vārda uzreiz atvēra pilnu profila lapu, un lietotājs pazaudēja sarunu, kurā bija. Tagad klikšķis uz vārda vai bildes čatā, grupas biedru sarakstā un foruma tēmā atver mazu kartīti tieši pie klikšķa vietas. Kartītē ir bilde, vārds, vai cilvēks ir tiešsaistē, loma šajā grupā (kapteinis, biedrs, skolotājs vai skolēns), Vaibo+ un administratora zīme, līmenis, apraksts, četras retākās uzlīmes kā nozīmītes un mēnesis, kopš cilvēks ir Vaibo. Apakšā ir pogas "Pievienot draugu" un "Rakstīt", kā arī saite "Atvērt profilu". Privāto ziņu vēl nav (punkts 9a), tāpēc poga "Rakstīt" ir pelēka ar norādi "drīz". Kartīti aizver Esc vai klikšķis ārpus tās.
+
+Klikšķis uz bildes kartītē atver otro soli: vidēju logu līdz 720 px platumā. Tajā ir cilvēka klēpjdatora vāks ar uzlīmēm, apraksts, uzlīmju skaits, apstiprinātie projekti, spēles (to vēl nav, punkts 12) un draugi. Klikšķis uz drauga atver tā paša loga skatu draugam. Trešais solis ir līdzšinējā pilnā lapa `/u/[segvārds]`, uz kuru ved saite "Atvērt profilu". Klikšķis ar Cmd vai Ctrl, kā arī vidējā peles poga atver pilno lapu jaunā cilnē, jo vārds joprojām ir parasta saite.
+
+Telefonā kartīte un logs nav peldoši, bet iebrauc no ekrāna apakšas, tāpat kā pārējie Vaibo logi, un tos var aizvilkt uz leju.
+
+Sava profila labošana tagad notiek pilnā ekrānā adresē `/profils`. Kreisajā pusē ir lauki: bilde, apraksts, vāka krāsa un vāka redaktors. Labajā pusē ir priekšskatījums, kas mainās jau rakstīšanas laikā, pirms saglabāšanas. Tas rāda kartīti un logu tieši tā, kā tos redzēs citi. Slēdzis "Dators / Telefons" pārslēdz priekšskatījumu starp plato skatu un 390 px telefona rāmi.
+
+### Kā tas uzbūvēts
+- `lib/profile-card/types.ts`: kopīgie tipi pārlūkam un serverim, nozīmīšu izvēle `pickBadges` (holo, tad retās, tad pirmās), lomas nosaukums `roleLabel`, `isPlainClick` (kad klikšķis atver kartīti, kad saiti) un `placeCard` (kartīte pa labi no vārda, ja neietilpst, pa kreisi, vienmēr ekrāna robežās). `joinedLabel` raksta mēnesi pats, jo Node un pārlūka ICU to rakstīja atšķirīgi, un React ziņoja par hidratācijas kļūdu.
+- `lib/data/profile-card.ts`: kartītes un loga dati. Visi vaicājumi iet ar lietotāja sesiju, tāpēc RLS nosaka, ko drīkst redzēt: bloķētājs neredz draugu sarakstu, svešas privātas grupas lomu neredz neviens.
+- `app/api/profils/route.ts`: `GET /api/profils?u=segvārds&klubs=grupas-id&skats=karte|logs`. Tikai ienākušiem (viesim 401, tāpat kā lapa `/u/[segvārds]`), parametri pārbaudīti ar `zod`, atbilde netiek kešota.
+- `components/profile/UserLink.tsx`: vārds vai bilde kā saite `/u/segvārds`, kas parastā klikšķī atver kartīti. `components/profile/ProfileCardProvider.tsx`: viens kartītes stāvoklis visai lietotnei (`app/(app)/layout.tsx`), kartīte datorā, `Sheet` telefonā un vidējais logs `Sheet` ar jauno izmēru `lg` (720 px). `ProfileClubScope` grupas izkārtojumā pasaka, kurā grupā kartīte atvērta, lai rādītu lomu tieši tajā.
+- `components/profile/ProfileViews.tsx`: kartītes un loga saturs. Tos pašus komponentus lieto arī labošanas priekšskatījums, tāpēc priekšskatījums nevar atšķirties no īstā skata.
+- `components/profile/ProfileStudio.tsx` un `app/(app)/profils/page.tsx`: labošana pilnā ekrānā. Saglabāšana lieto esošās servera darbības `updateProfile` un `saveCover`. `CoverEditor` dabūja `onChange`, lai priekšskatījums redz vāku vilkšanas laikā. Vecā `ProfileEdit` komponente ir izdzēsta, profila lapā tagad ir poga "Labot profilu".
+- Migrācija v23 (`rpc_xp_total`): lapā `/u/[segvārds]` līmenis visiem bija 1, jo funkcija `xp_total` ir pieejama tikai serverim, un kļūda netika parādīta. Jaunā funkcija dod ienākušam lietotājam tikai nopelnīto XP summu, ko līmenis tik un tā atklāj. Atlikumu un XP notikumus tā nerāda.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 25 (Adriana apskate 08.12.: "Profila kartīte trīs soļos kā Discord, ņem uzbūvi, ne izskatu"). Klienta kartītes TL-E0EBB431 prasība par biedru un grupu relācijām: kartīte rāda cilvēka lomu konkrētajā grupā. Noteikums par nepilngadīgajiem: poga "Rakstīt" neatver sarunu, kamēr nav punkta 9a draugu noteikumu.
+
+### Kā tas pārbaudīts
+- `e2e/profila-kartite.spec.ts`, 2 testi. Datorā: klikšķis uz vārda čatā atver 320 px kartīti pie vārda, adrese nemainās, Esc aizver; biedru sarakstā klikšķis ārpusē aizver; draugu pieprasījums no kartītes; klikšķis uz bildes atver logu, kas ir platāks par 600 px un šaurāks par 720 px, ar vāku, projektiem, spēlēm un draugiem; "Atvērt profilu" atver `/u/segvārds`; foruma tēmā autora vārds atver kartīti; `/profils` apraksts parādās priekšskatījumā divreiz (kartītē un logā) pirms saglabāšanas, "Telefons" rāmis ir tieši 390 px, saglabātais apraksts redzams paša kartītē; visā testā nav nevienas lapas kļūdas. Telefonā (390 px): kartīte iebrauc no apakšas pilnā platumā, bilde atver logu, Esc aizver, labošanas priekšskatījums telefonā.
+- `lib/profile-card/types.test.ts`, 9 vienībtesti: nozīmīšu secība un nemainīts ievads, 4 lomu nosaukumi, klikšķi ar Cmd, Ctrl un vidējo pogu, kartītes vieta pie labās malas, apakšas un šaurā ekrānā, datums Rīgas laikā.
+- `supabase/test.sql` tests 171: ienācis lietotājs saņem cita lietotāja nopelnīto XP summu 200 (tēriņš -150 netiek atņemts), `xp_total` tieši joprojām 42501, bez sesijas P0001, viesim 42501.
+- Aģents `drosibas-audits`: 0 kritisku, 0 augstu, 2 vidēji, 3 zemi. Abi vidējie izlaboti: kartītē un logā ir poga "Ziņot", maršrutam `/api/profils` ir limits 60 pieprasījumi minūtē. Zemie aprakstīti `drosiba.md`. Viens no tiem bija jau iepriekš: profila kolonnu `discord_id` var nolasīt jebkurš ienācis lietotājs, to labos nākamais kļūdu un drošības cikls.
+- Aģents `tekstu-redaktors` pārrakstīja 7 tekstus, piemēram, "Spēļu sadaļa vēl top." un "Profils neielādējās. Pamēģini vēlreiz.". Profila lapas poga "Pieņemt" tagad saucas "Pieņemt draugu", tāpat kā kartītē.
+- Aģents `dizaina-qa` atrada 7 obligātus defektus un 3 gaumes jautājumus. Izlaboti 6 obligātie: telefonā apakšējā josla vairs neaizsedz redaktoru, slēdzim un saitei "Atvērt profilu" ir 44 px augstums, priekšskatījumam nav kontūras, slēgtajām vāka krāsām ir slēdzenes zīme pilnā krāsā, telefona ekrānuzņēmumi tiek uzņemti pēc ielādes, un ir gaišā režīma attēli. Telefonā slēdža "Dators / Telefons" nav, jo 390 px ekrānā abi skati ir vienādi. Gaumes jautājumi (vārds loga virsrakstā un saturā, poga "Rakstīt (drīz)", uzlīmju kvadrāti) atstāti: poga "Rakstīt" ir punkta prasībā.
+
+### Attēli
+- 106. attēls. Mazā kartīte pie vārda čatā, 1440 px (`atteli/106-profila-kartite-1440.png`).
+- 107. attēls. Vidējais logs ar vāku, projektiem, spēlēm un draugiem, 1440 px (`atteli/107-profila-logs-1440.png`).
+- 108. attēls. Profila labošana ar priekšskatījumu "Dators", 1440 px (`atteli/108-profila-labosana-dators-1440.png`).
+- 109. attēls. Profila labošana ar 390 px rāmi "Telefons", 1440 px (`atteli/109-profila-labosana-telefons-1440.png`).
+- 110. attēls. Kartīte telefonā iebrauc no apakšas, 390 px (`atteli/110-profila-kartite-390.png`).
+- 111. attēls. Vidējais logs telefonā, 390 px (`atteli/111-profila-logs-390.png`).
+- 112. attēls. Profila labošana telefonā, 390 px (`atteli/112-profila-labosana-390.png`).
+- 113. attēls. Kartīte gaišajā režīmā telefonā, 390 px (`atteli/113-profila-kartite-gaiss-390.png`).
+- 114. attēls. Profila labošana gaišajā režīmā telefonā, 390 px (`atteli/114-profila-labosana-gaiss-390.png`).

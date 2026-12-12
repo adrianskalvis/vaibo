@@ -364,6 +364,21 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 19. nodaļa, attēli 100 līdz 105, `drosiba.md` sadaļa "Nakts 3, cikls 1". Skripts `scripts/docs/command-screens.ts`.
 - Adrianam nekas jauns nav jādara. Nākamais punkts: 25 (profila kartīte).
 
+#### Cikls 2 (no 01:01 līdz 01:35): punkts 25, profila kartīte trīs soļos
+- Klikšķis uz vārda vai bildes čatā, biedru sarakstā un foruma tēmā atver 320 px kartīti pie klikšķa vietas. Telefonā tā iebrauc no apakšas. Esc un klikšķis ārpusē aizver. Cmd, Ctrl un vidējā poga atver `/u/[segvārds]`, jo vārds paliek saite.
+- Kartītē: bilde, vārds, tiešsaistē vai nav, loma šajā grupā, Vaibo+, administrators, līmenis, apraksts, 4 retākās uzlīmes, "Vaibo kopš", "Pievienot draugu", "Rakstīt (drīz)", "Ziņot", "Atvērt profilu".
+- Bilde kartītē atver logu līdz 720 px: vāks, apraksts, uzlīmes, projekti, spēles (tukšs), draugi. Drauga vārds atver viņa logu.
+- Labošana pilnā ekrānā `/profils`: bilde, apraksts, vāka krāsa, vāka redaktors, priekšskatījums mainās rakstot, slēdzis "Dators / Telefons" (390 px rāmis, tikai no 1024 px). Vecā `ProfileEdit` izdzēsta.
+- Atrasta un izlabota kļūda: `xp_total` ir tikai `service_role`, profila lapa saņēma 42501 un rādīja 1. līmeni visiem. Migrācija v23 `rpc_xp_total` uzlikta Supabase, DB tests 171.
+- Atrasta un izlabota hidratācijas kļūda: Node un Chrome mēnesi raksta atšķirīgi ("2026. g. novembris"). `joinedLabel` raksta mēnesi pats.
+- `drosibas-audits` 0 kritisku, 0 augstu, 2 vidēji, 3 zemi. Vidējie izlaboti ("Ziņot" kartītē, limits 60 minūtē). Zemie `drosiba.md`, viens no tiem iepriekšējs: `profiles.discord_id` lasāms jebkuram ienākušam, jālabo nākamajā K ciklā (cikls 3). `tekstu-redaktors` 7 teksti, poga "Pieņemt" profilā tagad "Pieņemt draugu". `dizaina-qa` 7 obligāti, 6 izlaboti, 1 (slēdzis telefonā) atrisināts, paslēpjot slēdzi zem 1024 px.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 115 no 115, `npm run db:test` 171 tests 0 kļūdu, `npm run db:attack` 399 no 399, `npm run test:e2e` 47 no 47 (10,1 min).
+- Neizdevās pirmajā reizē: `prettier` bez konfigurācijas pārformatēja 5 failus uz 80 zīmēm, faili atjaunoti un izmaiņas ieliktas no jauna. Galvenās grupas forums ir tukšs, tests lieto `vtdt-web`. Telefona ekrānuzņēmumi bija uzņemti ielādes laikā. DB tests 171 sākumā krita, jo segvārdā nedrīkst būt "ā".
+- Lēmums: kartīte forumā ir tikai tēmas lapā. Foruma sarakstā autora vārds ir tēmas saites iekšā, saite saitē nav atļauta.
+- Lēmums: "Rakstīt (drīz)" ir pelēka poga, jo punkts prasa pogu, bet privāto ziņu vēl nav (9a). Statuss ir klātbūtne, jo statusa teksta ar emoji vēl nav (9b).
+- Dokumentācija: `IZMAINAS.md` 20. nodaļa, attēli 106 līdz 114 (arī gaišais režīms), `drosiba.md` sadaļa "Nakts 3, cikls 2". Ekrānuzņēmumi `docs/screens/profila-kartite/`.
+- Adrianam nekas jauns nav jādara. Nākamais: cikls 3 ir K (sākt ar `profiles` kolonnu tiesībām), pēc tam punkts 26.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

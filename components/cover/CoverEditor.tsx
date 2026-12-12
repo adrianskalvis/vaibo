@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { ArrowClockwise, ArrowCounterClockwise, Minus, Plus, Trash } from "@phosphor-icons/react";
 import { LaptopCover, defaultPlacement, type CoverItem } from "@/components/cover/LaptopCover";
 import { Button } from "@/components/ui/Button";
@@ -19,14 +19,20 @@ interface CoverEditorProps {
   bg: CoverBg;
   onSaved?: () => void;
   saveLabel?: string;
+  // Profila labošanas priekšskatījums redz vāku, kamēr to velk (BACKLOG punkts 25).
+  onChange?: (items: CoverItem[]) => void;
 }
 
 const ROTATE_STEP = 10;
 const SCALE_STEP = 0.15;
 
 // Velc, groz, mēro, saglabā. Zem vāka: uzlīmes, kas vēl nav uzlīmētas.
-export function CoverEditor({ initial, owned, bg, onSaved, saveLabel = "Saglabāt vāku" }: CoverEditorProps) {
+export function CoverEditor({ initial, owned, bg, onSaved, onChange, saveLabel = "Saglabāt vāku" }: CoverEditorProps) {
   const [items, setItems] = useState(initial);
+
+  useEffect(() => {
+    onChange?.(items);
+  }, [items, onChange]);
   const [selected, setSelected] = useState<string | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();

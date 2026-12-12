@@ -2928,3 +2928,33 @@ select (select array_agg(state order by label) from r170)
        = array['42501 permission denied for function assignment_grade', 'P0001 Šim skolēnam vērtējumu ierakstīt nevar.', 'ok',
                'P0001 Iesniegums nav atrasts.', 'ok'] as states_ok;
 rollback;
+
+\echo '171. v23 rpc_xp_total: ienācis lietotājs redz cita nopelnīto XP summu (bez tēriņiem); viesis 42501; bez sesijas P0001; xp_total tieši 42501'
+begin;
+select pg_temp.v22_supabase();
+\ir migrations/20261213010100_v23_xp_total_rpc_rls.sql
+insert into profiles (id, username) values
+  ('00000000-0000-0000-0000-0000000023a1', 'v23_lasa'),
+  ('00000000-0000-0000-0000-0000000023b1', 'v23_kraj');
+insert into xp_events (user_id, source, amount) values
+  ('00000000-0000-0000-0000-0000000023b1', 'quest', 120),
+  ('00000000-0000-0000-0000-0000000023b1', 'ship', 80),
+  ('00000000-0000-0000-0000-0000000023b1', 'prize', -150);
+create temp table r171 (label text, state text);
+grant insert, select on r171 to anon, authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000023a1', true);
+set local role authenticated;
+insert into r171 values
+  ('auth_total', (select rpc_xp_total('00000000-0000-0000-0000-0000000023b1')::text)),
+  ('auth_direct', pg_temp.try_sql($$select xp_total('00000000-0000-0000-0000-0000000023b1')$$));
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role authenticated;
+insert into r171 values ('no_session', pg_temp.try_sql($$select rpc_xp_total('00000000-0000-0000-0000-0000000023b1')$$));
+reset role;
+set local role anon;
+insert into r171 values ('anon', pg_temp.try_sql($$select rpc_xp_total('00000000-0000-0000-0000-0000000023b1')$$));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r171;
+select (select array_agg(state order by label) from r171) = array['42501', '42501', '200', 'P0001'] as states_ok;
+rollback;

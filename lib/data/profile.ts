@@ -61,7 +61,9 @@ export async function getCover(userId: string): Promise<CoverItem[]> {
 // Līmenis no visām nopelnītajām XP (xp_events pozitīvie), nevis no atlikuma.
 export async function getLevel(userId: string) {
   const { sb } = await getSession();
-  const { data } = await sb.rpc("xp_total", { p_user: userId });
+  // rpc_xp_total (v23): xp_total pati ir tikai service_role, un līdz v23 te visiem bija 1. līmenis.
+  const { data, error } = await sb.rpc("rpc_xp_total", { p_user: userId });
+  if (error) console.error("getLevel", error.message);
   const total = Number(data ?? 0);
   const level = levelFor(total);
   const nextAt = 50 * level * level;
