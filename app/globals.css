@@ -119,7 +119,8 @@ h1, h2, h3, .font-display {
   letter-spacing: -0.02em;
 }
 
-:focus-visible {
+/* tabindex="-1" fokusu saņem tikai no koda (logi, Sheet). Kontūra un 6 px stūris tiem sabojātu 20 px rādiusu. */
+:focus-visible:not([tabindex="-1"]) {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
   border-radius: 6px;

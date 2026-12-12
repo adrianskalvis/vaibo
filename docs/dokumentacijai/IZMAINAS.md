@@ -633,3 +633,40 @@ Pie skolotāja komentāra un pie iesnieguma ir "Ziņot", jo tā ir saruna starp 
 - 97. attēls. Skolotāja skats gaišajā režīmā datorā, 1440 px (`atteli/97-klase-skolotajs-gaiss-1440.png`).
 - 98. attēls. Skolēna skats ar vērtējumu gaišajā režīmā telefonā, 390 px (`atteli/98-klase-skolens-gaiss-390.png`).
 - 99. attēls. Skolēna skats ar vērtējumu gaišajā režīmā datorā, 1440 px (`atteli/99-klase-skolens-gaiss-1440.png`).
+
+## 19. Komandas, /help un noformējums ziņās
+
+### Ko tas dod lietotājam
+Tukšajā čata laukā ir pelēks teksts "Raksti / lai redzētu komandas". Kad lietotājs ieraksta "/", virs lauka atveras komandu izvēlne ar 7 komandām: `/help`, `/so`, `/kods`, `/gif`, `/emoji`, `/fails` un `/uzlime`. Ar katru nākamo burtu saraksts saīsinās. Komandu izvēlas ar bultiņām un Enter vai Tab, vai ar peli, un Esc izvēlni aizver. Komanda netiek nosūtīta kā ziņa: `/help` atver paneli, `/gif`, `/emoji` un `/uzlime` atver attiecīgo izvēlni, `/fails` atver faila izvēli, `/kods` ieliek tukšu koda bloku, bet `/so` ar jautājumu meklē Stack Overflow.
+
+`/help` (arī `/palīgs` un `/paligs`) atver paneli "Komandas un noformējums", ko redz tikai pats lietotājs. Tajā ir visas komandas ar aprakstu un noformēšanas iespējas: koda bloks ar valodu, kods rindā, treknraksts, saite, pieminēšana, emoji ar `:nosaukums:`, GIF un faila pievienošana. To pašu paneli atver poga "?" padoma rindas galā zem čata lauka un poga "?" pie foruma atbildes formas.
+
+Datorā pie lauka ir poga "Kods" ar figūriekavām. Tā ieliek tukšu koda bloku un noliek kursoru tā iekšā. Ja teksts bija iezīmēts, tas nonāk blokā. Kamēr kursors ir neaizvērtā koda blokā, Enter ieliek jaunu rindu, bet Ctrl+Enter vai Cmd+Enter ziņu nosūta. Tāpēc kodu var rakstīt vairākās rindās, nejauši nenosūtot ziņu pusē.
+
+Ziņās, foruma tēmās un atbildēs tagad strādā noformējums rindā: `kods` kļūst par koda gabalu, `**teksts**` kļūst trekns, adrese ar `http` vai `https` kļūst par saiti, kas atveras jaunā cilnē, un `@segvārds` kļūst par saiti uz profilu.
+
+### Kā tas uzbūvēts
+- `lib/chat/commands.ts`: komandu saraksts, `commandQuery` (vai izvēlnei jābūt atvērtai), `matchCommands` un `parseCommand` (komanda pirms sūtīšanas, nezināma komanda paliek parasta ziņa). Tīras funkcijas bez DOM.
+- `components/chat/useCommandMenu.tsx`: izvēlne kā `listbox` ar `aria-activedescendant`, tāpēc ekrāna lasītājs nosauc izvēlēto komandu, un fokuss paliek laukā.
+- `components/chat/HelpSheet.tsx`: panelis tajā pašā logā `Sheet`, ko lieto emoji un GIF izvēlnes. Piemērus rāda tas pats `RichText`, kas ziņas, tāpēc panelī redzams tieši tas, kas būs čatā.
+- `components/chat/Composer.tsx`: komandas, poga "Kods", poga "?", Enter koda blokā. `lib/code/fence.ts` funkcija `isInsideOpenFence` nosaka, vai kursors ir neaizvērtā blokā.
+- `lib/code/inline.ts` un `components/code/RichText.tsx`: noformējums rindā. Parsētājs atgriež mezglus, ko React renderē kā elementus, tāpēc HTML no ziņas nekad netiek ievietots lapā. Saitēm atļauti tikai `http:` un `https:`, tām ir `rel="noopener noreferrer nofollow ugc"`. Adrese ar neredzamām formatēšanas zīmēm (arī U+202E) paliek teksts. Adresei ar ne-ASCII resursdatoru (piemēram, kirilicas "а" vārdā "apple") rāda punycode formu, lai redzams, kurp tā ved. Pieminēšana pieņem tikai segvārda zīmes (`a-z`, `0-9`, `_ . -`).
+- Datubāze un serveris nav mainīti: komandas apstrādā pārlūks, un ziņas teksts glabājas tāpat kā līdz šim.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 24 un Adriana lēmums 08.12. 09:10 ("`/help` rāda visas komandas un noformēšanas iespējas"). Padoma rindas teksts ir Adriana teksts no 08.12. 09:20. Punkts 16 (čata sīkumi) prasa `/` komandu izvēlni, tā ir izdarīta šeit.
+
+### Kā tas pārbaudīts
+- `e2e/komandas.spec.ts`: vietturis, "/" atver 7 komandas, "/he" atstāj tikai `/help`, Enter atver paneli un ziņa netiek nosūtīta, `/paligs` un poga "?" atver to pašu paneli, poga "Kods" ieliek bloku, Enter blokā ieliek rindu, Ctrl+Enter nosūta, bloks ar atpakaļpēdiņām un valodu `js` parādās ar pogu "Kopēt", treknraksts, kods rindā un pieminēšana ar saiti `/u/segvārds`.
+- `lib/code/inline.test.ts` (14 vienībtesti): noformējums, kods bez noformējuma iekšā, e-pasts nav pieminēšana, `javascript:` un HTML paliek teksts, bidi zīme, punycode, `ſ` nav segvārda burts, komandu atpazīšana, Enter koda blokā un 20 000 zīmju teksts ar neaizvērtu `**` zem 300 ms.
+- `e2e/drosiba.spec.ts`: ļaunas ziņas (HTML, skripti, `javascript:` saite) čatā paliek teksts arī ar jauno noformējumu.
+- Aģents `drosibas-audits`: XSS nav, 1 vidējs un 4 zemi. Vidējais (parsētājs 20 000 zīmēm strādāja 22 s) un 2 zemie (bidi un viltus burti saitēs, `ſ` pieminēšanā) izlaboti. Atstāti: brīdinājums pirms ārējas saites (paredzēts punktā 9a privātajām ziņām) un `)` saites beigās.
+- Aģents `tekstu-redaktors` pārrakstīja 2 tekstus. Aģents `dizaina-qa` atrada 3 obligātus defektus un 4 gaumes jautājumus, visi izlaboti: logiem vairs nav zilas fokusa kontūras ar 6 px stūri, izvēlētās rindas kontrasts, vietturis vienā rindā, 8 px stūri, apraksti telefonā savā rindā, aizstājvārdi bez dubultiem, izvēlnes augstums līdz pusei ekrāna.
+
+### Attēli
+- 100. attēls. Komandu izvēlne pēc "/" telefonā, 390 px (`atteli/100-komandu-izvelne-390.png`).
+- 101. attēls. Komandu izvēlne pēc "/" datorā, 1440 px (`atteli/101-komandu-izvelne-1440.png`).
+- 102. attēls. Panelis "Komandas un noformējums" telefonā, 390 px (`atteli/102-help-panelis-390.png`).
+- 103. attēls. Panelis "Komandas un noformējums" datorā, 1440 px (`atteli/103-help-panelis-1440.png`).
+- 104. attēls. Ziņa ar kodu rindā, treknrakstu, koda bloku un saiti telefonā, 390 px (`atteli/104-noformejums-cata-390.png`).
+- 105. attēls. Tā pati ziņa datorā ar pogu "Kods" un padoma rindu ar "?", 1440 px (`atteli/105-noformejums-cata-1440.png`).

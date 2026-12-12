@@ -161,3 +161,14 @@ export function wrapAsFence(text: string): string {
   const lang = detectLanguage(text);
   return `${FENCE}${lang ?? ""}\n${text.trimEnd()}\n${FENCE}`;
 }
+
+// Kursors ir neaizvērtā ``` blokā, tad Enter ieliek jaunu rindu, nevis sūta.
+// Rinda ar kursoru: atverošs ``` arī skaitās kā bloks, aizverošs ``` bloku aizver.
+export function isInsideOpenFence(text: string, caret: number): boolean {
+  const lines = text.slice(0, caret).replace(/\r\n?/g, "\n").split("\n");
+  const isFence = (line: string) => line.trimStart().startsWith(FENCE) && !SINGLE_LINE_FENCE.test(line);
+  const open = lines.slice(0, -1).filter(isFence).length % 2 === 1;
+  const current = lines[lines.length - 1];
+  if (!isFence(current)) return open;
+  return !open;
+}

@@ -70,7 +70,7 @@ test("ļauna ziņa čatā paliek teksts", async ({ page }) => {
   });
 
   await test.step("HTML, skripts, javascript: saite un emoji", async () => {
-    const box = page.getByPlaceholder(/^Raksti #/);
+    const box = page.getByRole("textbox", { name: /^Ziņa kanālā / });
     for (const text of HOSTILE_MESSAGES) {
       await box.fill(text);
       await box.press("Enter");
@@ -85,7 +85,7 @@ test("ļauna ziņa čatā paliek teksts", async ({ page }) => {
 
   // Lauks pats nogriež pie 2000 zīmēm (maxLength). Serveris to pārbauda vēlreiz ar zod (lib/actions/chat.ts).
   await test.step("ziņa pāri 2000 zīmēm tiek nogriezta pie 2000", async () => {
-    const box = page.getByPlaceholder(/^Raksti #/);
+    const box = page.getByRole("textbox", { name: /^Ziņa kanālā / });
     await box.fill(`${username}-garš ${"x".repeat(2001)}`);
     expect((await box.inputValue()).length).toBe(2000);
     await box.press("Enter");

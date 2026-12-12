@@ -56,7 +56,7 @@ test("viesis, ienākšana, grupa, čats, pasākums, uzdevums, balva, vāks", asy
   });
 
   await test.step("ziņa čatā", async () => {
-    const box = page.getByPlaceholder(/^Raksti #/);
+    const box = page.getByRole("textbox", { name: /^Ziņa kanālā / });
     await box.fill(MESSAGE);
     await box.press("Enter");
     await expect(page.getByText(MESSAGE)).toBeVisible();

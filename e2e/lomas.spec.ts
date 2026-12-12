@@ -212,7 +212,7 @@ async function checkRole(page: Page, role: Role, v: Visit, status: number, label
     await expect.soft(page.getByRole("button", { name: NEW_EVENT }), `${label}: poga "${NEW_EVENT}"`).toHaveCount(seesNewEvent(role, v.club) ? 1 : 0);
   }
   if (role === "guest") {
-    await expect.soft(page.getByPlaceholder(/^Raksti #/), `${label}: viesim ir rakstīšanas lauks`).toHaveCount(0);
+    await expect.soft(page.getByRole("textbox", { name: /^Ziņa kanālā / }), `${label}: viesim ir rakstīšanas lauks`).toHaveCount(0);
   }
   // Cikls 21: jaunās čata pogas (emoji, GIF, fails) ir tikai biedram. Šeit biedrs ir tikai kapteinis savā grupā.
   if (v.kind === "chat" && readable) {

@@ -2,9 +2,10 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Gif as GifIcon, Paperclip, Smiley } from "@phosphor-icons/react";
+import { Gif as GifIcon, Paperclip, Question, Smiley } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
 import { EmojiSheet } from "@/components/emoji/EmojiPicker";
+import { HelpSheet } from "@/components/chat/HelpSheet";
 import { GifAttachment } from "@/components/gif/GifAttachment";
 import { GifSheet } from "@/components/gif/GifPicker";
 import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
@@ -19,7 +20,7 @@ export function CommentForm({ postId, clubId, path }: { postId: string; clubId: 
   const router = useRouter();
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [picker, setPicker] = useState<"emoji" | "gif" | null>(null);
+  const [picker, setPicker] = useState<"emoji" | "gif" | "help" | null>(null);
   const [gif, setGif] = useState<Gif | null>(null);
   const [pending, start] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -116,9 +117,20 @@ export function CommentForm({ postId, clubId, path }: { postId: string; clubId: 
           {files.error ?? error}
         </p>
       )}
-      <Button type="submit" disabled={pending || Boolean(files.uploading) || (!body.trim() && !gif && !files.attachment)}>
-        {pending ? "Sūtu" : "Atbildēt"}
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button type="submit" disabled={pending || Boolean(files.uploading) || (!body.trim() && !gif && !files.attachment)}>
+          {pending ? "Sūtu" : "Atbildēt"}
+        </Button>
+        <button
+          type="button"
+          onClick={() => setPicker("help")}
+          className="grid size-11 place-items-center rounded-[8px] text-muted hover:bg-raised hover:text-text"
+          aria-label="Komandas un noformējums"
+        >
+          <Question size={20} weight="fill" />
+        </button>
+      </div>
+      <HelpSheet open={picker === "help"} onClose={() => setPicker(null)} inChat={false} />
       <EmojiSheet open={picker === "emoji"} onClose={() => setPicker(null)} onPick={insertText} />
       <GifSheet open={picker === "gif"} onClose={() => setPicker(null)} onPick={setGif} title="Pievienot GIF" />
     </form>

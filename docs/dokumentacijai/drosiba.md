@@ -362,3 +362,10 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 | Zems | `rpc_create_assignment` bez ātruma limita. | Izlabots ar v22b: 30 uzdevumi stundā. |
 | Zems | Kursu saraksta un sinhronizācijas limits ir servera atmiņā. | Atstāts: Google pats ierobežo pieprasījumus, un darbības ir tikai skolotājiem. |
 | Zems | GitHub Action darbības piespraustas pēc taga, `npm ci` palaiž instalēšanas skriptus. | Atstāts: tāpat kā `backup.yml` un `storage-gc.yml`. Visas trīs jāpiesprauž pēc SHA vienā K ciklā. |
+
+## Nakts 3 (13.12.), cikls 1: noformējums ziņās (BACKLOG punkts 24)
+- Jauns lietotāja satura attēlojums: `lib/code/inline.ts` (kods rindā, treknraksts, saites, @pieminēšana) un `components/code/RichText.tsx`. Teksts iet caur React mezgliem, HTML netiek ievietots.
+- `drosibas-audits`: 0 kritisku, 0 augstu, 1 vidējs, 4 zemi.
+- Izlabots vidējais: parsētājs pēc katra mezgla skatīja tekstu no jauna, neaizvērts `**` to padarīja kubisku (20 000 zīmes 22 s, foruma tēmas 5000 zīmes 204 ms servera renderēšanā). Tagad katra noteikuma nākamā atbilstība tiek glabāta, treknraksts ir līdz 300 zīmēm. Tests: 20 000 zīmes zem 300 ms.
+- Izlaboti 2 zemie: saite ar `\p{Cf}` zīmēm (arī U+202E) paliek teksts, ne-ASCII resursdators rāda punycode. Pieminēšana bez karoga `i`, lai `ſ` un Kelvina K neder.
+- Atstāts: brīdinājums pirms ārējas saites. BACKLOG 9a to prasa privātajās ziņām, tas jāieliek kopā ar 9a (`RichText` parametrs vai starplapa). Saite zaudē `)` beigās, tā nav drošības kļūda.

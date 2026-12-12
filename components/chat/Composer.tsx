@@ -1,17 +1,21 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { Gif as GifIcon, MagnifyingGlass, PaperPlaneRight, Paperclip, Smiley, Sticker as StickerIcon, X } from "@phosphor-icons/react";
+import { BracketsCurly, Gif as GifIcon, MagnifyingGlass, PaperPlaneRight, Paperclip, Question, Smiley, Sticker as StickerIcon, X } from "@phosphor-icons/react";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickerGrid } from "@/components/chat/StickerGrid";
 import { EmojiSheet } from "@/components/emoji/EmojiPicker";
 import { GifSheet } from "@/components/gif/GifPicker";
 import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
+import { HelpSheet } from "@/components/chat/HelpSheet";
+import { useCommandMenu } from "@/components/chat/useCommandMenu";
 import { AttachmentDraft, DropHint } from "@/components/files/AttachmentView";
 import { useFileAttach } from "@/components/files/useFileAttach";
 import { ACCEPT_ATTRIBUTE } from "@/lib/files/inspect";
 import type { Attachment } from "@/lib/files/attachment";
 import { insertAt } from "@/lib/emoji";
+import { CODE_FENCE_CARET, CODE_FENCE_TEMPLATE, parseCommand, type ChatCommand } from "@/lib/chat/commands";
+import { isInsideOpenFence } from "@/lib/code/fence";
 import { sendMessage } from "@/lib/actions/chat";
 import type { ChatMessage } from "@/lib/data/chat";
 import type { Gif } from "@/lib/gif";
@@ -38,21 +42,55 @@ interface ComposerProps {
   onSearch: (query: string) => void;
 }
 
-const SO_COMMAND = /^\/(so|meklēt|meklet)\s+(.+)/i;
+const POPUP_CLASS = "left-2 right-2 md:left-4 md:right-auto md:w-96";
 const toolButton = "grid size-11 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text";
 
 // Ziņas lauks: teksts ar emoji, uzlīme vai GIF. Uzlīme un GIF aiziet uzreiz, teksts laukā paliek.
 export function Composer({ channelId, clubId, channelName, replyTo, replyAuthor, onCancelReply, myStickers, onSent, onSearch }: ComposerProps) {
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [picker, setPicker] = useState<"sticker" | "emoji" | "gif" | null>(null);
+  const [picker, setPicker] = useState<"sticker" | "emoji" | "gif" | "help" | null>(null);
   const [pending, start] = useTransition();
-  const isCommand = SO_COMMAND.test(body.trim());
+  const isSearch = parseCommand(body)?.command.id === "so";
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const emoji = useEmojiComplete(fieldRef, body, setBody, "left-2 right-2 md:left-4 md:right-auto md:w-96");
+  const emoji = useEmojiComplete(fieldRef, body, setBody, POPUP_CLASS);
   const close = () => setPicker(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const files = useFileAttach({ clubId, insertText: (t) => insertText(t), inputRef: fileInput });
+
+  const placeCaret = (caret: number) => {
+    requestAnimationFrame(() => {
+      fieldRef.current?.focus();
+      fieldRef.current?.setSelectionRange(caret, caret);
+    });
+  };
+
+  // Tukšs ``` bloks kursora vietā. Iezīmēts teksts nonāk blokā. Kursors stāv bloka iekšā.
+  const insertCodeBlock = (text = body) => {
+    const el = fieldRef.current;
+    const start = Math.min(el?.selectionStart ?? text.length, text.length);
+    const end = Math.min(el?.selectionEnd ?? text.length, text.length);
+    const selected = text.slice(start, end);
+    const prefix = start > 0 && text[start - 1] !== "\n" ? "\n" : "";
+    const block = selected ? `\`\`\`\n${selected}\n\`\`\`` : CODE_FENCE_TEMPLATE;
+    const caret = start + prefix.length + (selected ? block.length : CODE_FENCE_CARET);
+    setBody(text.slice(0, start) + prefix + block + text.slice(end));
+    placeCaret(caret);
+  };
+
+  // Komanda no "/" izvēlnes vai nosūtīta kā teksts. Ziņa netiek sūtīta, lauks iztīrās.
+  const runCommand = (command: ChatCommand, arg: string) => {
+    if (command.id === "so" && !arg) {
+      setBody("/so ");
+      return placeCaret(4);
+    }
+    setBody("");
+    if (command.id === "so") return onSearch(arg);
+    if (command.id === "code") return insertCodeBlock("");
+    if (command.id === "file") return files.openPicker();
+    setPicker(command.id);
+  };
+  const commands = useCommandMenu(body, (c) => runCommand(c, ""), POPUP_CLASS);
 
   // Izvēlnes emoji un ielīmēts kods nāk kursora vietā.
   const insertText = (e: string) => {
@@ -78,12 +116,8 @@ export function Composer({ channelId, clubId, channelName, replyTo, replyAuthor,
 
   const sendText = () => {
     const text = body.trim();
-    const cmd = text.match(SO_COMMAND);
-    if (cmd) {
-      onSearch(cmd[2]);
-      setBody("");
-      return;
-    }
+    const cmd = parseCommand(text);
+    if (cmd) return runCommand(cmd.command, cmd.arg);
     const attachment = files.attachment;
     if ((!text && !attachment) || files.uploading) return;
     // Lauks iztīrās uzreiz, lai var rakstīt nākamo ziņu, kamēr šī aiziet. Kļūdas gadījumā teksts un fails atgriežas.
@@ -105,6 +139,7 @@ export function Composer({ channelId, clubId, channelName, replyTo, replyAuthor,
   return (
     <div className="relative px-2 pb-3 md:px-4">
       {emoji.popup}
+      {commands.popup}
       {replyTo && (
         <div className="flex items-center justify-between rounded-t-[12px] bg-raised/60 px-3 py-1.5 text-xs text-muted">
           <span>
@@ -156,6 +191,9 @@ export function Composer({ channelId, clubId, channelName, replyTo, replyAuthor,
         <button type="button" onClick={() => setPicker("emoji")} className={toolButton} aria-label="Ielikt emoji">
           <Smiley size={22} weight="fill" />
         </button>
+        <button type="button" onClick={() => insertCodeBlock()} className={cx(toolButton, "hidden md:grid")} aria-label="Ielikt koda bloku" title="Kods">
+          <BracketsCurly size={22} weight="bold" />
+        </button>
         <label htmlFor="composer" className="sr-only">
           Ziņa kanālā {channelName}
         </label>
@@ -164,31 +202,44 @@ export function Composer({ channelId, clubId, channelName, replyTo, replyAuthor,
           ref={fieldRef}
           value={body}
           {...emoji.fieldProps}
+          {...(commands.open ? commands.fieldProps : {})}
           onPaste={files.onPaste}
           onKeyDown={(e) => {
-            if (emoji.onKeyDown(e)) return;
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              sendText();
-            }
+            if (commands.onKeyDown(e) || emoji.onKeyDown(e)) return;
+            if (e.key !== "Enter" || e.shiftKey) return;
+            const sendNow = e.metaKey || e.ctrlKey;
+            if (!sendNow && isInsideOpenFence(body, e.currentTarget.selectionStart ?? body.length)) return;
+            e.preventDefault();
+            sendText();
           }}
           rows={1}
           maxLength={2000}
-          placeholder={`Raksti #${channelName}`}
-          className="max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 outline-none placeholder:text-muted focus-visible:outline-none!"
+          placeholder="Raksti / lai redzētu komandas"
+          className={cx(body ? "field-sizing-content" : "overflow-hidden whitespace-nowrap", "max-h-40 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 outline-none placeholder:text-muted focus-visible:outline-none!")}
         />
         <button
           type="submit"
           disabled={pending || Boolean(files.uploading) || (!body.trim() && !files.attachment)}
           className="grid size-11 shrink-0 place-items-center rounded-[8px] bg-accent text-on-color disabled:bg-transparent disabled:text-muted"
-          aria-label={isCommand ? "Meklēt Stack Overflow" : "Sūtīt"}
+          aria-label={isSearch ? "Meklēt Stack Overflow" : "Sūtīt"}
         >
-          {isCommand ? <MagnifyingGlass size={20} weight="bold" /> : <PaperPlaneRight size={20} weight="fill" />}
+          {isSearch ? <MagnifyingGlass size={20} weight="bold" /> : <PaperPlaneRight size={20} weight="fill" />}
         </button>
       </form>
-      <p className="mt-1 hidden px-1 text-xs text-muted md:block">
-        <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow. Failu līdz 10 MB vari ievilkt vai ielīmēt.
-      </p>
+      <div className="mt-1 hidden items-center gap-2 px-1 text-xs text-muted md:flex">
+        <p className="min-w-0 flex-1">
+          <kbd className="font-mono">/so</kbd> un jautājums meklē Stack Overflow. <kbd className="font-mono">/help</kbd> rāda visas komandas. Failu līdz 10 MB vari ievilkt vai
+          ielīmēt.
+        </p>
+        <button
+          type="button"
+          onClick={() => setPicker("help")}
+          className="-my-2 grid size-11 shrink-0 place-items-center rounded-[8px] hover:bg-line hover:text-text"
+          aria-label="Komandas un noformējums"
+        >
+          <Question size={18} weight="fill" />
+        </button>
+      </div>
       <Sheet open={picker === "sticker"} onClose={close} title="Sūtīt uzlīmi">
         <StickerGrid
           stickers={myStickers}
@@ -198,6 +249,7 @@ export function Composer({ channelId, clubId, channelName, replyTo, replyAuthor,
           }}
         />
       </Sheet>
+      <HelpSheet open={picker === "help"} onClose={close} />
       <EmojiSheet open={picker === "emoji"} onClose={close} onPick={insertText} />
       <GifSheet open={picker === "gif"} onClose={close} onPick={(gif) => sendAttachment({ gif })} title="Sūtīt GIF" />
     </div>

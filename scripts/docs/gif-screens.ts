@@ -27,7 +27,7 @@ async function login(page: Page) {
   const join = page.getByRole("button", { name: "Iekšā", exact: true });
   if (await join.first().isVisible()) {
     await join.first().click();
-    await page.getByPlaceholder(/^Raksti #/).waitFor();
+    await page.getByRole("textbox", { name: /^Ziņa kanālā / }).waitFor();
   }
 }
 

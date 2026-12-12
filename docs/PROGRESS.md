@@ -345,6 +345,25 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna. Pirms būves Adrians
 - Dokumentācija: `IZMAINAS.md` 18. nodaļa, attēli 90 līdz 99, `drosiba.md` sadaļa "Vakara būve 08.12., cikls 3", `GOOGLE_SETUP.md` sadaļa "Stāvoklis 08.12. 19:30". Ekrānuzņēmumi `docs/screens/klase/`.
 - Adrianam jāizdara: Google tvērumi un "Allow manual linking" (sarakstā zemāk). Nākamais punkts: 24 (`/help`).
 
+### Nakts 3: 13.12. no 00:30 līdz 08:30
+Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
+
+#### Cikls 1 (no 00:30 līdz 01:05): punkts 24, `/help` un komandas
+- Darba kokā bija nepabeigts punkta 24 kods no 08.12. vakara (Composer, `lib/chat/commands.ts`, `HelpSheet`, `lib/code/inline.ts`, `e2e/komandas.spec.ts`). Tas pārbaudīts, salabots un pabeigts.
+- "/" izvēlne ar 7 komandām (`/help`, `/so`, `/kods`, `/gif`, `/emoji`, `/fails`, `/uzlime`), bultiņas, Enter, Tab un Esc. Komanda netiek nosūtīta kā ziņa.
+- `/help` un `/palīgs` panelis "Komandas un noformējums", ko redz tikai pats. Poga "?" padoma rindas galā un pie foruma atbildes.
+- Poga "Kods" ieliek koda bloku. Neaizvērtā blokā Enter ieliek rindu, Ctrl+Enter vai Cmd+Enter sūta.
+- Noformējums rindā ziņās, tēmās un atbildēs: kods, treknraksts, saites, @pieminēšana (`lib/code/inline.ts`).
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs, 4 zemi. Vidējais (kubiska parsēšana, 20 000 zīmes 22 s) un 2 zemie izlaboti. Atstāts brīdinājums pirms ārējas saites (jāliek kopā ar 9a) un `)` saites beigās. `tekstu-redaktors` 2 teksti. `dizaina-qa` 3 obligāti un 4 gaumes defekti, visi izlaboti.
+- Atrasta un izlabota kļūda visiem logiem: `Sheet` ar `tabIndex=-1` saņēma globālo fokusa kontūru 3 px un 6 px stūri. `app/globals.css` tagad izslēdz `[tabindex="-1"]`.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 106 no 106, `npm run test:e2e` 45 no 45 (9,5 min). Datubāze nav mainīta, `db:test` nevajag.
+- Neizdevās pirmajā reizē: `komandas.spec.ts` meklēja "/so" precīzi (panelī ir "/so jautājums"), virsrakstu "Noformējums" bez `exact` un gaidīja 0 ziņu "/help", bet kanālā ir veca ziņa "/help" no 08.12. Tests tagad salīdzina skaitu pirms un pēc.
+- Lēmums: telefonā poga "Kods" un padoma rinda ar "?" nav redzama (vietas trūkums 390 px), tur strādā `/kods` un `/help`.
+- Lēmums: Adriana vietturis "Raksti / lai redzētu komandas" 390 px platumā neietilpst. Tukšs lauks to rāda vienā rindā un nogriež beigas. Tekstu nemainīju, jo to noteica Adrians.
+- Lēmums: komandas strādā tikai čatā. Forumā "?" atver to pašu paneli ar piezīmi "Komandas strādā tikai čatā.".
+- Dokumentācija: `IZMAINAS.md` 19. nodaļa, attēli 100 līdz 105, `drosiba.md` sadaļa "Nakts 3, cikls 1". Skripts `scripts/docs/command-screens.ts`.
+- Adrianam nekas jauns nav jādara. Nākamais punkts: 25 (profila kartīte).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

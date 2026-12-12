@@ -26,7 +26,7 @@ async function login(page: Page) {
   const join = page.getByRole("button", { name: "Iekšā", exact: true });
   if (await join.first().isVisible()) {
     await join.first().click();
-    await page.getByPlaceholder(/^Raksti #/).waitFor();
+    await page.getByRole("textbox", { name: /^Ziņa kanālā / }).waitFor();
   }
 }
 
@@ -53,7 +53,7 @@ async function run() {
 
       await shot(page, 13 + i, "emoji-reakcijas-cats", width);
 
-      const box = page.getByPlaceholder(/^Raksti #/);
+      const box = page.getByRole("textbox", { name: /^Ziņa kanālā / });
       await box.click();
       await box.pressSequentially("tas ir :uguns");
       await page.getByRole("listbox", { name: "Emoji ieteikumi" }).waitFor();

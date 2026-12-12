@@ -22,7 +22,7 @@ async function signIn(page: Page): Promise<void> {
 
 test("emoji čatā un forumā: izvēlne, pabeigšana, reakcijas", async ({ page }) => {
   await signIn(page);
-  const box = page.getByPlaceholder(/^Raksti #/);
+  const box = page.getByRole("textbox", { name: /^Ziņa kanālā / });
 
   await test.step(":uguns ar Enter ieliek 🔥, otrs Enter nosūta", async () => {
     await box.click();
