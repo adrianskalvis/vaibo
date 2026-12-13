@@ -513,6 +513,14 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Šis ir C un C++ 2. cikls no 2 pēc BACKLOG noteikuma, bet būve vēl nav mēģināta, tāpēc Piston ceļš vēl netiek sākts. Lēmums: nākamais cikls mēģina pārlūka ceļu, Piston tikai pēc tā neveiksmes.
 - Adrianam nekas jauns nav jādara.
 
+#### Cikls 15 (08:22 līdz 08:26): K cikls, tikai ātrās pārbaudes
+- Cikls sākās 08:22, līdz 08:30 palika 8 minūtes. Ar to nepietiek kodam ar `npm run build` un e2e, tāpēc kods netika mainīts.
+- `npm audit` 0 ievainojamību. Atslēgu paraugi (`sk_test_`, `sk_live_`, `whsec_`, `ghp_`, JWT) visā git vēsturē 0. Repozitorijā no `.env*` ir tikai `.env.example`.
+- `lib/security-headers.ts` dod 6 galvenes (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy), `next.config.ts` tās lieto.
+- Compilo smilškaste un HTML priekšskatījums abi ir `sandbox="allow-scripts"` bez `allow-same-origin`.
+- Nākamajam K ciklam: 9 datubāzes kļūdu teksti ("bloķēt" uz "aizliegt ienākt"), aizliegums cilvēkam, kas nav biedrs, lomu gājiens Compilo lapai.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
