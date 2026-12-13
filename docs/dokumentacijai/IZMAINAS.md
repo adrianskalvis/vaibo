@@ -1331,3 +1331,19 @@ Otrā daļa ir datubāzes migrācija v35 (`20261213190000_v35_payment_customer_c
 **Attēli.**
 - 212. attēls. Skolēnu SQL darbi telefonā (`atteli/212-compilo-sql-klase-390.png`).
 - 213. attēls. Skolēnu SQL darbi datorā ar diviem skolēniem (`atteli/213-compilo-sql-klase-1440.png`).
+
+## 43. Vaibo Compilo SQL: uzdevums ar automātisku pārbaudi
+
+**Ko tas dod lietotājam.** Klases skolotājs uzdevuma kartītē spiež "SQL pārbaude" un ieraksta divas lietas: sākuma SQL (tabulas un dati) un pareizo vaicājumu. Pārlūks abus izpilda pagaidu PostgreSQL datubāzē un parāda gaidīto rezultāta tabulu. Ja SQL ir kļūda, skolotājs redz PostgreSQL tekstu, un pārbaude netiek saglabāta. Var atzīmēt "Rindu secība ir svarīga". Skolēns tajā pašā uzdevumā spiež "Risināt SQL", raksta vaicājumu, izpilda to ar "Izpildīt" vai Cmd/Ctrl+Enter un redz rezultātu. Poga "Pārbaudīt" salīdzina rezultātu ar gaidīto. Ja tas sakrīt, darbs tiek iesniegts ar skolēna vaicājumu kā tekstu. Ja nesakrīt, skolēns redz iemeslu: kolonnas, rindu skaits vai rindas. Skolēna paša Compilo datubāze netiek mainīta, jo uzdevums izpildās atsevišķā smilškastē.
+
+**Kā tas uzbūvēts.** Migrācija v40 (`supabase/migrations/20261213230000_v40_assignment_sql_check_core.sql` un `_rls.sql`) izveido tabulu `assignment_sql_checks` (uzdevums, `setup_sql`, `expected` jsonb ar kolonnām un rindām, `ordered`) un ātruma žurnālu `assignment_sql_check_log`. Abām tabulām ir RLS bez politikām, pārlūks tās tieši nelasa. Skolotājs raksta ar `rpc_set_sql_check` un `rpc_clear_sql_check`, gaidīto rezultātu lasa ar `rpc_sql_check_expected`. Klases biedrs saņem tikai sākuma SQL ar `rpc_sql_check_setup`. Skolēns sūta savu rezultātu uz `rpc_check_sql_assignment`, un salīdzināšana notiek datubāzē, tāpēc gaidītais rezultāts skolēna pārlūkā nenonāk. Bez `ordered` rindas salīdzina kā multikopu. Limits ir 60 pārbaudes 10 minūtēs. Migrācija v40b (`20261213230200_v40b_assignment_sql_check_submit_rls.sql`) aizliedz parasto iesniegšanu uzdevumam ar pārbaudi, tāpēc iesniegums šādā uzdevumā vienmēr nozīmē izietu pārbaudi. Pārlūkā `lib/compilo/sql-task.ts` ņem pēdējo rezultāta tabulu un pārveido to pārbaudes formā. `components/assignments/useSqlTask.ts` katrai izpildei notīra smilškastes datubāzi un izpilda sākuma SQL kopā ar vaicājumu. Logi ir `SqlCheckSheet.tsx` (skolotājs) un `SqlSolveSheet.tsx` (skolēns).
+
+**Kuru prasību tas izpilda.** BACKLOG punkts 32: skolotājs "var dot SQL uzdevumu ar automātisku pārbaudi pret gaidīto rezultātu".
+
+**Kādi testi to pārbauda.** `e2e/compilo-sql-uzdevums.spec.ts` (4 testi): skolotājs izveido klasi un uzdevumu, kļūdains sākuma SQL netiek saglabāts, skolēns ar nepareizu vaicājumu redz iemeslu, ar pareizu vaicājumu citā rindu secībā redz "Pareizi", skolotājs redz iesniegumu ar vaicājumu. DB testi 241 līdz 253 pārbauda tiesības (skolēns nevar iestatīt pārbaudi un nolasīt gaidīto, svešs neredz sākuma SQL, skolotājs nepārbauda), visus 3 iemeslus, secību, ātruma limitu, formu un izmēru, klases ierobežojumu, kaskādes dzēšanu un to, ka parastā iesniegšana uzdevumam ar pārbaudi tiek atteikta. Vienībtesti `lib/compilo/sql-task.test.ts` (10). `scripts/attack/cases-classes.ts` papildināts ar 13 tiešiem mēģinājumiem.
+
+**Attēli.**
+- 214. attēls. Skolotāja SQL pārbaude telefonā (`atteli/214-compilo-sql-uzdevums-skolotajs-390.png`).
+- 215. attēls. Skolotāja SQL pārbaude ar gaidīto tabulu datorā (`atteli/215-compilo-sql-uzdevums-skolotajs-1440.png`).
+- 216. attēls. Skolēna risinājums ar "Pareizi" telefonā (`atteli/216-compilo-sql-uzdevums-skolens-390.png`).
+- 217. attēls. Skolēna risinājums datorā (`atteli/217-compilo-sql-uzdevums-skolens-1440.png`).

@@ -152,6 +152,11 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>, onSql?:
         if (schema) onSqlRef.current?.({ schema, snapshot, dump });
       }
       else if (msg.type === "exit") {
+        // Pēdējā tabula lapā nonāk tajā pašā atjauninājumā, kurā state kļūst "finished" (SQL uzdevuma pārbaude to lasa).
+        if (flushTimer.current) {
+          clearTimeout(flushTimer.current);
+          flush();
+        }
         dropLoadingLine();
         setFailed(!msg.ok);
         setState("finished");
@@ -168,7 +173,7 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>, onSql?:
     // Ja smilškaste ielādējās pirms React, tā atbild uz "ping" ar "ready".
     frameRef.current?.contentWindow?.postMessage({ type: "ping" }, "*");
     return () => window.removeEventListener("message", onMessage);
-  }, [frameRef, append, onFrameLoad, dropLoadingLine]);
+  }, [frameRef, append, flush, onFrameLoad, dropLoadingLine]);
 
   const run = useCallback(
     (lang: LanguageId, code: string, stdin: string, snapshot: Blob | null = null, dump = false) => {

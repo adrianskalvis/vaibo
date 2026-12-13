@@ -6,6 +6,8 @@ import { StudentActions } from "@/components/assignments/StudentActions";
 import { AssignmentForm } from "@/components/assignments/AssignmentForm";
 import { SubmissionsSheet } from "@/components/assignments/SubmissionsSheet";
 import { DeleteAssignmentButton } from "@/components/assignments/DeleteAssignmentButton";
+import { SqlCheckSheet } from "@/components/assignments/SqlCheckSheet";
+import { SqlSolveSheet } from "@/components/assignments/SqlSolveSheet";
 import { ScrollIntoView } from "@/components/assignments/ScrollIntoView";
 import { dueLabel, hoursUntil } from "@/lib/assignments/time";
 import type { AssignmentView, Student } from "@/lib/data/assignments";
@@ -95,7 +97,14 @@ export function AssignmentCard({ clubId, slug, assignment: a, mode, students, fo
           <>
             <SubmissionsSheet slug={slug} assignment={a} students={students} />
             <AssignmentForm clubId={clubId} slug={slug} assignment={a} />
+            <SqlCheckSheet slug={slug} assignment={a} />
             <DeleteAssignmentButton id={a.id} slug={slug} title={a.title} />
+          </>
+        ) : mode === "student" && a.sqlCheck ? (
+          <>
+            {/* SQL uzdevumu iesniedz pārbaude. Iesniegto var atsaukt kā parasti. */}
+            {a.status !== "graded" && <SqlSolveSheet slug={slug} assignment={a} check={a.sqlCheck} />}
+            {a.status === "submitted" && <StudentActions clubId={clubId} slug={slug} assignment={a} />}
           </>
         ) : mode === "student" ? (
           <StudentActions clubId={clubId} slug={slug} assignment={a} />

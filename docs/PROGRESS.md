@@ -714,6 +714,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 42. nodaļa, attēli 212 un 213. Demo kopsavilkumi ir `npm run demo:class`, mākonī nav palaists.
 - Adrianam nekas jauns nav jādara. Nākamais: SQL uzdevumi ar automātisku pārbaudi.
 
+#### Nakts 4, cikls 13 (20:57 līdz 21:25): punkts 32 Compilo SQL, uzdevumi ar automātisku pārbaudi
+- Punkts 21 joprojām gaida: `npx vercel whoami` saka "Logged out", `DISCORD_BOT_TOKEN` un `DISCORD_GUILD_ID` nav.
+- Skolotājs uzdevuma kartītē "Pielikt SQL pārbaudi": sākuma SQL un pareizais vaicājums izpildās pārlūka smilškastē, gaidītais rezultāts saglabājas `assignment_sql_checks`. Skolēns "Risināt SQL": vaicājums izpildās pagaidu datubāzē ar skolotāja tabulām, "Pārbaudīt atbildi" sūta rezultātu uz `rpc_check_sql_assignment`.
+- Lēmums: salīdzina datubāzē, gaidītais rezultāts skolēna pārlūkā nenonāk. Iemesls skolēnam: kolonnas, rindu skaits vai rindas. Bez "Rindu secība ir svarīga" rindas salīdzina kā multikopu. Limits 60 pārbaudes 10 minūtēs.
+- Lēmums: pareizs darbs iesniedzas pats ar vaicājumu kā tekstu. Skolēns var nosūtīt pareizu rezultātu ar citu vaicājuma tekstu, ja zina rezultātu. Serveris SQL neizpilda.
+- Migrācijas v40 (tabulas, 5 `rpc_*`) un v40b, abas mākonī. DB testi 241 līdz 253, `db:attack` +13 mēģinājumi.
+- `drosibas-audits`: 1 augsts izlabots (v40b): `rpc_submit_assignment` ļāva iesniegt uzdevumu ar pārbaudi bez pārbaudes. 3 zemi atstāti: iemesls atklāj kolonnu un rindu skaitu, vaicājuma teksts netiek pārbaudīts serverī, uzbrukuma testiem skolēns nav klasē. `db:attack` 495, 484 PASS, 11 FAIL ir fikstūru kļūdas ārpus `classes`.
+- `dizaina-qa` 2 obligāti izlaboti: saglabātajam rezultātam nerāda "0 ms", "Skolotāja tabulas" 44 px. Atstāti: gaišā režīma attēli, gaidītā tabula redzama divreiz, "Pārbaudīt atbildi" aktīva pēc pareiza, rindu pārlaušana 390 px, verdikts parādās, kamēr vēl redzama iepriekšējās izpildes kļūda. `tekstu-redaktors` 18 teksti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 202 no 202, `npm run db:test` 0 krītošu, e2e `compilo-sql-uzdevums`, `compilo-sql`, `compilo-sql-klase`, `flow` 11 no 11.
+- Dokumentācija: `IZMAINAS.md` 43. nodaļa, attēli 214 līdz 217.
+- Adrianam nekas jauns nav jādara. Nākamais: "Jauna datubāze" un mācību ieteikums.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

@@ -3,6 +3,7 @@ import { cache } from "react";
 import { getSession } from "@/lib/data/me";
 import { attachmentsById, type Attachment } from "@/lib/files/attachment";
 import { assignmentStatus, compareByDue, type AssignmentStatus } from "@/lib/assignments/status";
+import { parseSqlSetup, type SqlCheckSetup } from "@/lib/compilo/sql-task";
 
 // Uzdevumi klases grupā (migrācija v22). RLS: uzdevumus lasa grupas biedri, iesniegumus tikai autors,
 // klases skolotāji un globālie administratori. Tāpēc skolēns ar to pašu vaicājumu redz tikai savu iesniegumu.
@@ -39,6 +40,8 @@ export interface AssignmentView {
   status: AssignmentStatus;
   // Skolotājam: visi iesniegumi. Skolēnam: tukšs.
   submissions: Submission[];
+  // SQL pārbaude (migrācija v40): sākuma SQL un vai rindu secība ir svarīga. null, ja pārbaudes nav.
+  sqlCheck: SqlCheckSetup | null;
 }
 
 export interface Student {
@@ -89,7 +92,10 @@ export const getAssignments = cache(async (clubId: string, isTeacher: boolean): 
   if (subError) console.error("getAssignments submissions", subError.message);
   const subRows = (subData ?? []) as SubmissionRow[];
 
-  const files = await attachmentsById(sb, [...rows.map((r) => r.attachment_id), ...subRows.map((s) => s.attachment_id)]);
+  const [files, sqlChecks] = await Promise.all([
+    attachmentsById(sb, [...rows.map((r) => r.attachment_id), ...subRows.map((s) => s.attachment_id)]),
+    sqlChecksById(sb, rows.map((r) => r.id)),
+  ]);
   const toSubmission = (s: SubmissionRow): Submission => ({
     id: s.id,
     assignment_id: s.assignment_id,
@@ -120,10 +126,27 @@ export const getAssignments = cache(async (clubId: string, isTeacher: boolean): 
         mine,
         status: isTeacher ? "not_started" : assignmentStatus(r.due_at, mine),
         submissions: isTeacher ? subs : [],
+        sqlCheck: sqlChecks.get(r.id) ?? null,
       } satisfies AssignmentView;
     })
     .sort(compareByDue);
 });
+
+type Client = Awaited<ReturnType<typeof getSession>>["sb"];
+
+// Pa vienam rpc_sql_check_setup katram uzdevumam: funkcija atgriež vienu uzdevumu, un klasē uzdevumu ir maz.
+// Ja migrācija v40 vēl nav mākonī vai rpc atsaka, uzdevums paliek bez pārbaudes, un lapa strādā kā līdz šim.
+async function sqlChecksById(sb: Client, ids: string[]): Promise<Map<string, SqlCheckSetup>> {
+  const results = await Promise.all(ids.map((id) => sb.rpc("rpc_sql_check_setup", { p_assignment: id })));
+  const checks = new Map<string, SqlCheckSetup>();
+  const firstError = results.find((r) => r.error)?.error;
+  if (firstError) console.error("getAssignments sql checks", firstError.message);
+  results.forEach((r, i) => {
+    const check = r.error ? null : parseSqlSetup(r.data);
+    if (check) checks.set(ids[i], check);
+  });
+  return checks;
+}
 
 // Klases skolēni: biedri bez skolotājiem (administratoriem).
 export const getStudents = cache(async (clubId: string): Promise<Student[]> => {

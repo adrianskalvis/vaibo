@@ -1,9 +1,10 @@
 "use client";
 
 // Compilo SQL (BACKLOG 32): viena SELECT rezultāts ar rindu skaitu un izpildes laiku.
+// ms null: saglabāts rezultāts bez mērīta laika (skolotāja SQL pārbaude), laiku nerāda.
 import type { SqlTable } from "@/lib/compilo/runner-sql";
 
-export function SqlResultTable({ table }: { table: SqlTable }) {
+export function SqlResultTable({ table }: { table: Omit<SqlTable, "ms"> & { ms: number | null } }) {
   const shown = table.rows.length;
   return (
     <span className="my-2 block whitespace-normal" data-testid="sql-result">
@@ -33,7 +34,8 @@ export function SqlResultTable({ table }: { table: SqlTable }) {
       </span>
       <span className="mt-1 block text-muted tabular-nums">
         {table.total % 10 === 1 && table.total % 100 !== 11 ? `${table.total} rinda` : `${table.total} rindas`}
-        {shown < table.total && `, parādītas pirmās ${shown}`}, {table.ms} ms
+        {shown < table.total && `, parādītas pirmās ${shown}`}
+        {table.ms !== null && `, ${table.ms} ms`}
       </span>
     </span>
   );

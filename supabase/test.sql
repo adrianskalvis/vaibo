@@ -5358,3 +5358,380 @@ update compilo_sql_status set updated_at = now() - interval '3 seconds' where us
 select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), pg_temp.v39_tables(3), '["select 3"]');
 select (select jsonb_array_length(tables) from compilo_sql_status where user_id = pg_temp.v39('s1')) = 3 as after_3s_saved_ok;
 rollback;
+
+-- ============================================================
+-- v40 (punkts 32): klases SQL uzdevums ar automātisku pārbaudi
+-- (supabase/migrations/20261213230000_v40_assignment_sql_check_core.sql un _rls.sql)
+-- ============================================================
+-- v39 fiksācija: t skolotājs klasē C, s1 un s2 skolēni C, ga2 parastas grupas G administrators, ga globālais.
+-- Papildus: x svešs lietotājs, A uzdevums klasē C. GA (uzdevums parastā grupā G) tikai testā 249.
+create or replace function pg_temp.v40(p text) returns uuid
+language sql immutable as $$
+  select (case p
+    when 'x'  then '00000000-0000-0000-0000-0000000040d1'::uuid
+    when 'A'  then '40000000-0000-0000-0000-0000000000a1'::uuid
+    when 'GA' then '40000000-0000-0000-0000-0000000000a2'::uuid
+    else pg_temp.v39(p)
+  end)
+$$;
+
+create or replace function pg_temp.v40_expected() returns jsonb
+language sql immutable as $$
+  select '{"columns":["id","vards"],"rows":[["1","Anna"],["2","Bruno"],["3","Cits"]]}'::jsonb
+$$;
+
+-- Rezultāts ar kolonnām id, vards un dotajām rindām.
+create or replace function pg_temp.v40_result(p_rows jsonb, p_columns jsonb default '["id","vards"]') returns jsonb
+language sql immutable as $$
+  select jsonb_build_object('columns', p_columns, 'rows', p_rows)
+$$;
+
+create or replace function pg_temp.v40_fixture(p_ordered boolean default false) returns void
+language plpgsql as $$
+begin
+  perform pg_temp.v39_fixture();
+  insert into profiles (id, username) values (pg_temp.v40('x'), 'v40_svesais');
+  insert into assignments (id, club_id, title, created_by) values
+    (pg_temp.v40('A'), pg_temp.v39('C'), 'V40 SQL uzdevums', pg_temp.v39('t'));
+  perform vaibo_set_sql_check(pg_temp.v39('t'), pg_temp.v40('A'),
+    E'create table skoleni (id int, vards text);\ninsert into skoleni values (1, ''Anna''), (2, ''Bruno''), (3, ''Cits'');',
+    pg_temp.v40_expected(), p_ordered);
+end $$;
+
+\echo '241. v40 skolotāja tiesības: skolēns set/clear/expected 42501, svešs P0001 Uzdevums nav atrasts; skolotājs expected redz, upsert maina, clear dzēš; bez lietotāja P0001'
+begin;
+select pg_temp.v40_fixture();
+create temp table r241 (label text, state text);
+insert into r241 values
+  ('a_student_set', pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()))),
+  ('b_student_clear', pg_temp.try_msg(format('select vaibo_clear_sql_check(%L, %L)', pg_temp.v40('s1'), pg_temp.v40('A')))),
+  ('c_student_expected', pg_temp.try_msg(format('select vaibo_sql_check_expected(%L, %L)', pg_temp.v40('s1'), pg_temp.v40('A')))),
+  ('d_outsider_set', pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('x'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()))),
+  ('e_outsider_expected', pg_temp.try_msg(format('select vaibo_sql_check_expected(%L, %L)', pg_temp.v40('x'), pg_temp.v40('A')))),
+  ('f_no_user_set', pg_temp.try_msg(format('select vaibo_set_sql_check(null, %L, %L, %L, false)', pg_temp.v40('A'), 'select 1', pg_temp.v40_expected())));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r241;
+select (select array_agg(state order by label) from r241)
+       = array['42501 SQL pārbaudi var iestatīt tikai skolotājs.', '42501 SQL pārbaudi var noņemt tikai skolotājs.',
+               '42501 Gaidīto rezultātu redz tikai skolotājs.', 'P0001 Uzdevums nav atrasts.', 'P0001 Uzdevums nav atrasts.',
+               'P0001 Uzdevums nav atrasts.'] as denied_ok,
+       vaibo_sql_check_expected(pg_temp.v40('t'), pg_temp.v40('A')) = pg_temp.v40_expected() as teacher_expected_ok,
+       (select setup_sql like 'create table skoleni%' and not ordered from assignment_sql_checks where assignment_id = pg_temp.v40('A')) as row_ok;
+select vaibo_set_sql_check(pg_temp.v40('t'), pg_temp.v40('A'), '', '{"columns":["n"],"rows":[]}', true);
+select (select count(*) from assignment_sql_checks where assignment_id = pg_temp.v40('A')) = 1 as upsert_one_row_ok,
+       (select setup_sql = '' and ordered and expected = '{"columns":["n"],"rows":[]}'::jsonb
+          from assignment_sql_checks where assignment_id = pg_temp.v40('A')) as upsert_changed_ok;
+select vaibo_clear_sql_check(pg_temp.v40('t'), pg_temp.v40('A'));
+select not exists (select 1 from assignment_sql_checks where assignment_id = pg_temp.v40('A')) as cleared_ok,
+       vaibo_sql_check_expected(pg_temp.v40('t'), pg_temp.v40('A')) is null as expected_null_after_clear_ok;
+rollback;
+
+\echo '242. v40 setup: skolēns, skolotājs un globālais redz setup_sql un ordered (expected nav atgriežamo kolonnu vidū); svešs, citas grupas admins, bez lietotāja P0001 Uzdevums nav atrasts; bez pārbaudes 0 rindu; izdzēsts uzdevums P0001'
+begin;
+select pg_temp.v40_fixture(true);
+create temp table r242 (label text, state text);
+insert into r242 values
+  ('a_outsider', pg_temp.try_msg(format('select vaibo_sql_check_setup(%L, %L)', pg_temp.v40('x'), pg_temp.v40('A')))),
+  ('b_no_user', pg_temp.try_msg(format('select vaibo_sql_check_setup(null, %L)', pg_temp.v40('A')))),
+  ('c_group_admin', pg_temp.try_msg(format('select vaibo_sql_check_setup(%L, %L)', pg_temp.v40('ga2'), pg_temp.v40('A'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r242;
+select (select array_agg(distinct state) from r242) = array['P0001 Uzdevums nav atrasts.'] as outsiders_denied_ok,
+       (select setup_sql like 'create table skoleni%' and ordered from vaibo_sql_check_setup(pg_temp.v40('s1'), pg_temp.v40('A'))) as student_sees_setup_ok,
+       (select count(*) from vaibo_sql_check_setup(pg_temp.v40('ga'), pg_temp.v40('A'))) = 1 as global_admin_sees_ok,
+       (select count(*) from vaibo_sql_check_setup(pg_temp.v40('t'), pg_temp.v40('A'))) = 1 as teacher_sees_ok,
+       (select proargnames from pg_proc where oid = 'vaibo_sql_check_setup(uuid, uuid)'::regprocedure)
+         = array['p_user', 'p_assignment', 'setup_sql', 'ordered'] as no_expected_column_ok;
+select vaibo_clear_sql_check(pg_temp.v40('t'), pg_temp.v40('A'));
+select (select count(*) from vaibo_sql_check_setup(pg_temp.v40('s1'), pg_temp.v40('A'))) = 0 as no_check_zero_rows_ok;
+select vaibo_set_sql_check(pg_temp.v40('t'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected(), false);
+select assignment_delete(pg_temp.v40('t'), pg_temp.v40('A'));
+select pg_temp.try_msg(format('select vaibo_sql_check_setup(%L, %L)', pg_temp.v40('s1'), pg_temp.v40('A')))
+         = 'P0001 Uzdevums nav atrasts.' as deleted_assignment_hidden_ok;
+rollback;
+
+\echo '243. v40 pareizs rezultāts: passed true, reason null, status submitted; iesniegumā body ir vaicājums (garš vaicājums nogriezts līdz 2000 zīmēm); 1 ieraksts žurnālā'
+begin;
+select pg_temp.v40_fixture();
+select vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select id::text, vards from skoleni order by id',
+         pg_temp.v40_expected()) = '{"passed": true, "reason": null, "status": "submitted"}'::jsonb as passed_ok;
+select (select body from assignment_submissions where assignment_id = pg_temp.v40('A') and user_id = pg_temp.v40('s1'))
+         = 'select id::text, vards from skoleni order by id' as body_is_query_ok,
+       (select count(*) from assignment_sql_check_log where user_id = pg_temp.v40('s1')) = 1 as logged_ok;
+select (vaibo_check_sql_assignment(pg_temp.v40('s2'), pg_temp.v40('A'), 'select ' || repeat('x', 2493), pg_temp.v40_expected()) ->> 'status')
+         = 'submitted' as long_query_ok;
+select (select char_length(body) from assignment_submissions where assignment_id = pg_temp.v40('A') and user_id = pg_temp.v40('s2'))
+         = 2000 as body_truncated_ok;
+rollback;
+
+\echo '244. v40 nepareizs rezultāts: kolonnu vārds, kolonnu secība -> columns; 2 rindas -> row_count; cita vērtība, dublikāts -> rows; nekas nav iesniegts, status null'
+begin;
+select pg_temp.v40_fixture();
+create temp table r244 (label text, result jsonb);
+insert into r244 values
+  ('a_column_name', vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1',
+     pg_temp.v40_result('[["1","Anna"],["2","Bruno"],["3","Cits"]]', '["id","vārds"]'))),
+  ('b_column_order', vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1',
+     pg_temp.v40_result('[["Anna","1"],["Bruno","2"],["Cits","3"]]', '["vards","id"]'))),
+  ('c_row_count', vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1',
+     pg_temp.v40_result('[["1","Anna"],["2","Bruno"]]'))),
+  ('d_value', vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1',
+     pg_temp.v40_result('[["1","Anna"],["2","Bruno"],["3","cits"]]'))),
+  ('e_duplicate', vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1',
+     pg_temp.v40_result('[["1","Anna"],["1","Anna"],["2","Bruno"]]')));
+select string_agg(label || '=' || result::text, ' | ' order by label) as results from r244;
+select (select array_agg(result ->> 'reason' order by label) from r244)
+         = array['columns', 'columns', 'row_count', 'rows', 'rows'] as reasons_ok,
+       (select bool_and(result -> 'passed' = 'false'::jsonb and result -> 'status' = 'null'::jsonb) from r244) as not_passed_ok,
+       not exists (select 1 from assignment_submissions where assignment_id = pg_temp.v40('A')) as nothing_submitted_ok;
+rollback;
+
+\echo '245. v40 secība: ordered=false sajauktas rindas der; ordered=true sajauktas rindas -> rows, precīza secība der'
+begin;
+select pg_temp.v40_fixture(false);
+select (vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1',
+          pg_temp.v40_result('[["3","Cits"],["1","Anna"],["2","Bruno"]]')) ->> 'passed')::boolean as unordered_shuffled_passes_ok;
+select vaibo_set_sql_check(pg_temp.v40('t'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected(), true);
+select vaibo_check_sql_assignment(pg_temp.v40('s2'), pg_temp.v40('A'), 'select 1',
+         pg_temp.v40_result('[["3","Cits"],["1","Anna"],["2","Bruno"]]'))
+         = '{"passed": false, "reason": "rows", "status": null}'::jsonb as ordered_shuffled_fails_ok;
+select (vaibo_check_sql_assignment(pg_temp.v40('s2'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()) ->> 'passed')::boolean
+         as ordered_exact_passes_ok;
+rollback;
+
+\echo '246. v40 kas var pārbaudīt: skolotājs 42501; svešs, globālais ne-biedrs, bez lietotāja P0001 Uzdevums nav atrasts; bez pārbaudes P0001; izdzēsts uzdevums P0001; nekas nav žurnālā'
+begin;
+select pg_temp.v40_fixture();
+create temp table r246 (label text, state text);
+insert into r246 values
+  ('a_teacher', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('t'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()))),
+  ('b_outsider', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('x'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()))),
+  ('c_global_admin', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('ga'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()))),
+  ('d_no_user', pg_temp.try_msg(format('select vaibo_check_sql_assignment(null, %L, %L, %L)', pg_temp.v40('A'), 'select 1', pg_temp.v40_expected())));
+select vaibo_clear_sql_check(pg_temp.v40('t'), pg_temp.v40('A'));
+insert into r246 values
+  ('e_no_check', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected())));
+select vaibo_set_sql_check(pg_temp.v40('t'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected(), false);
+select assignment_delete(pg_temp.v40('t'), pg_temp.v40('A'));
+insert into r246 values
+  ('f_deleted', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected())));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r246;
+select (select array_agg(state order by label) from r246)
+       = array['42501 Skolotājs SQL pārbaudi nepilda.', 'P0001 Uzdevums nav atrasts.', 'P0001 Uzdevums nav atrasts.',
+               'P0001 Uzdevums nav atrasts.', 'P0001 Šim uzdevumam nav SQL pārbaudes.', 'P0001 Uzdevums nav atrasts.'] as states_ok,
+       not exists (select 1 from assignment_sql_check_log) as nothing_logged_ok;
+rollback;
+
+\echo '247. v40 ātruma limits: 60 pārbaudes 10 minūtēs, 61. P0001 un netiek reģistrēta; ieraksti vecāki par 10 min netiek skaitīti un tiek dzēsti; s2 limits atsevišķs'
+begin;
+select pg_temp.v40_fixture();
+insert into assignment_sql_check_log (user_id, created_at) select pg_temp.v40('s1'), now() - interval '11 minutes' from generate_series(1, 100);
+insert into assignment_sql_check_log (user_id) select pg_temp.v40('s1') from generate_series(1, 59);
+select (vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', pg_temp.v40_result('[]')) ->> 'reason')
+         = 'row_count' as check_60_allowed_ok;
+select (select count(*) from assignment_sql_check_log where user_id = pg_temp.v40('s1')) = 60 as old_deleted_ok;
+select pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()))
+         = 'P0001 Pārāk daudz pārbaužu. Pamēģini pēc 10 minūtēm.' as check_61_denied_ok;
+select (select count(*) from assignment_sql_check_log where user_id = pg_temp.v40('s1')) = 60 as denied_not_logged_ok,
+       not exists (select 1 from assignment_submissions where user_id = pg_temp.v40('s1')) as denied_not_submitted_ok;
+select (vaibo_check_sql_assignment(pg_temp.v40('s2'), pg_temp.v40('A'), 'select 1', pg_temp.v40_expected()) ->> 'passed')::boolean
+         as other_student_ok;
+rollback;
+
+\echo '248. v40 forma: 11 nederīgi expected un p_result P0001, tiešs update 23514; vaicājums tukšs, atstarpes, null, 20001 zīme P0001; setup 20001 P0001 un 23514; robežas der; virs 256 KB P0001 un 23514'
+begin;
+select pg_temp.v40_fixture();
+create temp table r248_bad (label text, value jsonb);
+insert into r248_bad values
+  ('a_array', '[]'),
+  ('b_extra_key', '{"columns":["a"],"rows":[],"x":1}'),
+  ('c_no_rows', '{"columns":["a"]}'),
+  ('d_0_columns', '{"columns":[],"rows":[]}'),
+  ('e_101_columns', (select jsonb_build_object('columns', jsonb_agg('c' || i), 'rows', '[]'::jsonb) from generate_series(1, 101) i)),
+  ('f_501_rows', (select jsonb_build_object('columns', '["a"]'::jsonb, 'rows', jsonb_agg(jsonb_build_array(i::text))) from generate_series(1, 501) i)),
+  ('g_short_row', '{"columns":["a","b"],"rows":[["1"]]}'),
+  ('h_number_cell', '{"columns":["a"],"rows":[[1]]}'),
+  ('i_cell_1002', jsonb_build_object('columns', '["a"]'::jsonb, 'rows', jsonb_build_array(jsonb_build_array(repeat('x', 1002))))),
+  ('j_null_cell', '{"columns":["a"],"rows":[[null]]}'),
+  ('k_column_number', '{"columns":[1],"rows":[]}');
+create temp table r248 (label text, state text);
+insert into r248 select 'set_' || label,
+  pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('t'), pg_temp.v40('A'), 'select 1', value)) from r248_bad;
+insert into r248 select 'check_' || label,
+  pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', value)) from r248_bad;
+insert into r248 select 'direct_' || label,
+  pg_temp.try_sql(format('update assignment_sql_checks set expected = %L where assignment_id = %L', value, pg_temp.v40('A'))) from r248_bad;
+insert into r248 values
+  ('q_empty', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), '', pg_temp.v40_expected()))),
+  ('q_spaces', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), '   ', pg_temp.v40_expected()))),
+  ('q_null', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, null, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), pg_temp.v40_expected()))),
+  ('q_20001', pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), repeat('x', 20001), pg_temp.v40_expected()))),
+  ('s_setup_20001', pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('t'), pg_temp.v40('A'), repeat('x', 20001), pg_temp.v40_expected()))),
+  ('s_direct_setup_20001', pg_temp.try_sql(format('update assignment_sql_checks set setup_sql = %L where assignment_id = %L', repeat('x', 20001), pg_temp.v40('A'))));
+select string_agg(label || '=' || left(state, 30), ' | ' order by label) as states from r248;
+select (select count(*) from r248 where label like 'set_%' and state like 'P0001 Gaidītais rezultāts:%') = 11 as set_rejected_ok,
+       (select count(*) from r248 where label like 'check_%' and state like 'P0001 Rezultāts:%') = 11 as check_rejected_ok,
+       (select count(*) from r248 where label like 'direct_%' and state = '23514') = 11 as direct_rejected_ok,
+       (select count(*) from r248 where label like 'q_%' and state = 'P0001 Vaicājumam jābūt no 1 līdz 20000 zīmēm.') = 4 as query_rejected_ok,
+       (select state from r248 where label = 's_setup_20001') = 'P0001 Sākuma SQL var būt līdz 20000 zīmēm.' as setup_rejected_ok,
+       (select state from r248 where label = 's_direct_setup_20001') = '23514' as direct_setup_rejected_ok,
+       vaibo_sql_check_expected(pg_temp.v40('t'), pg_temp.v40('A')) = pg_temp.v40_expected() as unchanged_ok,
+       not exists (select 1 from assignment_sql_check_log) as invalid_not_logged_ok;
+-- Robežas: 100 kolonnas, setup 20000 zīmes; 500 rindas, no tām 100 ar šūnu 1001 zīme (kopā ~100 KB, zem 256 KB);
+-- vaicājums 20000 zīmes. 500 rindas pa 1001 zīmei ir ~500 KB, to atsaka izmēra limits (r248b).
+select pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('t'), pg_temp.v40('A'), repeat('x', 20000),
+         (select jsonb_build_object('columns', jsonb_agg('c' || i), 'rows', '[]'::jsonb) from generate_series(1, 100) i))) = 'ok' as max_columns_setup_ok;
+create temp table r248_max as
+  select jsonb_build_object('columns', '["a"]'::jsonb,
+           'rows', jsonb_agg(jsonb_build_array(case when i <= 100 then repeat('x', 1001) else i::text end))) as value
+  from generate_series(1, 500) i;
+select pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('t'), pg_temp.v40('A'), 'select 1', value)) = 'ok' as max_rows_cell_ok,
+       (vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), repeat('x', 20000), value) ->> 'passed')::boolean as max_check_passes_ok
+from r248_max;
+rollback;
+begin;
+select pg_temp.v40_fixture();
+-- Izmērs atsevišķi no formas: 300 rindas pa 100 šūnām ar 32 zīmju md5 ir derīga forma, bet virs 256 KB.
+create temp table r248b as
+  select (select jsonb_build_object('columns', (select jsonb_agg('c' || c) from generate_series(1, 100) c),
+                                    'rows', jsonb_agg((select jsonb_agg(md5(r || '-' || c)) from generate_series(1, 100) c)))
+          from generate_series(1, 300) r) as big;
+select vaibo_sql_result_ok(big) as big_shape_valid_ok,
+       pg_column_size(big) > 262144 as big_over_256kb_ok,
+       pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('t'), pg_temp.v40('A'), 'select 1', big))
+         like 'P0001 Gaidītais rezultāts:%' as big_set_rejected_ok,
+       pg_temp.try_sql(format('update assignment_sql_checks set expected = %L where assignment_id = %L', big, pg_temp.v40('A'))) = '23514' as big_direct_rejected_ok,
+       pg_temp.try_msg(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', big))
+         like 'P0001 Rezultāts:%' as big_check_rejected_ok
+from r248b;
+rollback;
+
+\echo '249. v40 tikai klasē: uzdevums parastā grupā P0001 (v22 assignments_guard); ja tāds tomēr ir: grupas administrators set 42501, globālais ne-biedrs P0001, tiešs insert 23514, pārcelšana 23514'
+begin;
+select pg_temp.v40_fixture();
+select pg_temp.try_msg(format('insert into assignments (id, club_id, title) values (%L, %L, %L)', pg_temp.v40('GA'), pg_temp.v39('G'), 'V40 grupas uzdevums'))
+         = 'P0001 Uzdevumi ir tikai klases grupā.' as group_assignment_denied_ok;
+-- assignments_guard izslēgts tikai šajā transakcijā, lai pārbaudītu v40 trigeri bez v22 aizsardzības.
+alter table assignments disable trigger assignments_guard;
+insert into assignments (id, club_id, title, created_by) values (pg_temp.v40('GA'), pg_temp.v39('G'), 'V40 grupas uzdevums', pg_temp.v39('ga2'));
+alter table assignments enable trigger assignments_guard;
+select pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('ga2'), pg_temp.v40('GA'), 'select 1', pg_temp.v40_expected()))
+         = '42501 SQL pārbaudi var iestatīt tikai skolotājs.' as group_admin_denied_ok,
+       pg_temp.try_msg(format('select vaibo_set_sql_check(%L, %L, %L, %L, false)', pg_temp.v40('ga'), pg_temp.v40('GA'), 'select 1', pg_temp.v40_expected()))
+         = 'P0001 Uzdevums nav atrasts.' as global_admin_denied_ok,
+       pg_temp.try_sql(format('insert into assignment_sql_checks (assignment_id, setup_sql, expected) values (%L, %L, %L)',
+         pg_temp.v40('GA'), 'select 1', pg_temp.v40_expected())) = '23514' as direct_group_insert_denied_ok,
+       pg_temp.try_sql(format('update assignment_sql_checks set assignment_id = %L where assignment_id = %L',
+         pg_temp.v40('GA'), pg_temp.v40('A'))) = '23514' as move_to_group_denied_ok;
+select not exists (select 1 from assignment_sql_checks where assignment_id = pg_temp.v40('GA')) as no_group_row_ok;
+rollback;
+
+\echo '250. v40 kaskāde: dzēšot uzdevumu pārbaude izzūd; dzēšot profilu žurnāla rindas izzūd; dzēšot klasi pārbaude izzūd'
+begin;
+select pg_temp.v40_fixture();
+select vaibo_check_sql_assignment(pg_temp.v40('s1'), pg_temp.v40('A'), 'select 1', pg_temp.v40_result('[]'));
+delete from assignments where id = pg_temp.v40('A');
+select not exists (select 1 from assignment_sql_checks where assignment_id = pg_temp.v40('A')) as assignment_cascade_ok;
+delete from profiles where id = pg_temp.v40('s1');
+select not exists (select 1 from assignment_sql_check_log where user_id = pg_temp.v40('s1')) as log_cascade_ok;
+rollback;
+begin;
+select pg_temp.v40_fixture();
+delete from clubs where id = pg_temp.v39('C');
+select not exists (select 1 from assignment_sql_checks) as club_cascade_ok;
+rollback;
+
+\echo '251. v40 rls: skolēns un viesis tiešs select/insert/update/delete abās tabulās 42501; skolēns rpc_set/clear/expected 42501, rpc_sql_check_setup redz, rpc_check iesniedz; skolotājs rpc_expected redz, rpc_check 42501; viesis rpc_* 42501'
+begin;
+select pg_temp.v40_fixture();
+select pg_temp.v22_supabase();
+\ir migrations/20261213230100_v40_assignment_sql_check_rls.sql
+create temp table r251 (label text, state text);
+grant insert, select on r251 to anon, authenticated;
+select pg_temp.v39_as('s1');
+set local role authenticated;
+insert into r251 values
+  ('a_select_checks', pg_temp.try_sql('select count(*) from assignment_sql_checks')),
+  ('b_select_expected', pg_temp.try_sql('select expected from assignment_sql_checks')),
+  ('c_insert_checks', pg_temp.try_sql(format('insert into assignment_sql_checks (assignment_id, setup_sql, expected) values (%L, %L, %L)', pg_temp.v40('A'), 'x', pg_temp.v40_expected()))),
+  ('d_update_checks', pg_temp.try_sql('update assignment_sql_checks set ordered = true')),
+  ('e_delete_checks', pg_temp.try_sql('delete from assignment_sql_checks')),
+  ('f_select_log', pg_temp.try_sql('select count(*) from assignment_sql_check_log')),
+  ('g_delete_log', pg_temp.try_sql('delete from assignment_sql_check_log')),
+  ('h_rpc_set', pg_temp.try_msg(format('select rpc_set_sql_check(%L, %L, %L, false)', pg_temp.v40('A'), 'x', pg_temp.v40_expected()))),
+  ('i_rpc_clear', pg_temp.try_msg(format('select rpc_clear_sql_check(%L)', pg_temp.v40('A')))),
+  ('j_rpc_expected', pg_temp.try_msg(format('select rpc_sql_check_expected(%L)', pg_temp.v40('A')))),
+  ('k_core_expected', pg_temp.try_sql(format('select vaibo_sql_check_expected(%L, %L)', pg_temp.v40('t'), pg_temp.v40('A')))),
+  ('l_core_check', pg_temp.try_sql(format('select vaibo_check_sql_assignment(%L, %L, %L, %L)', pg_temp.v40('s2'), pg_temp.v40('A'), 'x', pg_temp.v40_expected())));
+insert into r251 select 'm_rpc_setup', count(*)::text from rpc_sql_check_setup(pg_temp.v40('A')) where setup_sql like 'create table skoleni%';
+insert into r251 select 'n_rpc_check', rpc_check_sql_assignment(pg_temp.v40('A'), 'select * from skoleni', pg_temp.v40_expected()) ->> 'status';
+reset role;
+select pg_temp.v39_as('t');
+set local role authenticated;
+insert into r251 select 'o_teacher_expected', (rpc_sql_check_expected(pg_temp.v40('A')) = pg_temp.v40_expected())::text;
+insert into r251 values
+  ('p_teacher_check', pg_temp.try_msg(format('select rpc_check_sql_assignment(%L, %L, %L)', pg_temp.v40('A'), 'x', pg_temp.v40_expected())));
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r251 values
+  ('q_anon_select', pg_temp.try_sql('select count(*) from assignment_sql_checks')),
+  ('r_anon_select_log', pg_temp.try_sql('select count(*) from assignment_sql_check_log')),
+  ('s_anon_rpc_setup', pg_temp.try_sql(format('select rpc_sql_check_setup(%L)', pg_temp.v40('A')))),
+  ('t_anon_rpc_check', pg_temp.try_sql(format('select rpc_check_sql_assignment(%L, %L, %L)', pg_temp.v40('A'), 'x', pg_temp.v40_expected()))),
+  ('u_anon_rpc_set', pg_temp.try_sql(format('select rpc_set_sql_check(%L, %L, %L, false)', pg_temp.v40('A'), 'x', pg_temp.v40_expected())));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r251;
+select (select array_agg(state order by label) from r251)
+       = array['42501', '42501', '42501', '42501', '42501', '42501', '42501',
+               '42501 SQL pārbaudi var iestatīt tikai skolotājs.', '42501 SQL pārbaudi var noņemt tikai skolotājs.',
+               '42501 Gaidīto rezultātu redz tikai skolotājs.', '42501', '42501', '1', 'submitted', 'true',
+               '42501 Skolotājs SQL pārbaudi nepilda.', '42501', '42501', '42501', '42501', '42501'] as states_ok,
+       (select body from assignment_submissions where assignment_id = pg_temp.v40('A') and user_id = pg_temp.v40('s1'))
+         = 'select * from skoleni' as rpc_submitted_body_ok,
+       exists (select 1 from assignment_sql_checks where assignment_id = pg_temp.v40('A') and not ordered) as row_unchanged_ok;
+rollback;
+
+\echo '252. v40 tiesības: RLS ieslēgts abās tabulās, politiku nav; anon un authenticated bez tabulu tiesībām; rpc_* tikai authenticated; vaibo_* ne anon, ne authenticated; search_path ar pg_temp'
+begin;
+select pg_temp.v22_supabase();
+\ir migrations/20261213230100_v40_assignment_sql_check_rls.sql
+select bool_and(relrowsecurity) as rls_enabled_ok from pg_class where oid in ('assignment_sql_checks'::regclass, 'assignment_sql_check_log'::regclass);
+select count(*) = 0 as no_policies_ok from pg_policies where tablename in ('assignment_sql_checks', 'assignment_sql_check_log');
+select bool_and(not has_table_privilege(r, t, p)) as no_table_grants_ok
+from unnest(array['anon', 'authenticated']) r, unnest(array['assignment_sql_checks', 'assignment_sql_check_log']) t,
+     unnest(array['select', 'insert', 'update', 'delete']) p;
+select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')) as rpc_grants_ok
+from unnest(array['rpc_set_sql_check(uuid, text, jsonb, boolean)', 'rpc_clear_sql_check(uuid)', 'rpc_sql_check_setup(uuid)',
+                  'rpc_sql_check_expected(uuid)', 'rpc_check_sql_assignment(uuid, text, jsonb)']) f;
+select bool_and(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')) as core_grants_ok
+from unnest(array['vaibo_sql_result_ok(jsonb)', 'vaibo_set_sql_check(uuid, uuid, text, jsonb, boolean)', 'vaibo_clear_sql_check(uuid, uuid)',
+                  'vaibo_sql_check_expected(uuid, uuid)', 'vaibo_sql_check_setup(uuid, uuid)', 'vaibo_sql_rows_sorted(jsonb)',
+                  'vaibo_check_sql_assignment(uuid, uuid, text, jsonb)']) f;
+select count(*) = 0 as search_path_pg_temp_ok, coalesce(string_agg(proname, ', '), '') as missing
+from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('vaibo_sql_result_ok', 'vaibo_assignment_sql_checks_class_only', 'vaibo_set_sql_check', 'vaibo_clear_sql_check',
+                  'vaibo_sql_check_expected', 'vaibo_sql_check_setup', 'vaibo_sql_rows_sorted', 'vaibo_check_sql_assignment',
+                  'rpc_set_sql_check', 'rpc_clear_sql_check', 'rpc_sql_check_setup', 'rpc_sql_check_expected', 'rpc_check_sql_assignment')
+  and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');
+rollback;
+
+\echo '253. v40b: rpc_submit_assignment atsaka uzdevumam ar SQL pārbaudi (P0001), iesniegums nerodas; rpc_check_sql_assignment joprojām iesniedz'
+begin;
+select pg_temp.v40_fixture();
+select pg_temp.v22_supabase();
+\ir migrations/20261213230100_v40_assignment_sql_check_rls.sql
+\ir migrations/20261213230200_v40b_assignment_sql_check_submit_rls.sql
+create temp table r253 (label text, state text);
+grant insert, select on r253 to authenticated;
+select pg_temp.v39_as('s1');
+set local role authenticated;
+insert into r253 values
+  ('a_direct_submit', pg_temp.try_msg(format('select rpc_submit_assignment(%L, %L)', pg_temp.v40('A'), 'jebkas')));
+reset role;
+select (select state from r253 where label = 'a_direct_submit') like 'P0001%' as direct_submit_refused_ok,
+       not exists (select 1 from assignment_submissions where assignment_id = pg_temp.v40('A') and user_id = pg_temp.v40('s1')) as no_submission_ok;
+select pg_temp.v39_as('s1');
+set local role authenticated;
+select rpc_check_sql_assignment(pg_temp.v40('A'), 'select * from skoleni', pg_temp.v40_expected()) ->> 'status' = 'submitted' as check_still_submits_ok;
+reset role;
+rollback;

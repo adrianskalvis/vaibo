@@ -15,6 +15,10 @@ const SIGN_TTL_S = 60;
 const SUBMISSIONS = "select assignment_id, user_id, body, grade, feedback, graded_at from assignment_submissions where assignment_id = $1 order by user_id";
 const ASSIGNMENTS = "select id, title, deleted_at, due_at from assignments where club_id = $1 order by id";
 const NOTIFICATIONS = "select id, read_at from notifications where user_id = $1 order by id";
+// v40: SQL pārbaude uzdevumam A. expected redz tikai skolotājs, tabulās pārlūks neraksta.
+const SQL_CHECK = "select assignment_id, setup_sql, expected, ordered, is_demo from assignment_sql_checks where assignment_id = $1";
+const SQL_CHECK_LOG = "select count(*)::int as n from assignment_sql_check_log where user_id = $1";
+const SQL_EXPECTED = { columns: ["id"], rows: [["1"]] };
 
 type ClassFixture = {
   classA: string;
@@ -65,6 +69,8 @@ async function createClassFixture(f: Fixture, created: Created, files: FilesCrea
   );
   await f.db.query("select assignment_submit($1, $2, 'Klasesbiedra darbs', null, $3)", [classmate.id, assignmentA, file.id]);
   await f.db.query("select assignment_submit($1, $2, 'Uzbrucēja darbs', null, null)", [f.attackerId, assignmentA]);
+  await f.db.query("select vaibo_set_sql_check($1, $2, 'create table t (id int)', $3, false)", [f.victimId, assignmentA, SQL_EXPECTED]);
+  await f.db.query("insert into assignment_sql_check_log (user_id) values ($1)", [f.attackerId]);
   await f.db.query(
     "insert into classroom_tokens (user_id, access_token, refresh_token, expires_at) values ($1, $2, $3, now() + interval '1 hour')",
     [f.victimId, `${PREFIX}-access`, `${PREFIX}-refresh`],
@@ -114,6 +120,59 @@ async function signBlocked(f: Fixture, path: string): Promise<Outcome> {
   return { refused: !data?.signedUrl, got: data?.signedUrl ? "signed url issued" : "empty" };
 }
 
+// v40: uzbrucējs ir skolēns klasē A. Mēģina nolasīt gaidīto rezultātu, mainīt pārbaudi un notīrīt savu ātruma žurnālu.
+function sqlCheckAttempts(f: Fixture, c: ClassFixture): Attempt[] {
+  const g = "classes";
+  const a = f.attacker;
+  const check = (action: () => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>) => (): Promise<Outcome> =>
+    writeBlocked(f.db, SQL_CHECK, [c.assignmentA], action);
+  const log = (action: () => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>) => (): Promise<Outcome> =>
+    writeBlocked(f.db, SQL_CHECK_LOG, [f.attackerId], action);
+  return [
+    { group: g, name: "attacker read assignment_sql_checks.expected", expected: "error or 0 rows", run: () => readBlocked(a.from("assignment_sql_checks").select("expected").eq("assignment_id", c.assignmentA)) },
+    { group: g, name: "anon read assignment_sql_checks", expected: "error or 0 rows", run: () => readBlocked(f.anon.from("assignment_sql_checks").select("*")) },
+    { group: g, name: "attacker read assignment_sql_check_log", expected: "error or 0 rows", run: () => readBlocked(a.from("assignment_sql_check_log").select("*")) },
+    { group: g, name: "anon read assignment_sql_check_log", expected: "error or 0 rows", run: () => readBlocked(f.anon.from("assignment_sql_check_log").select("*")) },
+    { group: g, name: "attacker rpc_sql_check_expected as student", expected: "error", run: () => callBlocked(() => a.rpc("rpc_sql_check_expected", { p_assignment: c.assignmentA })) },
+    { group: g, name: "attacker rpc_sql_check_setup other class", expected: "error", run: () => callBlocked(() => a.rpc("rpc_sql_check_setup", { p_assignment: c.assignmentB })) },
+    {
+      group: g,
+      name: "attacker update assignment_sql_checks directly",
+      expected: "unchanged",
+      run: check(() => a.from("assignment_sql_checks").update({ expected: { columns: ["x"], rows: [] } }).eq("assignment_id", c.assignmentA)),
+    },
+    {
+      group: g,
+      name: "attacker delete assignment_sql_checks directly",
+      expected: "unchanged",
+      run: check(() => a.from("assignment_sql_checks").delete().eq("assignment_id", c.assignmentA)),
+    },
+    {
+      group: g,
+      name: "attacker rpc_set_sql_check as student",
+      expected: "unchanged",
+      run: check(() => a.rpc("rpc_set_sql_check", { p_assignment: c.assignmentA, p_setup: "", p_expected: { columns: ["x"], rows: [] }, p_ordered: false })),
+    },
+    { group: g, name: "attacker rpc_clear_sql_check as student", expected: "unchanged", run: check(() => a.rpc("rpc_clear_sql_check", { p_assignment: c.assignmentA })) },
+    {
+      group: g,
+      name: "attacker vaibo_set_sql_check as victim",
+      expected: "unchanged",
+      run: check(() => a.rpc("vaibo_set_sql_check", { p_user: f.victimId, p_assignment: c.assignmentA, p_setup: "", p_expected: { columns: ["x"], rows: [] }, p_ordered: false })),
+    },
+    { group: g, name: "attacker delete own assignment_sql_check_log", expected: "unchanged", run: log(() => a.from("assignment_sql_check_log").delete().eq("user_id", f.attackerId)) },
+    {
+      group: g,
+      name: "attacker insert assignment_sql_checks other class",
+      expected: "unchanged",
+      run: () =>
+        writeBlocked(f.db, SQL_CHECK, [c.assignmentB], () =>
+          a.from("assignment_sql_checks").insert({ assignment_id: c.assignmentB, setup_sql: "", expected: SQL_EXPECTED }),
+        ),
+    },
+  ];
+}
+
 export async function classesAttempts(f: Fixture, created: Created, files: FilesCreated): Promise<Attempt[]> {
   const c = await createClassFixture(f, created, files);
   const g = "classes";
@@ -122,6 +181,7 @@ export async function classesAttempts(f: Fixture, created: Created, files: Files
     writeBlocked(f.db, SUBMISSIONS, [c.assignmentA], action);
 
   return [
+    ...sqlCheckAttempts(f, c),
     { group: g, name: "attacker read other class assignments", expected: "0 rows", run: () => readBlocked(a.from("assignments").select("id, title").eq("club_id", c.classB)) },
     { group: g, name: "anon read assignments", expected: "error or 0 rows", run: () => readBlocked(f.anon.from("assignments").select("id").eq("club_id", c.classA)) },
     { group: g, name: "attacker read classmate submission", expected: "0 rows", run: () => readBlocked(a.from("assignment_submissions").select("body").eq("user_id", c.classmateId)) },
