@@ -3836,3 +3836,71 @@ select pg_temp.try_msg(format('select vaibo_create_club_tag(null, %L, %L, %L)', 
        pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('Q'), 'A_B', 'X'))
          = 'P0001 Birkas adresē var būt 2 līdz 30 mazie latīņu burti, cipari vai defises.' as slug_text_ok;
 rollback;
+
+-- ============================================================
+-- v29: grupas birkas dzēšana (supabase/migrations/20261213070000_v29_club_tag_delete_core.sql un _rls.sql)
+-- ============================================================
+\echo '192. v29 vaibo_delete_club_tag: biedrs, citas grupas administrators, bez lietotāja, nezināma birka P0001; grupas administrators dzēš (saite prom, tēma paliek, limits atbrīvots); globālais dzēš; pēdējā birka P0001'
+begin;
+select pg_temp.v28_fixture();
+select vaibo_create_club_tag(pg_temp.v28('ad'), pg_temp.v28('P'), 'v29-a', 'V29 A');
+select vaibo_create_club_tag(pg_temp.v28('ad'), pg_temp.v28('P'), 'v29-b', 'V29 B');
+select vaibo_set_post_club_tags(pg_temp.v28('au'), pg_temp.v28('post'), array[pg_temp.v28_tag('v29-a'), pg_temp.v28_tag('v28-priv')]);
+create temp table r192 (label text, state text);
+-- Katrs solis atsevišķā vaicājumā: v28_tag ir stable un vienā vaicājumā neredz iepriekšējā soļa izmaiņas.
+insert into r192 values ('a_limit_full', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), 'v29-c', 'V29 C')));
+insert into r192 values ('b_no_user', pg_temp.try_msg(format('select vaibo_delete_club_tag(null, %L)', pg_temp.v28_tag('v29-a'))));
+insert into r192 values ('c_unknown_tag', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, gen_random_uuid())', pg_temp.v28('ad'))));
+insert into r192 values ('d_member', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('au'), pg_temp.v28_tag('v29-a'))));
+insert into r192 values ('e_other_club_admin', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('out'), pg_temp.v28_tag('v29-a'))));
+insert into r192 values ('f_club_admin', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('ad'), pg_temp.v28_tag('v29-a'))));
+insert into r192 values ('g_limit_freed', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), 'v29-c', 'V29 C')));
+insert into r192 values ('h_global_admin_b', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('ga'), pg_temp.v28_tag('v29-b'))));
+insert into r192 values ('i_global_admin_c', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('ga'), pg_temp.v28_tag('v29-c'))));
+insert into r192 values ('j_last_club_admin', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('ad'), pg_temp.v28_tag('v28-priv'))));
+insert into r192 values ('k_last_global_admin', pg_temp.try_msg(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('ga'), pg_temp.v28_tag('v28-priv'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r192;
+select (select array_agg(state order by label) from r192)
+       = array['P0001 Grupai var būt ne vairāk kā 3 birkas', 'P0001 Vispirms ienāc.', 'P0001 Birka nav atrasta.',
+               'P0001 Birku var dzēst tikai grupas administrators.', 'P0001 Birku var dzēst tikai grupas administrators.',
+               'ok', 'ok', 'ok', 'ok',
+               'P0001 Grupai jāpaliek vismaz vienai birkai.', 'P0001 Grupai jāpaliek vismaz vienai birkai.'] as states_ok,
+       pg_temp.v28_post_tags(pg_temp.v28('post')) = array['v28-priv'] as link_gone_ok,
+       exists (select 1 from posts where id = pg_temp.v28('post') and deleted_at is null) as post_stays_ok,
+       (select array_agg(slug order by slug) from club_tags where club_id = pg_temp.v28('P')) = array['v28-priv'] as one_tag_left_ok,
+       (select array_agg(slug order by slug) from club_tags where club_id = pg_temp.v28('Q')) = array['v28-publ'] as other_club_untouched_ok;
+rollback;
+
+\echo '193. v29 rpc_delete_club_tag: biedrs P0001, grupas administrators der; tiešs delete un vaibo_delete_club_tag 42501; viesis 42501'
+begin;
+select pg_temp.v28_fixture();
+select vaibo_create_club_tag(pg_temp.v28('ad'), pg_temp.v28('P'), 'v29-a', 'V29 A');
+select vaibo_create_club_tag(pg_temp.v28('ad'), pg_temp.v28('P'), 'v29-b', 'V29 B');
+select pg_temp.v25_supabase();
+\ir migrations/20261213060100_v28_main_forum_rls.sql
+\ir migrations/20261213060300_v28b_forum_tags_hardening_rls.sql
+\ir migrations/20261213070100_v29_club_tag_delete_rls.sql
+select pg_temp.v28_tag('v29-a') as v29_tag_a, pg_temp.v28_tag('v29-b') as v29_tag_b \gset
+create temp table r193 (label text, state text);
+grant insert, select on r193 to anon, authenticated;
+select pg_temp.v28_as('au');
+set local role authenticated;
+insert into r193 values
+  ('a_member_rpc', pg_temp.try_msg(format('select rpc_delete_club_tag(%L)', :'v29_tag_a'))),
+  ('b_direct_delete', pg_temp.try_sql(format('delete from club_tags where club_id = %L', pg_temp.v28('P')))),
+  ('c_core_fn', pg_temp.try_sql(format('select vaibo_delete_club_tag(%L, %L)', pg_temp.v28('ad'), :'v29_tag_a')));
+reset role;
+select pg_temp.v28_as('ad');
+set local role authenticated;
+insert into r193 values
+  ('d_admin_rpc', pg_temp.try_msg(format('select rpc_delete_club_tag(%L)', :'v29_tag_a')));
+reset role;
+set local role anon;
+insert into r193 values
+  ('e_anon_rpc', pg_temp.try_sql(format('select rpc_delete_club_tag(%L)', :'v29_tag_b')));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r193;
+select (select array_agg(state order by label) from r193)
+       = array['P0001 Birku var dzēst tikai grupas administrators.', '42501', '42501', 'ok', '42501'] as states_ok,
+       (select array_agg(slug order by slug) from club_tags where club_id = pg_temp.v28('P')) = array['v28-priv', 'v29-b'] as tags_left_ok;
+rollback;

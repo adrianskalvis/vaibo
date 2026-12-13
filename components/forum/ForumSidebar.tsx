@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowFatUp, ChatCircle } from "@phosphor-icons/react/dist/ssr";
 import { GroupTagChip } from "@/components/forum/GroupTagChip";
 import { NewClubTagForm } from "@/components/forum/NewClubTagForm";
-import type { ForumSidebarData } from "@/lib/data/forum";
+import type { AdminTagClub, ForumSidebarData } from "@/lib/data/forum";
 import { forumHref, withGroupToggled, type ForumFilter } from "@/lib/forum-filter";
 import { plural } from "@/lib/format";
 
@@ -10,7 +10,7 @@ interface ForumSidebarProps {
   data: ForumSidebarData;
   base: string;
   filter: ForumFilter;
-  adminClubs: Array<{ id: string; name: string }>;
+  adminClubs: AdminTagClub[];
 }
 
 // Foruma labā josla no 1024 px: populārās tēmas un grupu birkas. Telefonā birkas ir rindā virs plūsmas.

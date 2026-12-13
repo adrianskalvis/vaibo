@@ -1,4 +1,5 @@
-// Galvenais forums un grupu birkas (v28, punkts 29). Birkas raksta tikai rpc_set_post_club_tags un rpc_create_club_tag.
+// Galvenais forums un grupu birkas (v28, punkts 29; dzēšana v29). Birkas raksta tikai rpc_set_post_club_tags, rpc_create_club_tag
+// un rpc_delete_club_tag.
 // Upura tēma un uzbrucēja tēma ir galvenajā forumā. Upura privātās grupas birku uzbrucējs pielikt nedrīkst (nav biedrs).
 // Tīrīšana nav vajadzīga: tēmas iet līdzi profiliem (cleanupFixture dzēš auth.users), birkas līdzi grupām (slug ar PREFIX).
 import { readBlocked, writeBlocked, type Attempt } from "./check";
@@ -10,7 +11,16 @@ const CLUB_POSTS_STATE = "select count(*)::int as n from posts where club_id = $
 
 // hiddenTag: upura otras privātās grupas birka bez tēmām (v28b: ne-biedram neredzama).
 // deletedPost: upura izdzēsta tēma ar birku (v28b: post_club_tags redz tikai globālais administrators).
-type ForumFixture = { victimPost: string; ownPost: string; victimTag: string; ownTag: string; hiddenTag: string; deletedPost: string };
+// victimExtraTag: upura privātās grupas otrā birka. Grupai ir 2 birkas, tāpēc dzēšanu aptur tikai tiesības (v29).
+type ForumFixture = {
+  victimPost: string;
+  ownPost: string;
+  victimTag: string;
+  victimExtraTag: string;
+  ownTag: string;
+  hiddenTag: string;
+  deletedPost: string;
+};
 
 async function insertMainPost(f: Fixture, authorId: string, label: string): Promise<string> {
   const row = await one<{ id: string }>(
@@ -41,7 +51,12 @@ async function createForumFixture(f: Fixture): Promise<ForumFixture> {
   const deletedPost = await insertMainPost(f, f.victimId, "forum deleted");
   await f.db.query("select vaibo_set_post_club_tags($1, $2, $3::uuid[])", [f.victimId, deletedPost, [victimTag]]);
   await f.db.query("select soft_delete_post($1, $2)", [deletedPost, f.victimId]);
-  return { victimPost, ownPost, victimTag, ownTag, hiddenTag, deletedPost };
+  const victimExtraTag = await one<{ id: string }>(f.db, "select vaibo_create_club_tag($1, $2, $3, 'Upura otrā') as id", [
+    f.victimId,
+    f.privateClub.id,
+    `e2e-${f.suffix}-v`,
+  ]);
+  return { victimPost, ownPost, victimTag, victimExtraTag: victimExtraTag.id, ownTag, hiddenTag, deletedPost };
 }
 
 export async function forumAttempts(f: Fixture): Promise<Attempt[]> {
@@ -97,6 +112,19 @@ export async function forumAttempts(f: Fixture): Promise<Attempt[]> {
     },
     {
       group: g,
+      name: "attacker rpc_delete_club_tag victim club tag",
+      expected: "unchanged",
+      run: () =>
+        writeBlocked(f.db, CLUB_TAGS_STATE, [f.privateClub.id], () => a.rpc("rpc_delete_club_tag", { p_tag: x.victimExtraTag })),
+    },
+    {
+      group: g,
+      name: "attacker delete club_tags directly in own club",
+      expected: "unchanged",
+      run: () => writeBlocked(f.db, CLUB_TAGS_STATE, [f.ownClub.id], () => a.from("club_tags").delete().eq("id", x.ownTag)),
+    },
+    {
+      group: g,
       name: "attacker post in own club forum",
       expected: "unchanged",
       run: () =>
@@ -109,6 +137,12 @@ export async function forumAttempts(f: Fixture): Promise<Attempt[]> {
       name: "anon rpc_set_post_club_tags",
       expected: "unchanged",
       run: () => writeBlocked(f.db, POST_TAGS_STATE, [x.victimPost], () => n.rpc("rpc_set_post_club_tags", { p_post: x.victimPost, p_tags: [] })),
+    },
+    {
+      group: g,
+      name: "anon rpc_delete_club_tag",
+      expected: "unchanged",
+      run: () => writeBlocked(f.db, CLUB_TAGS_STATE, [f.privateClub.id], () => n.rpc("rpc_delete_club_tag", { p_tag: x.victimExtraTag })),
     },
     { group: g, name: "anon read club_tags", expected: "0 rows or error", run: () => readBlocked(n.from("club_tags").select("id").eq("id", x.victimTag)) },
     {

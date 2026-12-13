@@ -449,6 +449,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 26. nodaļa, attēli 143 līdz 152 (arī gaišais režīms), `drosiba.md` sadaļa "cikls 8". Skripts `scripts/docs/forum-screens.ts`.
 - Adrianam nekas jauns nav jādara. Nākamais: cikls 9 ir K (sākt ar Storage dzēšanas pārbaudi `db:attack` un birku dzēšanu), pēc tam punkts 30.
 
+#### Cikls 9 (no 05:48 līdz 06:25): K cikls, birku dzēšana un Storage pārbaude
+- Storage dzēšanas uzbrukumi (`cases-files.ts`, `cases-avatars.ts`) tagad pārbauda `storage.objects` caur pg ar kopīgo `storageDeleteBlocked`. Cikla 8 2 kļūmes bija viltus: pārejoša lejupielādes kļūda izskatījās pēc izdzēsta faila. Pievienoti 2 viesa mēģinājumi.
+- Caurums: grupas birku nevarēja izdzēst. Migrācija v29 (uzlikta Supabase): `rpc_delete_club_tag`, drīkst grupas vai globālais administrators, pēdējā birka paliek, grupas rinda bloķēta pirms skaitīšanas. DB testi 192 un 193, 3 uzbrukumi.
+- Kļūda no cikla 8: telefonā birku pārvaldības nebija (tikai labajā joslā `hidden lg:block`). Tagad tā ir zem plūsmas. "Pārvaldīt birkas" ar sarakstu, miskasti un apstiprinājuma logu. Globālais administrators redz visas grupas (līdz 50).
+- `drosibas-audits` 0 kritisku, 0 augstu, 0 vidēju, 3 zemi: 1 izlabots (limits 50), 2 `drosiba.md`. `tekstu-redaktors` 13 teksti, 3 mainīti. `dizaina-qa` 2 obligāti (44 px virsraksts telefonā, vecs paziņojums pēc dzēšanas), abi izlaboti, gaišie ekrāni uzņemti, 2 no 3 gaumes ieteikumiem izdarīti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 158 no 158, `npm run db:test` 0 kļūdu (193 testi), `npm run db:attack` 423 no 423, pilns `npm run test:e2e` 56 no 56 (14,2 min), pēc dizaina labojumiem `birku-parvaldiba.spec.ts` 2 no 2.
+- Neizdevās pirmajā reizē: `npx prettier --write` pārformatēja 6 failus uz 80 zīmju rindām (repozitorijā prettier konfigurācijas nav). Faili atjaunoti no git un labojumi ielikti no jauna. E2e tests atrada 2 pogas "Pārvaldīt birkas" (josla un telefona sadaļa), tagad tas meklē redzamajā. Otrs tests ar to pašu lietotāju vairs neredzēja ievadu, telefona soļi pārcelti pirmajā testā.
+- Lēmums: pēdējo grupas birku dzēst nevar arī globālais administrators, jo grupas saite "forums" ved uz galveno forumu ar šo birku. Nepiedienīgu pēdējo birku aizstāj: izveido jaunu, tad dzēš veco.
+- Lēmums: v29 rindas bloķēšana ir `for no key update`, kā `check_club_tag` un v27b.
+- Dokumentācija: `IZMAINAS.md` 27. nodaļa, attēli 153 līdz 158 (arī gaišais režīms), `drosiba.md` sadaļa "cikls 9".
+- Adrianam nekas jauns nav jādara. Nākamais: cikls 10, punkts 30 (lomu tabula un administratoru gājiens, arī birkas pārdēvēšana un "Ziņot").
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

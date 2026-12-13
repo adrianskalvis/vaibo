@@ -524,3 +524,25 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 
 ### Testi
 - `e2e/galvenais-forums.spec.ts`, `lib/forum-filter.test.ts` (ļaunas adreses vērtības), `supabase/test.sql` 181 līdz 191, `scripts/attack/cases-forum.ts` (13 mēģinājumi).
+
+## Nakts 3 (13.12.), cikls 9: kļūdu un drošības cikls (birku dzēšana, Storage dzēšanas pārbaude)
+
+### Kas pārbaudīts
+- Storage dzēšanas uzbrukumi tagad pārbauda tabulu `storage.objects` caur pg. Agrāk `cases-files.ts` pēc `remove` mēģināja failu lejupielādēt ar servisa atslēgu, un pārejoša API kļūda izskatījās pēc izdzēsta faila. Tā bija cikla 8 viltus kļūme. Kopīgā funkcija `storageDeleteBlocked` (`scripts/attack/check.ts`) pirms mēģinājuma pārliecinās, ka objekts ir, un pēc mēģinājuma, ka tas joprojām ir. Pievienoti 2 mēģinājumi viesim (pielikums un profila bilde).
+- Grupas birkas dzēšana (`rpc_delete_club_tag`, migrācija v29): drīkst tikai šīs grupas administrators vai globālais administrators. Pēdējo grupas birku dzēst nevar, grupas rinda tiek bloķēta pirms skaitīšanas (`for no key update`), tāpēc divas vienlaicīgas dzēšanas nevar izdzēst abas pēdējās. Tiešs `delete from club_tags` pārlūkam tiek atteikts.
+- Lomu gājiens birku pārvaldībai 390 un 1440 px: grupas administrators veido un dzēš birkas, parasts biedrs pārvaldību neredz. HTML birkas nosaukumā (`<b>Treknais</b> 😀`) paliek teksts.
+- `npm audit` 0, atslēgas git vēsturē 0 (vārds `sk_live` ir tikai aizsardzības tekstos), repozitorijā tikai `.env.example`.
+- `drosibas-audits`: 0 kritisku, 0 augstu, 0 vidēju, 3 zemi.
+
+### Atrasts un izlabots šajā ciklā
+- Kļūda no cikla 8: telefonā grupas administrators nevarēja izveidot birku, jo forma bija tikai labajā joslā (`hidden lg:block`). Tagad tā pati pārvaldība ir zem plūsmas telefonā.
+- Caurums: birku nevarēja izdzēst. Administrators ar 3 birkām nevarēja izveidot jaunu, un nepiedienīgu birkas nosaukumu varēja noņemt tikai ar SQL. Tagad dzēš grupas vai globālais administrators.
+- Zems: globālā administratora grupu sarakstam birku pārvaldībā nebija robežas. Tagad ne vairāk kā 50 grupu.
+
+### Atstāts
+- Zems: `vaibo_delete_club_tag` un `vaibo_create_club_tag` vispirms pārbauda, vai birka vai grupa eksistē, tikai tad tiesības. Pēc kļūdas teksta var uzzināt, vai privātas grupas UUID eksistē. UUID nav uzminams, tāpēc risks ir mazs.
+- Zems: divu vienlaicīgu dzēšanu tests nav, jo psql testā ir viena sesija. Bloķēšanas secība ir pārbaudīta kodā.
+- Birkas pārdēvēšana un "Ziņot" birkai paliek punktam 30.
+
+### Testi
+- `e2e/birku-parvaldiba.spec.ts`, `supabase/test.sql` 192 un 193, `scripts/attack/cases-forum.ts` (3 jauni mēģinājumi), `cases-files.ts` un `cases-avatars.ts` (dzēšana pēc `storage.objects`, 2 jauni). `npm run db:attack` 423 no 423.

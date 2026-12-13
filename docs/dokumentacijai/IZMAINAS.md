@@ -949,3 +949,37 @@ Vecās adreses strādā. `/g/<grupa>/forums` pāradresē uz `/g/vaibo/forums?gru
 - 152. attēls. Jaunas tēmas forma gaišajā režīmā datorā, 1440 px (`atteli/152-forums-jauna-tema-gaiss-1440.png`).
 
 Attēlus uzņem `scripts/docs/forum-screens.ts` ar demo tēmām, bez testa datiem.
+
+## 27. Kļūdu un drošības cikls: grupas birku dzēšana un Storage dzēšanas pārbaude
+
+### Ko tas dod lietotājam
+Grupas administrators galvenajā forumā atver "Pārvaldīt birkas" un redz savas grupas birkas. Katrai birkai ir miskastes poga. Pēc apstiprinājuma birka pazūd, bet tēmas paliek forumā, tikai bez šīs birkas. Pēdējo grupas birku dzēst nevar, un zem saraksta ir rakstīts "Vismaz vienai birkai jāpaliek.". Ja grupai jau ir 3 birkas, jaunas birkas formas vietā ir teksts, ka vispirms kāda jāizdzēš. Globālais administrators var pārvaldīt jebkuras grupas birkas, tāpēc nepiedienīgu birku var noņemt bez SQL.
+
+Datorā pārvaldība ir labajā joslā. Telefonā labās joslas nav, tāpēc tā pati pārvaldība ir zem tēmu plūsmas. Iepriekšējā ciklā telefonā birku izveidot nevarēja vispār, šajā ciklā tas ir izlabots.
+
+### Kā tas uzbūvēts
+- Migrācija v29 (`supabase/migrations/20261213070000_v29_club_tag_delete_core.sql` un `..._070100_v29_club_tag_delete_rls.sql`), uzlikta Supabase.
+- `vaibo_delete_club_tag(p_user, p_tag)`: pārbauda lietotāju, birku, tiesības (grupas administrators vai globālais administrators), bloķē grupas rindu un atsaka, ja birka ir pēdējā. Saites `post_club_tags` izdzēš ārējā atslēga ar `on delete cascade`.
+- `rpc_delete_club_tag(p_tag)`: pārlūka ieeja, lietotājs vienmēr ir `auth.uid()`. Izsaukt drīkst tikai ienākuši lietotāji.
+- `lib/actions/forum.ts`: servera darbība `deleteClubTag`. `lib/data/forum.ts`: `getAdminClubsForTags` tagad atgriež grupas ar birkām, globālajam administratoram visas grupas (līdz 50).
+- Komponentes: `components/forum/NewClubTagForm.tsx` (saraksts, dzēšana, jauna birka), `components/forum/DeleteClubTagButton.tsx` (apstiprinājuma logs), `components/club/views/ForumChannel.tsx` (pārvaldība telefonā).
+- Uzbrukumu skripts: `scripts/attack/check.ts` funkcija `storageDeleteBlocked` pārbauda Storage dzēšanu pēc tabulas `storage.objects`. Agrāk pārejoša API kļūda izskatījās pēc izdzēsta faila.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` sadaļa K (kļūdu un drošības cikls): lomu gājiens jaunajai funkcijai 390 un 1440 px, ļauni ievaddati birkas nosaukumā, `db:attack` pārbaude, `npm audit` un atslēgu meklēšana. Cikla 8 piezīme "birkām nav dzēšanas". Nemaināmais noteikums par nepilngadīgiem lietotājiem: publisku nepiedienīgu birku var noņemt administrators.
+
+### Kā tas pārbaudīts
+- `e2e/birku-parvaldiba.spec.ts`: grupas administrators izveido grupu, vienīgās birkas dzēšanas poga nav aktīva, birka ar HTML nosaukumu tiek rādīta kā teksts, pie 3 birkām forma pazūd, dzēšana ar apstiprinājumu darbojas datorā un telefonā, parasts biedrs pārvaldību neredz.
+- `supabase/test.sql` 192 (tiesības, pēdējā birka, limits atbrīvojas) un 193 (pārlūka tiesības, tieša dzēšana atteikta).
+- `scripts/attack/cases-forum.ts`: 3 mēģinājumi dzēst svešas grupas birku. `npm run db:attack` 423 no 423.
+- Pilns `npm run test:e2e` 56 no 56.
+
+### Attēli
+- 153. attēls. Birku pārvaldība zem plūsmas telefonā, 390 px (`atteli/153-birkas-parvaldiba-390.png`).
+- 154. attēls. Birku pārvaldība labajā joslā datorā ar 3 birkām, 1440 px (`atteli/154-birkas-parvaldiba-1440.png`).
+- 155. attēls. Birkas dzēšanas apstiprinājums telefonā, 390 px (`atteli/155-birkas-dzesana-390.png`).
+- 156. attēls. Birkas dzēšanas apstiprinājums datorā, 1440 px (`atteli/156-birkas-dzesana-1440.png`).
+- 157. attēls. Birku pārvaldība gaišajā režīmā telefonā, 390 px (`atteli/157-birkas-parvaldiba-gaiss-390.png`).
+- 158. attēls. Birku pārvaldība gaišajā režīmā datorā, 1440 px (`atteli/158-birkas-parvaldiba-gaiss-1440.png`).
+
+Attēlus uzņem `e2e/birku-parvaldiba.spec.ts` ar testa grupu, kuru tīrīšana pēc testa izdzēš.

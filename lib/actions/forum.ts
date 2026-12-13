@@ -163,3 +163,19 @@ export async function createClubTag(input: z.input<typeof clubTagSchema>): Promi
   revalidatePath("/g/[slug]/[kanals]", "page");
   return { ok: true, data: { id: data as string } };
 }
+
+// Grupas birkas dzēšana. Tiesības (grupas vai globālais administrators) un pēdējās birkas aizsardzību pārbauda rpc_delete_club_tag.
+// Tēmas paliek, pazūd tikai to saite ar šo birku.
+export async function deleteClubTag(tagId: string): Promise<ActionResult> {
+  const parsed = z.uuid().safeParse(tagId);
+  if (!parsed.success) return { ok: false, error: "Birka nav atrasta." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { error } = await sb.rpc("rpc_delete_club_tag", { p_tag: parsed.data });
+  if (error) {
+    console.error("deleteClubTag", error.code, error.message);
+    return { ok: false, error: error.code === "P0001" ? error.message : "Birka netika izdzēsta. Pamēģini vēlreiz." };
+  }
+  revalidatePath("/g/[slug]/[kanals]", "page");
+  return { ok: true };
+}

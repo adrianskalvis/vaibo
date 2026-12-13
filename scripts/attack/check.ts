@@ -46,6 +46,20 @@ export async function writeBlocked(
   return { refused: !changed, got: `${errorPart}; ${changed ? "STATE CHANGED" : "unchanged"}` };
 }
 
+// Storage objekta esamība no tabulas storage.objects (pg, bez RLS). API lejupielādes kļūda vairs neizskatās pēc dzēšanas.
+export async function storageObjectExists(db: Client, bucket: string, path: string): Promise<boolean> {
+  const res = await db.query("select 1 from storage.objects where bucket_id = $1 and name = $2", [bucket, path]);
+  return (res.rowCount ?? 0) > 0;
+}
+
+// Dzēšanas mēģinājums: atteikums ir objekts, kas pēc remove joprojām ir storage.objects.
+export async function storageDeleteBlocked(db: Client, bucket: string, path: string, remove: () => PromiseLike<{ error: ApiError }>): Promise<Outcome> {
+  if (!(await storageObjectExists(db, bucket, path))) throw new Error(`fikstūras objekts nav atrasts: ${bucket}`);
+  const { error } = await remove();
+  const exists = await storageObjectExists(db, bucket, path);
+  return { refused: exists, got: `${error ? errorText(error) : "no error"}; ${exists ? "object still exists" : "OBJECT DELETED"}` };
+}
+
 // rpc bez novērojama stāvokļa: atteikums ir kļūda vai tukša atbilde. Atgriezto vērtību neizdrukā.
 export async function callBlocked(action: () => PromiseLike<ApiResult>): Promise<Outcome> {
   const { data, error } = await action();

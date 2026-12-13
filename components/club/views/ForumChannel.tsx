@@ -3,6 +3,7 @@ import { ChatCircle, X } from "@phosphor-icons/react/dist/ssr";
 import { NewTopicButton } from "@/components/forum/NewTopicButton";
 import { VoteButtons } from "@/components/forum/VoteButtons";
 import { ForumSidebar } from "@/components/forum/ForumSidebar";
+import { NewClubTagForm } from "@/components/forum/NewClubTagForm";
 import { GroupTagChip } from "@/components/forum/GroupTagChip";
 import { getForumFeed, getForumSidebar, getMyGroupTags, getAdminClubsForTags } from "@/lib/data/forum";
 import type { ClubView } from "@/lib/data/clubs";
@@ -121,6 +122,13 @@ export async function ForumChannel({ club, me, filter }: { club: ClubView; me: M
               </li>
             ))}
           </ul>
+        )}
+
+        {/* Telefonā labās joslas nav, tāpēc grupas birku pārvaldība ir zem plūsmas. */}
+        {adminClubs.length > 0 && (
+          <section aria-label="Grupas birku pārvaldība" className="mt-4 rounded-[20px] bg-surface px-4 py-3 lg:hidden">
+            <NewClubTagForm clubs={adminClubs} className="" />
+          </section>
         )}
       </div>
 

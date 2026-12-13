@@ -1,7 +1,7 @@
 // Profila bilde (v15, BACKLOG 6). Spainī avatars raksta tikai serveris, avatar_url maina tikai serveris
 // un rpc_set_sticker_avatar ar paša uzlīmi. Uzbrucējs mēģina to apiet ar savu atslēgu, viesis bez atslēgas.
 import { randomUUID } from "node:crypto";
-import { callBlocked, errorText, writeBlocked, type Attempt, type Outcome } from "./check";
+import { callBlocked, errorText, storageDeleteBlocked, writeBlocked, type Attempt, type Outcome } from "./check";
 import type { Fixture } from "./fixtures";
 
 const BUCKET = "avatars";
@@ -16,12 +16,6 @@ async function uploadBlocked(f: Fixture, created: AvatarsCreated, path: string, 
   if (error) return { refused: true, got: errorText(error) };
   created.paths.push(path);
   return { refused: false, got: "uploaded" };
-}
-
-async function objectExists(f: Fixture, path: string): Promise<boolean> {
-  const [folder, name] = path.split("/");
-  const { data } = await f.admin.storage.from(BUCKET).list(folder, { search: name });
-  return Boolean(data?.some((o) => o.name === name));
 }
 
 export async function avatarsAttempts(f: Fixture, created: AvatarsCreated): Promise<Attempt[]> {
@@ -48,11 +42,13 @@ export async function avatarsAttempts(f: Fixture, created: AvatarsCreated): Prom
       group: g,
       name: "attacker delete victim avatar file",
       expected: "file still there",
-      run: async () => {
-        const { error: rmError } = await f.attacker.storage.from(BUCKET).remove([victimPath]);
-        const exists = await objectExists(f, victimPath);
-        return { refused: exists, got: `${rmError ? errorText(rmError) : "no error"}; ${exists ? "file still there" : "FILE DELETED"}` };
-      },
+      run: () => storageDeleteBlocked(f.db, BUCKET, victimPath, () => f.attacker.storage.from(BUCKET).remove([victimPath])),
+    },
+    {
+      group: g,
+      name: "anon delete victim avatar file",
+      expected: "object still exists",
+      run: () => storageDeleteBlocked(f.db, BUCKET, victimPath, () => f.anon.storage.from(BUCKET).remove([victimPath])),
     },
     {
       group: g,

@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { getMainClubSlug } from "@/lib/data/clubs";
-import { getSession } from "@/lib/data/me";
+import { getMe, getSession } from "@/lib/data/me";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ReactionCount } from "@/components/emoji/EmojiReactions";
 import { gifsById } from "@/lib/giphy";
@@ -103,15 +103,37 @@ export async function getMyGroupTags(): Promise<MyGroupTag[]> {
   });
 }
 
-// Grupas, kurās lietotājs ir administrators un var izveidot jaunu birku (rpc_create_club_tag).
-export async function getAdminClubsForTags(): Promise<Array<{ id: string; name: string }>> {
+export interface AdminTagClub {
+  id: string;
+  name: string;
+  tags: Array<{ id: string; slug: string; name: string }>;
+}
+
+type TagClubRow = { id: string; name: string; is_main: boolean; club_tags: AdminTagClub["tags"] | null };
+
+const TAG_CLUB_COLUMNS = "id, name, is_main, club_tags(id, slug, name)";
+// Globālā administratora sarakstā ne vairāk kā 50 grupu, lai saraksts pārlūkā nepieaug bez robežas.
+const MAX_GLOBAL_TAG_CLUBS = 50;
+
+// Grupas, kuru birkas lietotājs pārvalda (rpc_create_club_tag, rpc_delete_club_tag): savas grupas ar lomu admin,
+// globālajam administratoram visas grupas, izņemot galveno.
+export async function getAdminClubsForTags(): Promise<AdminTagClub[]> {
   const { sb, user } = await getSession();
   if (!user) return [];
-  const { data } = await sb.from("club_members").select("clubs(id, name, is_main)").eq("user_id", user.id).eq("role", "admin");
-  return (data ?? [])
-    .map((r) => r.clubs as unknown as { id: string; name: string; is_main: boolean } | null)
-    .filter((c): c is { id: string; name: string; is_main: boolean } => Boolean(c && !c.is_main))
-    .map((c) => ({ id: c.id, name: c.name }));
+  const isGlobal = Boolean((await getMe())?.profile.is_global_admin);
+  let rows: TagClubRow[];
+  if (isGlobal) {
+    const { data, error } = await sb.from("clubs").select(TAG_CLUB_COLUMNS).eq("is_main", false).order("name").limit(MAX_GLOBAL_TAG_CLUBS);
+    if (error) console.error("getAdminClubsForTags global", error.message);
+    rows = (data ?? []) as unknown as TagClubRow[];
+  } else {
+    const { data, error } = await sb.from("club_members").select(`clubs(${TAG_CLUB_COLUMNS})`).eq("user_id", user.id).eq("role", "admin");
+    if (error) console.error("getAdminClubsForTags", error.message);
+    rows = (data ?? []).map((r) => r.clubs as unknown as TagClubRow | null).filter((c): c is TagClubRow => Boolean(c));
+  }
+  return rows
+    .filter((c) => !c.is_main)
+    .map((c) => ({ id: c.id, name: c.name, tags: [...(c.club_tags ?? [])].sort((a, b) => a.slug.localeCompare(b.slug)) }));
 }
 
 // Tēmas grupu birkas tēmas lapai (skats public_posts).

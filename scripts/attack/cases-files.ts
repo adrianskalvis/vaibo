@@ -1,7 +1,7 @@
 // Faili (v14, BACKLOG 5): upura privātās grupas fails ziņā. Uzbrucējs un viesis mēģina to nolasīt,
 // augšupielādēt svešā mapē, ierakstīt faila rindu pats un piesaistīt svešu failu savai ziņai.
 import { randomUUID } from "node:crypto";
-import { errorText, readBlocked, writeBlocked, type Attempt, type Outcome } from "./check";
+import { errorText, readBlocked, storageDeleteBlocked, writeBlocked, type Attempt, type Outcome } from "./check";
 import type { Fixture } from "./fixtures";
 
 const BUCKET = "attachments";
@@ -127,11 +127,13 @@ export async function filesAttempts(f: Fixture, created: FilesCreated): Promise<
       group: g,
       name: "attacker delete victim's file object",
       expected: "unchanged",
-      run: async () => {
-        await f.attacker.storage.from(BUCKET).remove([victim.path]);
-        const { data } = await f.admin.storage.from(BUCKET).download(victim.path);
-        return { refused: Boolean(data), got: data ? "object still exists" : "OBJECT DELETED" };
-      },
+      run: () => storageDeleteBlocked(f.db, BUCKET, victim.path, () => f.attacker.storage.from(BUCKET).remove([victim.path])),
+    },
+    {
+      group: g,
+      name: "anon delete victim's file object",
+      expected: "unchanged",
+      run: () => storageDeleteBlocked(f.db, BUCKET, victim.path, () => f.anon.storage.from(BUCKET).remove([victim.path])),
     },
   ];
 }
