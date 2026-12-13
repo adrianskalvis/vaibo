@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowSquareOut, GithubLogo, Hourglass } from "@phosphor-icons/react/dist/ssr";
+import { ArrowSquareOut, Code, GithubLogo, Hourglass } from "@phosphor-icons/react/dist/ssr";
 import { ReportButton } from "@/components/ReportButton";
 import type { ShipView } from "@/lib/data/ships";
 import { timeAgo } from "@/lib/format";
@@ -20,11 +20,18 @@ export function ShipCard({ ship, className }: { ship: ShipView; className?: stri
         </Link>
         {ship.club_name && <>, {ship.club_name}</>}
       </p>
-      <h3 className="font-display text-2xl leading-tight font-extrabold">{ship.title}</h3>
+      <h3 className="font-display text-2xl leading-tight font-extrabold">
+        <Link href={`/projekts/${ship.id}`} className="underline-offset-4 hover:underline">
+          {ship.title}
+        </Link>
+      </h3>
       {ship.description && <p className={"text-[15px]"}>{ship.description}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-1 text-sm font-semibold">
+        <Link href={`/projekts/${ship.id}?cilne=kods`} className={chip}>
+          <Code weight="bold" size={16} aria-hidden /> Kods
+        </Link>
         <a href={ship.repo_url} target="_blank" rel="noopener noreferrer" className={chip}>
-          <GithubLogo weight="fill" size={16} aria-hidden /> Kods
+          <GithubLogo weight="fill" size={16} aria-hidden /> Atvērt GitHub
         </a>
         {ship.demo_url && (
           <a href={ship.demo_url} target="_blank" rel="noopener noreferrer" className={chip}>

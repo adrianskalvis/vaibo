@@ -419,6 +419,19 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 23. nodaļa, attēli 125 līdz 136 (arī gaišais režīms), `drosiba.md` sadaļa "Nakts 3 (13.12.), cikls 5". Skripts `scripts/docs/viewer-screens.ts`.
 - Adrianam nekas jauns nav jādara. Nākamais: cikls 6 ir K (sākt ar `emoji.spec.ts` un saišu derīguma laiku), pēc tam punkts 28.
 
+#### Cikls 6 un 7 (no 04:08 līdz 05:40): K cikls un punkts 28, projekta kods
+- Cikls 6 (K) beidzās bez commit. Cikls 7 to pārbaudīja, izlaboja un komitēja (`d99359e`), tad izdarīja punktu 28.
+- K: faila saite 15 minūtes ar pārparakstīšanu atvērtā čatā, minūtes limits saglabāšanai (30) un piespraušanai (60) ar v27 un v27b (abas uzliktas Supabase), `e2e/launi-ievaddati.spec.ts` punktiem 24 līdz 27, emoji tests gaida `aria-busy`. Izlabota kļūda: ziņas izvēlne aizvērās uzreiz, jo fokuss ritināja čatu (`preventScroll`).
+- Punkts 28: lapa `/projekts/[id]`, cilnes "Par projektu" un "Kods". Koks, izcelts kods ar rindu numuriem un `#L13` saitēm, README kā noformēts teksts, "Atvērt GitHub". Kešs 10 minūtes (`unstable_cache` apgrieztam kokam), 40 atvērumi minūtē, līdz 5000 rindām un 300 KB. Kartītē "Kods" tagad ved uz Vaibo lapu, "Atvērt GitHub" uz repozitoriju.
+- `drosibas-audits` K izmaiņām: 0 kritisku, 0 augstu, 1 vidējs (atstāts, `drosiba.md`), 3 zemi (1 izlabots ar v27b). Punktam 28: 0 kritisku, 0 augstu, 2 vidēji (izlaboti), 5 zemi (`drosiba.md`). `tekstu-redaktors` 33 teksti, 1 mainīts. `dizaina-qa` 7 obligāti, visi izlaboti, arī koka bultiņa aizvērtai mapei.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 151 no 151, `npm run db:test` 181 tests 0 kļūdu, `npm run db:attack` 425 no 425, pilns `npm run test:e2e` 50 no 50 (pirms punkta 28), `projekta-kods.spec.ts`, `projekti.spec.ts` un `maskots.spec.ts` izturēti.
+- Neizdevās pirmajā reizē: `launi-ievaddati.spec.ts` gaidīja, ka viesis lasa grupas čatu, bet kopš 07.12. čats ir tikai biedriem. Tests tagad pārbauda to. Dev serveris no 03:36 palika dzīvs bez `GITHUB_MOCK`, un Playwright to izmantoja. Serveris apturēts.
+- Lēmums: projekta lapa ir `/projekts/[id]`, jo projektam grupa nav obligāta (`club_id` var būt tukšs).
+- Lēmums: kods tiek izcelts serverī un rindas iezīmē CSS `:target`, tāpēc cilnei "Kods" pārlūkā JavaScript nav vajadzīgs.
+- Dokumentācija: `IZMAINAS.md` 24. un 25. nodaļa, attēli 137 līdz 142, `drosiba.md` sadaļas "cikls 6 un 7" un "cikls 7".
+- Adrianam: demo projektiem ir izdomātas GitHub adreses, tāpēc cilne "Kods" tiem rāda "nav atrasts". Ja gribi dzīvu piemēru, ieliec demo projektam īstu publisku repozitoriju. Nav obligāti: `GITHUB_API_TOKEN` (fine-grained, bez piekļuves repozitorijiem) `.env.local` un Vercel paceļ GitHub limitu no 60 līdz 5000 stundā.
+- Nākamais: cikls 8, punkts 29 (viens galvenais forums).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

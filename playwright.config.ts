@@ -24,7 +24,8 @@ export default defineConfig({
     port: PORT,
     reuseExistingServer: true,
     // Classroom imports e2e testos lieto maketa atbildes (lib/classroom/fixtures.ts). Produkcijā tas nekad neieslēdzas.
-    env: { CLASSROOM_MOCK: "1" },
+    // GitHub repozitoriji vaibo-demo/* nāk no lib/github/fixtures.ts (projekta cilne "Kods", punkts 28).
+    env: { CLASSROOM_MOCK: "1", GITHUB_MOCK: "1" },
     timeout: 120_000,
   },
 });

@@ -835,3 +835,69 @@ Cikla laikā izlabota kļūda, kas bija jau iepriekš visos koda blokos: izcelš
 - 134. attēls. `README.md` gaišajā režīmā datorā, 1440 px (`atteli/134-skatitajs-markdown-gaiss-1440.png`).
 - 135. attēls. PDF fails gaišajā režīmā telefonā, 390 px (`atteli/135-skatitajs-pdf-gaiss-390.png`).
 - 136. attēls. PDF fails gaišajā režīmā datorā, 1440 px (`atteli/136-skatitajs-pdf-gaiss-1440.png`).
+
+## 24. Kļūdu un drošības cikls: īsākas failu saites, ātruma limits izvēlnei un ļauni ievaddati
+
+### Ko tas dod lietotājam
+Lietotājs ārēji gandrīz neko jaunu neredz. Faili čatā, forumā un uzdevumos atveras tāpat kā līdz šim. Mainījās tas, cik ilgi derīga ir faila saite. Līdz šim saite bija derīga 6 stundas, un ar nokopētu saiti privātas grupas failu varēja atvērt arī cilvēks bez konta. Tagad saite ir derīga 15 minūtes. Ja čats ir atvērts ilgāk, lietotne pirms faila atvēršanas paprasa jaunu saiti, un lietotājs to nemana. Ja lietotājs ir izņemts no grupas vai fails ir izdzēsts, jaunu saiti vairs neizsniedz, un pie faila parādās teksts "Šis fails vairs nav pieejams."
+
+Ziņas izvēlnē "Saglabāt sev" un "Piespraust visiem" tagad ir minūtes limits: 30 saglabāšanas un 60 piespraušanas minūtē vienam lietotājam. Parasts lietotājs to nesasniedz. Limits aptur skriptu, kas bezgalīgi piesprauž un atsprauž ziņu un ar to sūta reāllaika notikumus visiem kanāla biedriem.
+
+Izlabotas arī 2 kļūdas, ko lietotājs varēja redzēt. Emoji reakcija, kas vēl nebija saglabāta, pazuda, ja lietotājs uzreiz pārlādēja lapu. Tagad poga zina, ka ieraksts vēl iet uz serveri (`aria-busy`). Ziņas izvēlne ar trim punktiem dažreiz aizvērās uzreiz pēc atvēršanas, jo fokuss uz pirmo punktu paritināja čatu, un ritināšana izvēlni aizver.
+
+### Kā tas uzbūvēts
+- `lib/files/signed-url.ts`: konstante `SIGNED_TTL_S` (15 minūtes) un funkcija `isStale`, kas no saites `token` nolasa beigu laiku un saiti uzskata par novecojušu minūti pirms beigām.
+- `components/files/useFreshUrl.ts`: āķis, kas novecojušu saiti paraksta no jauna ar pārlūka Supabase klientu. Storage politika tāpēc pārbauda lietotāja tiesības vēlreiz. Pogas "Atvērt jaunā cilnē" un "Lejupielādēt" vispirms dabū jaunu saiti un tikai tad atver failu.
+- `components/files/AttachmentView.tsx` un `FileViewer.tsx` lieto šo āķi. `lib/files/attachment.ts` serverī paraksta saites uz 15 minūtēm.
+- Migrācija v27 (`supabase/migrations/20261213050000_v27_menu_rate_limit_core.sql` un `..._rls.sql`): tabula `menu_action_log` (pārlūkam nav tiesību, RLS bez politikām) un funkcija `vaibo_menu_rate_check`. Trigeri `check_saved_item` un `check_channel_pin` to izsauc. Atteikts mēģinājums atceļ visu ievietošanu, tāpēc tas limitā neskaitās. Žurnāls glabā tikai pēdējās 10 minūtes. Migrācija v27b pēc audita slēdz profila rindu ar `for no key update`, lai saglabāšana nenonāk strupceļā ar citām transakcijām.
+- `components/emoji/EmojiReactions.tsx` un `components/chat/ChatView.tsx`: pagaidu reakcijai ir priedēklis `tmp-`, un poga rāda `aria-busy`, kamēr serveris nav atbildējis.
+- `components/messages/MessageMenu.tsx`: fokuss uz pirmo punktu ar `preventScroll`.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` sadaļa K: ātruma ierobežojumi, ļauni ievaddati un lomu gājiens jaunajām funkcijām (punkti 24 līdz 27). `CLAUDE.md` noteikums, ka lietotāji ir nepilngadīgi, tāpēc privātas grupas faili nedrīkst būt atverami ar ilgi derīgu saiti. Vidējo atradumu par 6 stundu saiti pierakstīja aģents `drosibas-audits` iepriekšējā ciklā (`drosiba.md`, Nakts 3 cikls 5).
+
+### Kā tas pārbaudīts
+- `e2e/launi-ievaddati.spec.ts` (jauns): divi lietotāji un jauna grupa. Čatā sūta HTML, `<script>`, `javascript:` saites, 5000 zīmes, U+202E, nulles platuma zīmes un 200 emoji. Visas ziņas ir teksts, skripts neizpildās, un 390 px platumā nav horizontālas ritjoslas. Tests pārsūta, saglabā un piesprauž ziņu ar HTML, augšupielādē failu ar HTML nosaukumu un ieraksta HTML profila aprakstā. Biedrs izvēlnē neredz "Piespraust visiem", "Labot" un "Dzēst" svešai ziņai, viesis neredz grupas čatu un darbību pogas.
+- `e2e/failu-skatitajs.spec.ts`: saite derīga ne ilgāk par 16 minūtēm. Pārlūka pulkstenis tiek pagriezts 20 minūtes uz priekšu, un, atverot failu, lietotne paraksta jaunu saiti.
+- `e2e/emoji.spec.ts`: pirms pārlādes tests gaida, līdz reakcijas pogai ir `aria-busy="false"`.
+- `lib/files/signed-url.test.ts`: 5 vienībtesti beigu laika nolasīšanai un novecojušas saites atpazīšanai.
+- `supabase/test.sql` testi 179 līdz 181: 31. saglabāšana un 61. piespraušana minūtē tiek atteikta, atteiktā rinda netiek ievietota, pārlūks nevar nolasīt žurnālu un izsaukt palīgfunkciju. Kopā 181 tests, 0 kļūdu.
+- `npm run db:attack`: 425 mēģinājumi, visi atteikti. Jauni ir 4: žurnāla nolasīšana, palīgfunkcijas izsaukšana, saglabāšanas cikls un piespraušanas cikls.
+
+### Attēli
+Saskarne nav mainīta, tāpēc jaunu ekrānuzņēmumu šajā nodaļā nav. Teksts "Šis fails vairs nav pieejams." parādās tikai tad, ja piekļuve failam ir atņemta.
+
+## 25. Projekta lapa ar cilni "Kods"
+
+### Ko tas dod lietotājam
+Katram projektam tagad ir sava lapa `/projekts/<id>`. Uz to ved projekta nosaukums kartītē un poga "Kods". Lapā ir autors, grupa, poga "Atvērt GitHub", demo saite, "Ziņot" un divas cilnes: "Par projektu" un "Kods".
+
+Cilnē "Kods" lietotājs lasa projekta kodu, neizejot no Vaibo. Kreisajā pusē ir failu koks ar mapēm, labajā pusē atvērtais fails. Ja fails nav izvēlēts, rāda `README.md` kā noformētu tekstu ar virsrakstiem, tabulām un koda blokiem. Koda failiem ir krāsu izcelšana un rindu numuri. Klikšķis uz rindas numura iezīmē rindu un ieliek adresē `#L12`, tāpēc saiti uz konkrētu rindu var nosūtīt draugam čatā. Telefonā failu koks ir atverams saraksts virs faila.
+
+Ja repozitorijs ir privāts vai neeksistē, lapa to pasaka un iesaka publisku repozitoriju. Attēliem un citiem bināriem failiem un failiem virs 300 KB ir paskaidrojums un saite uz GitHub. Gaidošu projektu redz tikai autors, citiem tā lapa ir 404.
+
+### Kā tas uzbūvēts
+- `app/(app)/projekts/[id]/page.tsx`: lapa. Cilne un fails nāk no adreses (`?cilne=kods&fails=src/game.js`), tāpēc katru stāvokli var atvērt ar saiti un pārlūka "Atpakaļ" strādā.
+- `lib/data/ships.ts` `getShip`: apstiprināts projekts no skata `public_ships` (visiem) vai paša gaidošs projekts no `ships` (RLS).
+- `lib/github/parse.ts`: tīras funkcijas. `parseRepoUrl` pieņem tikai `https://github.com/īpašnieks/repozitorijs`. `safeRepoPath` atsaka `..`, sākuma `/`, vadības zīmes un ceļus virs 400 zīmēm. `buildTree` būvē koku ar mapēm pirms failiem. `splitHighlightedLines` sadala izcelto kodu pa rindām tā, ka katra rinda ir pilnīgs HTML.
+- `lib/github/client.ts`: servera pieprasījumi tikai uz `api.github.com` (repozitorija dati un koks) un `raw.githubusercontent.com` (faila teksts). Next datu kešs 10 minūtes, taimauts 8 s. Bez atslēgas GitHub atļauj 60 pieprasījumus stundā, ar `GITHUB_API_TOKEN` 5000. Faila teksts nāk no `raw.githubusercontent.com`, kas GitHub API limitā neskaitās.
+- Ātruma limits: 40 cilnes "Kods" atvērumi minūtē vienam lietotājam vai IP adresei (`lib/rate-limit.ts`).
+- `components/ships/ProjectCode.tsx`, `RepoTree.tsx`, `CodeLines.tsx`: koks ar `<details>` mapēm, kods tiek izcelts serverī ar `highlight.js`, rindas iezīmē CSS `:target`. Pārlūkam JavaScript šai cilnei nav vajadzīgs, izņemot README skatu.
+- README rāda tas pats `MarkdownView` kā failu skatītājs (punkts 27): HTML ir teksts, saites tikai `https` un `mailto`, attēli netiek ielādēti no svešiem serveriem.
+- `lib/github/fixtures.ts`: makets e2e testiem (`GITHUB_MOCK=1`), produkcijā tas neieslēdzas.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 28 (Adriana apskate 08.12.): projekta kods turpat projektā, failu koks, izcelts kods, README kā noformēts teksts, saite uz rindu, kešs 10 minūtes, ātruma limits un poga "Atvērt GitHub". Adriana mērķis ir, lai Vaibo aizstāj daļu GitHub skolēnu ikdienā.
+
+### Kā tas pārbaudīts
+- `e2e/projekta-kods.spec.ts`: autors iesniedz 2 projektus, vienu apstiprina datubāzē. No kartītes "Kods" atveras cilne ar README: virsraksts un tabula ir redzami, `<script>` no README ir teksts, `javascript:` saite nav spiežama, `window.__xss` paliek tukšs. Kokā atver `src/game.js`, kods ir izcelts, saite "Atvērt GitHub" ved uz pareizo failu. Klikšķis uz 13. rindas ieliek `#L13` un iezīmē rindu, saite ar `#L9` atver failu ar iezīmētu 9. rindu. Binārs fails, ceļš ar `..` un neesošs fails rāda kļūdu. Repozitorijs, kas nav atrasts, rāda saprotamu kļūdu. Viesis telefonā redz apstiprināta projekta README un failu sarakstu, gaidoša projekta lapa viesim ir 404. 390 px platumā nav horizontālas ritjoslas.
+- `lib/github/parse.test.ts`: 5 vienībtesti (adreses, ceļi, koks, README, rindu sadalīšana).
+- Aģenti: `drosibas-audits` 0 kritisku, 0 augstu, 2 vidēji (abi izlaboti), 5 zemi (`drosiba.md`). `tekstu-redaktors` 33 teksti, 1 mainīts. `dizaina-qa` 7 obligāti defekti, visi izlaboti, un 1 no 3 ieteikumiem.
+
+### Attēli
+- 137. attēls. Projekta README cilnē "Kods" telefonā, 390 px (`atteli/137-projekts-readme-390.png`).
+- 138. attēls. Projekta README ar failu koku datorā, 1440 px (`atteli/138-projekts-readme-1440.png`).
+- 139. attēls. Fails `src/game.js` ar iezīmētu 9. rindu telefonā, 390 px (`atteli/139-projekts-kods-390.png`).
+- 140. attēls. Fails `src/game.js` ar iezīmētu 9. rindu datorā, 1440 px (`atteli/140-projekts-kods-1440.png`).
+- 141. attēls. Repozitorijs nav atrasts, telefonā, 390 px (`atteli/141-projekts-privats-390.png`).
+- 142. attēls. Repozitorijs nav atrasts, datorā, 1440 px (`atteli/142-projekts-privats-1440.png`).

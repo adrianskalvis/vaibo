@@ -455,3 +455,49 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 - `e2e/failu-skatitajs.spec.ts`: skripts Markdown failā un HTML failā netiek izpildīts (`window.__xss` paliek tukšs, `script` un `img` elementu skatītājā nav).
 - `lib/files/preview.test.ts` (bīstamas saites) un `lib/files/inspect.test.ts` (video un audio atpazīšana, koordinātas MP4 un MP3).
 - `supabase/test.sql` tests 178: `text/html` un `image/svg+xml` tiek atteikti arī pēc v26.
+
+## Nakts 3 (13.12.), cikls 6 un 7: K cikls (saites, ātruma limits, ļauni ievaddati)
+
+### Kas pārbaudīts
+- Ļauni ievaddati jaunajām daļām (punkti 24 līdz 27): HTML, `<script>`, `javascript:` saites, 5000 zīmes, U+202E, nulles platuma zīmes un 200 emoji čatā, pārsūtītā, saglabātā un piespraustā ziņā, faila nosaukumā un profila aprakstā. Viss ir teksts, skripts neizpildās, 390 px platumā nav horizontālas ritjoslas (`e2e/launi-ievaddati.spec.ts`).
+- Lomu gājiens ziņas izvēlnei: biedrs neredz "Piespraust visiem", "Labot" un "Dzēst" svešai ziņai un tēmai, viesis neredz grupas čatu un darbību pogas.
+- `drosibas-audits` cikla izmaiņām: 0 kritisku, 0 augstu, 1 vidējs, 3 zemi, 1 informatīvs.
+
+### Atrasts un izlabots šajā ciklā
+- Vidējs (no cikla 5): parakstītā faila saite bija derīga 6 stundas. Tagad serveris paraksta uz 15 minūtēm, un atvērtā čatā lietotne novecojušu saiti paraksta no jauna ar lietotāja sesiju (`lib/files/signed-url.ts`, `components/files/useFreshUrl.ts`). Izņemts biedrs jaunu saiti vairs nedabū.
+- Zems (no cikla 4): saglabāšanai un piespraušanai nebija minūtes limita. Migrācija v27: 30 saglabāšanas un 60 piespraušanas minūtē, žurnāls `menu_action_log` pārlūkam nav pieejams.
+- Zems: saglabāšanas trigeris slēdza profilu ar `for update`, kas var nonākt strupceļā ar ārējo atslēgu slēdzenēm. Migrācija v27b lieto `for no key update`.
+- Informatīvs: tukšs `docs/.Rhistory` pievienots `.gitignore`.
+
+### Atstāts
+- Vidējs: pārlūka Supabase klients pats izvēlas parakstītās saites derīgumu. Grupas biedrs ar savu sesiju var izveidot saiti uz ilgāku laiku un to izplatīt. To pašu biedrs var izdarīt, lejupielādējot failu un nosūtot to tālāk, tāpēc jauns noplūdes ceļš neveidojas. Pilns labojums ir parakstīšana tikai serverī ar Storage politiku bez tiešas parakstīšanas pārlūkam.
+- Zems: cilne "Atvērt jaunā cilnē" novecojušai saitei tiek atvērta ar `window.open`, un Storage saņem Vaibo adreses sākumu kā Referer (`strict-origin-when-cross-origin`). Ceļš un ziņas ID netiek nosūtīti.
+- Zems: `insert ... on conflict do nothing` saglabātajos ieraksta žurnālā arī dublikātu. Limits kļūst stingrāks, apiet to nevar.
+
+### Testi
+- `supabase/test.sql` testi 179 līdz 181, kopā 181 tests, 0 kļūdu.
+- `npm run db:attack`: 425 mēģinājumi, visi atteikti (4 jauni).
+- `e2e/failu-skatitajs.spec.ts` (15 minūšu saite un pārparakstīšana), `e2e/launi-ievaddati.spec.ts`, `lib/files/signed-url.test.ts`.
+
+## Nakts 3 (13.12.), cikls 7: projekta cilne "Kods" (punkts 28)
+
+### Kas pārbaudīts
+- Serveris sūta pieprasījumus tikai uz `api.github.com` un `raw.githubusercontent.com`. Īpašnieks un repozitorijs iziet `parseRepoUrl` un `encodeURIComponent`, `repo_url` jau ir datubāzes CHECK `^https://github.com/`. Ceļam `?fails=` jāiziet `safeRepoPath` un jāsakrīt ar failu kokā.
+- Faila saturu `highlight.js` pārvērš HTML ar aizvietotām rakstzīmēm, nezināmai valodai to dara `escapeHtml`. README rāda `MarkdownView` bez `rehype-raw`.
+- Gaidošus un noraidītus projektus redz tikai autors. Makets (`GITHUB_MOCK`) produkcijā neieslēdzas. `GITHUB_API_TOKEN` tiek sūtīts tikai uz `api.github.com` un netiek pierakstīts žurnālā.
+- `drosibas-audits`: 0 kritisku, 0 augstu, 2 vidēji, 5 zemi.
+
+### Atrasts un izlabots šajā ciklā
+- Vidējs: lielam repozitorijam koks ir līdz 7 MB, un Next datu kešs ierakstus virs 2 MB nesaglabā. Tad katrs atvērums prasītu GitHub API 2 reizes. Tagad kešā ir jau apgriezts koks (`unstable_cache`, 10 minūtes), un pārejošas kļūdas kešā nepaliek.
+- Vidējs: rindu skaits nebija ierobežots. Tagad rāda ne vairāk kā 5000 rindu, pārējam ir saite uz GitHub.
+
+### Atstāts
+- Zems: faila teksts tiek nolasīts pilnībā pirms izmēra pārbaudes, ja fails pēdējās 10 minūtēs izaudzis. GitHub `raw` atbilde ir ierobežota ar repozitorija izmēru, taimauts ir 8 s.
+- Zems: koks un faili tiek ielādēti pēc zara nosaukuma, ne commit SHA. 10 minūšu laikā tie var nesakrist, sliktākais gadījums ir "Šāda faila repozitorijā nav".
+- Zems: ātruma limits ir katras servera instances atmiņā. Vercel `x-forwarded-for` pārraksta, tāpēc to viltot nevar.
+- Zems: koks lapā ir 2 reizes (dators un telefons), līdz 3000 ierakstiem.
+- Zems: `GITHUB_API_TOKEN` jābūt fine-grained bez piekļuves repozitorijiem. Kods privātu repozitoriju nerāda arī ar plašāku atslēgu.
+
+### Testi
+- `e2e/projekta-kods.spec.ts`: `<script>` un `javascript:` no README ir teksts, ceļš ar `..` tiek atteikts, gaidoša projekta lapa viesim ir 404.
+- `lib/github/parse.test.ts`: svešas adreses un bīstami ceļi tiek atteikti.
