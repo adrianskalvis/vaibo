@@ -10,9 +10,11 @@ import { ReportButton } from "@/components/ReportButton";
 import { CodeEditor } from "@/components/compilo/CodeEditor";
 import { LanguageList } from "@/components/compilo/LanguageList";
 import { OutputPanel } from "@/components/compilo/OutputPanel";
+import { SqlHistory } from "@/components/compilo/SqlHistory";
 import { useRunner, type SqlResult } from "@/components/compilo/useRunner";
 import { deleteSqlSnapshot, loadSqlSnapshot, saveSqlSnapshot } from "@/lib/compilo/sql-store";
-import type { SqlSchema } from "@/lib/compilo/runner-sql";
+import { prepareSqlImport, SQL_MAX_IMPORT_BYTES, type SqlSchema } from "@/lib/compilo/runner-sql";
+import { addToHistory, loadHistory, saveHistory } from "@/lib/compilo/sql-history";
 import { findLanguage, LANGUAGES, previewDocument, type LanguageId } from "@/lib/compilo/languages";
 import { readHandoff } from "@/lib/compilo/handoff";
 import { saveSnippet, setSnippetShared } from "@/lib/actions/compilo";
@@ -20,8 +22,20 @@ import type { Snippet } from "@/lib/data/compilo";
 
 const DRAFT_KEY = "compilo:draft:";
 const PREVIEW_DELAY_MS = 500;
+const EXPORT_FILE = "vaibo-datubaze.sql";
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/sql" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 // owner: lietotāja id vai "viesis". Pēc tā IndexedDB glabā katra konta SQL datubāzi atsevišķi.
+type PendingAction = { kind: "import"; name: string } | { kind: "export" } | null;
+
 type Props = { signedIn: boolean; owner: string; initial: Snippet | null; initialLanguage: LanguageId | null };
 
 function loadDraft(id: LanguageId): string {
@@ -46,13 +60,46 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [schema, setSchema] = useState<SqlSchema | null>(null);
   const foreignSql = useRef(false);
+  const [history, setHistory] = useState<string[]>([]);
+  // Vaicājums, kas tikko palaists savā datubāzē. Vēsturē tas nonāk tikai pēc izdošanās.
+  const pendingQuery = useRef<string | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  // Eksports vai imports, līdz tas izdodas vai sākas cita palaišana. Ref vajag onSql, state vajag statusam.
+  const [pending, setPendingState] = useState<PendingAction>(null);
+  const pendingRef = useRef<PendingAction>(null);
+  const setPending = useCallback((action: PendingAction) => {
+    pendingRef.current = action;
+    setPendingState(action);
+  }, []);
   const onSql = useCallback(
-    ({ schema: next, snapshot }: SqlResult) => {
+    ({ schema: next, snapshot, dump }: SqlResult) => {
       setSchema(next);
+      const action = pendingRef.current;
+      if (dump !== null) {
+        // Lejupielāde tikai pēc pogas "Eksportēt .sql".
+        if (action?.kind !== "export") return;
+        setPending(null);
+        download(EXPORT_FILE, dump);
+        setStatus(`Datubāze eksportēta failā ${EXPORT_FILE}.`);
+        return;
+      }
+      if (action?.kind === "import") {
+        setStatus(`${action.name} importēts.`);
+        setPending(null);
+      }
+      const query = pendingQuery.current;
+      pendingQuery.current = null;
+      if (query) {
+        setHistory((prev) => {
+          const list = addToHistory(prev, query);
+          saveHistory(owner, list);
+          return list;
+        });
+      }
       // Svešs SQL (kopīgota saite) darbojas pagaidu datubāzē un lietotāja datubāzi nemaina.
       if (snapshot && !foreignSql.current) saveSqlSnapshot(owner, snapshot).catch(() => setStatus("Datubāzi neizdevās saglabāt šajā pārlūkā."));
     },
-    [owner],
+    [owner, setPending],
   );
   const runner = useRunner(frameRef, onSql);
   const language = findLanguage(lang)!;
@@ -97,27 +144,48 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
       return;
     }
     if (lang === "sql") {
-      runSql(code);
+      setPending(null);
+      runSql(code, { own: !snippet || snippet.isMine, remember: true });
       return;
     }
     runner.run(lang, code, stdin);
     // runSql ir zemāk un mainās kopā ar runner un owner.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, lang, language.ready, runner, stdin]);
+  }, [code, lang, language.ready, runner, setPending, snippet, stdin]);
 
   // SQL: smilškaste saņem saglabāto datubāzi katru reizi, jo pēc apturēšanas darbinieks sāk no jauna.
-  function runSql(sql: string) {
-    if (snippet && !snippet.isMine) {
+  // own: lietotāja paša datubāze. remember: izdevies vaicājums nonāk vēsturē. dump: "Eksportēt .sql".
+  function runSql(sql: string, { own = true, remember = false, dump = false } = {}) {
+    pendingQuery.current = own && remember ? sql : null;
+    if (!own) {
       if (!foreignSql.current) runner.resetSql();
       foreignSql.current = true;
-      runner.run("sql", sql, "", null);
+      runner.run("sql", sql, "", null, dump);
       return;
     }
     if (foreignSql.current) runner.resetSql();
     foreignSql.current = false;
     loadSqlSnapshot(owner)
       .catch(() => null)
-      .then((snapshot) => runner.run("sql", sql, "", snapshot));
+      .then((snapshot) => runner.run("sql", sql, "", snapshot, dump));
+  }
+
+  function exportSql() {
+    setPending({ kind: "export" });
+    setStatus("Gatavo .sql failu...");
+    runSql("", { own: true, dump: true });
+  }
+
+  // Imports iet lietotāja paša datubāzē, arī ja atvērts svešs koda gabals.
+  async function importSql(file: File | undefined) {
+    if (importRef.current) importRef.current.value = "";
+    if (!file) return;
+    if (file.size > SQL_MAX_IMPORT_BYTES) return setStatus("Fails ir lielāks par 2 MB. Izvēlies mazāku .sql failu.");
+    const text = await file.text().catch(() => null);
+    if (text === null) return setStatus("Failu neizdevās nolasīt. Pamēģini vēlreiz.");
+    setStatus(`Importē ${file.name} tavā datubāzē.`);
+    setPending({ kind: "import", name: file.name });
+    runSql(prepareSqlImport(text), { own: true });
   }
 
   // Atverot SQL, sānjosla uzreiz parāda saglabātās tabulas.
@@ -125,7 +193,8 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   useEffect(() => {
     if (lang !== "sql" || schemaLoaded.current) return;
     schemaLoaded.current = true;
-    runSql("");
+    setHistory(loadHistory(owner));
+    runSql("", { own: !snippet || snippet.isMine });
     // Tikai pirmo reizi, kad atver SQL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
@@ -136,9 +205,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
     runner.clear();
     await deleteSqlSnapshot(owner).catch(() => undefined);
     setSchema(null);
-    schemaLoaded.current = false;
     runSql("");
-    schemaLoaded.current = true;
     setStatus("Datubāze atiestatīta.");
   }
 
@@ -208,6 +275,9 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   }
 
   const busy = runner.state === "loading" || runner.state === "running";
+  // Neizdevies imports: kļūda ir izvadē, statuss to pasaka.
+  const pendingFailed = pending && runner.state === "finished" && runner.failed;
+  const shownStatus = pendingFailed ? `${pending.kind === "import" ? "Imports" : "Eksports"} neizdevās. Kļūda ir izvadē.` : status;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
@@ -243,9 +313,9 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
             )}
           </div>
         </div>
-        {status && (
+        {shownStatus && (
           <p role="status" className="border-b border-line/50 px-3 py-2 text-sm text-muted">
-            {status}
+            {shownStatus}
           </p>
         )}
         {language.ready ? (
@@ -256,14 +326,23 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
             <pre className="overflow-x-auto rounded-[12px] bg-bg p-3 font-mono text-[13px]">{language.example}</pre>
           </div>
         )}
-        <div className="flex items-center gap-2 border-t border-line/50 px-3 py-2 text-sm text-muted">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line/50 px-3 py-2 text-sm text-muted">
           <button type="button" onClick={resetExample} className="min-h-11 rounded-[12px] px-2 hover:bg-raised hover:text-text md:min-h-9">
             Atjaunot piemēru
           </button>
           {lang === "sql" && (
-            <button type="button" onClick={resetSql} className="min-h-11 rounded-[12px] px-2 hover:bg-raised hover:text-text md:min-h-9">
-              Atiestatīt datubāzi
-            </button>
+            <>
+              <button type="button" onClick={resetSql} disabled={busy} className="min-h-11 rounded-[12px] px-2 hover:bg-raised hover:text-text disabled:opacity-50 md:min-h-9">
+                Atiestatīt datubāzi
+              </button>
+              <button type="button" onClick={exportSql} disabled={busy} className="min-h-11 rounded-[12px] px-2 hover:bg-raised hover:text-text disabled:opacity-50 md:min-h-9">
+                Eksportēt .sql
+              </button>
+              <button type="button" onClick={() => importRef.current?.click()} disabled={busy} className="min-h-11 rounded-[12px] px-2 hover:bg-raised hover:text-text disabled:opacity-50 md:min-h-9">
+                Importēt .sql
+              </button>
+              <input ref={importRef} type="file" accept=".sql,text/plain" className="hidden" aria-label="Importēt .sql failu" onChange={(e) => importSql(e.target.files?.[0])} />
+            </>
           )}
           <span className="ml-auto hidden md:inline">Cmd vai Ctrl + Enter palaiž</span>
         </div>
@@ -280,6 +359,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
         preview={preview}
         clearIcon={<Trash weight="fill" size={16} />}
         schema={lang === "sql" ? schema : null}
+        sqlTools={<SqlHistory items={history} onPick={updateCode} />}
       />
       {/* Smilškaste: tukša izcelsme, bez sīkdatnēm un bez piekļuves šai lapai. */}
       <iframe ref={frameRef} src="/compilo-runner" sandbox="allow-scripts" title="Compilo smilškaste" className="hidden" onLoad={runner.onFrameLoad} />

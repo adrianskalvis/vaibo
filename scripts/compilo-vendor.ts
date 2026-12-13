@@ -49,6 +49,9 @@ function main(): void {
   copyAll(phpDir, join(OUT, "php"), [...PHP_FILES, phpWasmFile(phpDir)]);
   const pgliteDir = join(modules, "@electric-sql", "pglite", "dist");
   copyAll(pgliteDir, join(OUT, "pglite"), pgliteFiles(pgliteDir));
+  // pg_dump eksportam "Eksportēt .sql" (pglite-tools, Apache-2.0).
+  const toolsDir = join(modules, "@electric-sql", "pglite-tools", "dist");
+  copyAll(toolsDir, join(OUT, "pglite-tools"), readdirSync(toolsDir).filter((f) => /^(pg_dump\.(js|wasm)|chunk-[A-Z0-9]+\.js)$/.test(f)));
   console.log(
     `Compilo: ${readdirSync(join(OUT, "pyodide")).length} Pyodide, ${readdirSync(join(OUT, "php")).length} PHP un ${readdirSync(join(OUT, "pglite")).length} PGlite faili.`,
   );

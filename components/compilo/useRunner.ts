@@ -3,10 +3,11 @@
 // Saziņa ar Compilo smilškasti (/compilo-runner iframe). Ziņas pieņem tikai no šī iframe loga.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { LanguageId } from "@/lib/compilo/languages";
-import { parseSqlSchema, parseSqlTable, SQL_MAX_SNAPSHOT_BYTES, type SqlSchema, type SqlTable } from "@/lib/compilo/runner-sql";
+import { parseSqlSchema, parseSqlTable, SQL_MAX_DUMP_CHARS, SQL_MAX_SNAPSHOT_BYTES, type SqlSchema, type SqlTable } from "@/lib/compilo/runner-sql";
 
 export type OutputLine = { stream: "stdout" | "stderr" | "info"; text: string } | { stream: "table"; text: ""; table: SqlTable };
-export type SqlResult = { schema: SqlSchema; snapshot: Blob | null };
+// dump: pg_dump teksts pēc "Eksportēt .sql", citādi null.
+export type SqlResult = { schema: SqlSchema; snapshot: Blob | null; dump: string | null };
 export type RunState = "idle" | "loading" | "running" | "finished";
 export type LoadProgress = { done: number; total: number };
 
@@ -17,7 +18,7 @@ type RunnerMessage =
   | { type: "started"; id: number }
   | { type: "out"; id: number; stream: "stdout" | "stderr" | "info"; text: string }
   | { type: "table"; id: number; table: SqlTable }
-  | { type: "sql"; id: number; schema: SqlSchema; snapshot: Blob | null }
+  | { type: "sql"; id: number; schema: SqlSchema; snapshot: Blob | null; dump: string | null }
   | { type: "exit"; id: number; ok: boolean }
   | { type: "done" | "timeout" | "stopped"; id: number };
 
@@ -147,7 +148,8 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>, onSql?:
       } else if (msg.type === "sql" && runLang.current === "sql") {
         const schema = parseSqlSchema(msg.schema);
         const snapshot = msg.snapshot instanceof Blob && msg.snapshot.size <= SQL_MAX_SNAPSHOT_BYTES ? msg.snapshot : null;
-        if (schema) onSqlRef.current?.({ schema, snapshot });
+        const dump = typeof msg.dump === "string" && msg.dump.length <= SQL_MAX_DUMP_CHARS ? msg.dump : null;
+        if (schema) onSqlRef.current?.({ schema, snapshot, dump });
       }
       else if (msg.type === "exit") {
         dropLoadingLine();
@@ -169,7 +171,7 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>, onSql?:
   }, [frameRef, append, onFrameLoad, dropLoadingLine]);
 
   const run = useCallback(
-    (lang: LanguageId, code: string, stdin: string, snapshot: Blob | null = null) => {
+    (lang: LanguageId, code: string, stdin: string, snapshot: Blob | null = null, dump = false) => {
       runId.current += 1;
       runLang.current = lang;
       size.current = 0;
@@ -179,7 +181,7 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>, onSql?:
       setFailed(false);
       loadingText.current = null;
       setState("loading");
-      post({ type: "run", id: runId.current, lang, code, stdin, snapshot });
+      post({ type: "run", id: runId.current, lang, code, stdin, snapshot, dump });
     },
     [post],
   );

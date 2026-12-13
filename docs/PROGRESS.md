@@ -665,6 +665,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 38. nodaļa, attēli 202 līdz 205 (`npx tsx scripts/docs/compilo-sql-screens.ts`).
 - Palika no punkta 32: Supabase Storage kopija, "Vēsture", eksports un imports, ER shēma, skolotāja skats, SQL uzdevumi. Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 9 (19:57 līdz 20:10): punkts 32 Compilo SQL, otrā daļa
+- Punkts 21 joprojām gaida: `npx vercel whoami` saka "Logged out", `DISCORD_BOT_TOKEN` un `DISCORD_GUILD_ID` nav.
+- "Eksportēt .sql": īsts `pg_dump` no `@electric-sql/pglite-tools` 0.5.3 (Apache-2.0, 0,76 MB wasm) smilškastes darbiniekā, `--no-owner --no-privileges --inserts`, līdz 5 MB teksta. Faili `public/compilo-vendor/pglite-tools/` (kopē `scripts/compilo-vendor.ts`). CSP nav mainīts.
+- "Importēt .sql": fails līdz 2 MB iet lietotāja paša datubāzē. `prepareSqlImport` izmet psql `\` rindas un pieliek `reset all`, jo `pg_dump` iestata tukšu `search_path`.
+- "Vēsture": 20 izdevušies vaicājumi `localStorage`, viesim `sessionStorage`. ER shēma: SVG no `erLayout` (`lib/compilo/er-layout.ts`), telefonā ritinās uz sāniem.
+- Lēmums: "Jauna datubāze" (vairākas datubāzes vienam lietotājam) atlikta, līdz ir Storage kopija. Tagad ir viena datubāze ar "Atiestatīt".
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs izlabots (viesu vēsture kopīgā datorā, tagad `sessionStorage`). Izlaboti 2 zemi: lejupielāde tikai pēc pogas, statuss pēc neizdevušās darbības. Atstāti 4 zemi: palaišana kamēr IndexedDB lādējas svešā koda gabalā, dump izmērs pārbaudīts pēc `pg_dump`, `ALTER DATABASE` importā paliek momentuzņēmumā, vēsture paliek pēc izrakstīšanās.
+- `dizaina-qa` 3 obligāti, izlaboti 2 (diagramma telefonā, rādiusi 8 un 12 px) un ieteikums bez kontūrām. Atstāts: gaišā režīma attēli, 4 pogas telefonā aizņem 2 rindas. `tekstu-redaktors` 4 teksti, atrasta statusa kļūda pēc importa (izlabota).
+- Pārbaudes: `npm run build` bez kļūdām, `npm run test:unit` 182 no 182, `npm run db:test` 0 krītošu, e2e `compilo-sql`, `compilo`, `compilo-smilskaste`, `compilo-saglabat`, `flow` 14 no 14. Datubāze nav mainīta.
+- Dokumentācija: `IZMAINAS.md` 39. nodaļa, attēli 206 līdz 209 (`npx tsx scripts/docs/compilo-sql-screens.ts`).
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

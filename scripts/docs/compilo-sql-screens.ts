@@ -1,4 +1,4 @@
-// Dokumentācijas attēli 202 līdz 205: Vaibo Compilo SQL (IZMAINAS.md 38. nodaļa, BACKLOG punkts 32).
+// Dokumentācijas attēli 202 līdz 209: Vaibo Compilo SQL (IZMAINAS.md 38. un 39. nodaļa, BACKLOG punkts 32).
 // Palaišana: npm run dev (citā logā), tad npx tsx scripts/docs/compilo-sql-screens.ts
 import { mkdirSync } from "node:fs";
 import { chromium, type Page } from "@playwright/test";
@@ -55,6 +55,15 @@ async function run() {
       await shot(page, 202 + i, "compilo-sql", width);
       await runSql(page, "insert into skoleni values (4, 'Pēteris', 99);");
       await shot(page, 204 + i, "compilo-sql-kluda", width);
+      // 39. nodaļa: ER shēma, vēsture un pogas eksportam un importam.
+      await page.getByTestId("sql-schema").getByRole("button", { name: "Shēma" }).click();
+      await page.getByTestId("sql-er").scrollIntoViewIfNeeded();
+      await shot(page, 206 + i, "compilo-sql-shema", width);
+      await page.getByTestId("sql-history").locator("summary").click();
+      await page.getByTestId("sql-history").scrollIntoViewIfNeeded();
+      await shot(page, 208 + i, "compilo-sql-vesture", width);
+      page.once("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: "Atiestatīt datubāzi" }).click();
       await context.close();
     }
   } finally {

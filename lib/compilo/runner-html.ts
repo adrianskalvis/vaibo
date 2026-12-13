@@ -143,7 +143,7 @@ function run(msg) {
     // SQL: rezultātu tabula un shēma ar datubāzes momentuzņēmumu (Blob), ko vecāks glabā IndexedDB.
     // Tikai SQL darbinieks: JavaScript un Python kods arī var izsaukt postMessage.
     else if (data.type === "table" && key === "sql") send({ type: "table", id: msg.id, table: data.table });
-    else if (data.type === "sql" && key === "sql") send({ type: "sql", id: msg.id, schema: data.schema, snapshot: data.snapshot instanceof Blob ? data.snapshot : null });
+    else if (data.type === "sql" && key === "sql") send({ type: "sql", id: msg.id, schema: data.schema, snapshot: data.snapshot instanceof Blob ? data.snapshot : null, dump: typeof data.dump === "string" ? data.dump : null });
     else if (data.type === "done") {
       send({ type: "exit", id: msg.id, ok: !!data.ok });
       // JavaScript taimeri vēl var rakstīt, tāpēc darbinieks paliek līdz laika beigām vai nākamajai palaišanai.
@@ -157,7 +157,7 @@ function run(msg) {
     finish("quiet");
   };
   const snapshot = lang === "sql" && msg.snapshot instanceof Blob ? msg.snapshot : null;
-  worker.postMessage({ lang, code: String(msg.code), stdin: String(msg.stdin || ""), snapshot });
+  worker.postMessage({ lang, code: String(msg.code), stdin: String(msg.stdin || ""), snapshot, dump: lang === "sql" && msg.dump === true });
 }
 window.addEventListener("message", (e) => {
   if (e.source !== parent) return;

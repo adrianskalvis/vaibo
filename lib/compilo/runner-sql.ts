@@ -7,6 +7,9 @@ export const SQL_MAX_COLUMNS = 100;
 export const SQL_MAX_CELL = 1000;
 // Saspiesta datu mape ir ap 4,4 MB. Lielāku momentuzņēmumu vecāks nesaglabā.
 export const SQL_MAX_SNAPSHOT_BYTES = 50_000_000;
+// Eksportētais .sql (pg_dump teksts) un importējamais fails.
+export const SQL_MAX_DUMP_CHARS = 5_000_000;
+export const SQL_MAX_IMPORT_BYTES = 2_000_000;
 
 // Tabulas ar kolonnām, tipiem un atslēgām sānjoslai "Tabulas". Tikai shēma public.
 export const SQL_SCHEMA_QUERY = `
@@ -36,6 +39,16 @@ export type SqlColumn = { name: string; type: string; pk: boolean; fk: string | 
 export type SqlSchema = { tables: { name: string; columns: SqlColumn[] }[]; functions: string[] };
 export type SqlTable = { columns: string[]; rows: string[][]; total: number; ms: number };
 
+// Imports: psql komandas (\restrict, \connect) PGlite nesaprot, tāpēc tās izmet. pg_dump iestata tukšu
+// search_path, tāpēc beigās "reset all", lai nākamie vaicājumi atrod tabulas bez "public.".
+export function prepareSqlImport(text: string): string {
+  const body = text
+    .split(/\r?\n/)
+    .filter((line) => !line.startsWith("\\"))
+    .join("\n");
+  return `${body}\nreset all;\n`;
+}
+
 // Darbinieka kods ir teksts (smilškastē nav moduļu), tāpēc palīgfunkcijas ir rakstītas tieši JS virknē zemāk.
 export const SQL_WORKER = String.raw`
 let db = null;
@@ -44,6 +57,7 @@ const FUNCS = __FUNCS__;
 const MAX_ROWS = __MAX_ROWS__;
 const MAX_COLUMNS = __MAX_COLUMNS__;
 const MAX_CELL = __MAX_CELL__;
+const MAX_DUMP = __MAX_DUMP__;
 const cut = (t) => (t.length > MAX_CELL ? t.slice(0, MAX_CELL) + "…" : t);
 const cell = (v) => {
   if (v === null || v === undefined) return "NULL";
@@ -81,6 +95,15 @@ self.onmessage = async (e) => {
       }
     }
     postMessage({ type: "started" });
+    // "Eksportēt .sql": pg_dump (pglite-tools, Apache-2.0) bez īpašniekiem un tiesībām, dati kā INSERT.
+    if (e.data.dump) {
+      const { pgDump } = await import("__VENDOR__pglite-tools/pg_dump.js");
+      const file = await pgDump({ pg: db, args: ["--no-owner", "--no-privileges", "--inserts"] });
+      const text = await file.text();
+      if (text.length > MAX_DUMP) throw new Error("Datubāze ir lielāka par 5 MB, to nevar eksportēt. Izdzēs liekās tabulas vai rindas.");
+      postMessage({ type: "sql", schema: await schema(), snapshot: null, dump: text });
+      return postMessage({ type: "done", ok: true });
+    }
     const code = String(e.data.code);
     if (!code.trim()) {
       postMessage({ type: "sql", schema: await schema(), snapshot: null });
@@ -115,7 +138,8 @@ self.onmessage = async (e) => {
   .replace("__FUNCS__", JSON.stringify(SQL_FUNCTIONS_QUERY))
   .replace("__MAX_ROWS__", String(SQL_MAX_ROWS))
   .replace("__MAX_COLUMNS__", String(SQL_MAX_COLUMNS))
-  .replace("__MAX_CELL__", String(SQL_MAX_CELL));
+  .replace("__MAX_CELL__", String(SQL_MAX_CELL))
+  .replace("__MAX_DUMP__", String(SQL_MAX_DUMP_CHARS));
 
 const isStrings = (v: unknown, max: number): v is string[] => Array.isArray(v) && v.length <= max && v.every((x) => typeof x === "string");
 

@@ -1277,3 +1277,17 @@ Otrā daļa ir datubāzes migrācija v35 (`20261213190000_v35_payment_customer_c
 **Attēli.**
 - 202. un 203. attēls. SQL ar divām tabulām, funkciju un rezultātu tabulu, telefonā un datorā (`atteli/202-compilo-sql-390.png`, `atteli/203-compilo-sql-1440.png`).
 - 204. un 205. attēls. Ārējās atslēgas kļūda (`atteli/204-compilo-sql-kluda-390.png`, `atteli/205-compilo-sql-kluda-1440.png`).
+
+## 39. Vaibo Compilo SQL: vēsture, ER shēma, eksports un imports
+
+**Ko tas dod lietotājam.** Sadaļā "Tabulas" ir divas pogas: "Saraksts" rāda tabulas kā līdz šim, "Shēma" rāda ER diagrammu. Diagrammā katra tabula ir kaste ar kolonnām, tipiem un atzīmēm PK un FK, un līnija ar bultu ved no ārējās atslēgas uz tabulu, uz kuru tā norāda. Sadaļa "Vēsture" glabā pēdējos 20 vaicājumus, kas izpildījās bez kļūdām. Klikšķis uz vaicājuma ieliek to redaktorā. Poga "Eksportēt .sql" lejupielādē failu `vaibo-datubaze.sql` ar visām tabulām, datiem, funkcijām un atslēgām. Poga "Importēt .sql" izpilda izvēlēto failu (līdz 2 MB) lietotāja paša datubāzē, tāpēc darbu var pārnest uz citu datoru vai iedot klasesbiedram.
+
+**Kā tas uzbūvēts.** Eksportu veido īsts `pg_dump` no bibliotēkas `@electric-sql/pglite-tools` 0.5.3 (Apache-2.0, 0,76 MB WebAssembly). Skripts `scripts/compilo-vendor.ts` to nokopē uz `public/compilo-vendor/pglite-tools/`, un SQL darbinieks to ielādē tikai pēc pogas "Eksportēt .sql". Darbinieks izsauc `pg_dump --no-owner --no-privileges --inserts` un sūta tekstu lapai (ne vairāk kā 5 MB). Lapa no teksta izveido failu pārlūkā, serverī nekas nenonāk. Imports izmet psql komandas, kas sākas ar `\`, un beigās pievieno `reset all`, jo `pg_dump` fails iestata tukšu `search_path`. Vēsture glabājas pārlūka `localStorage` atslēgā `compilo:sql-history:<lietotāja id>` (`lib/compilo/sql-history.ts`). Viesa vēsture glabājas tikai cilnes `sessionStorage`, jo skolas datoru izmanto daudzi viesi. Sveša koda gabala vaicājumi vēsturē nenonāk. Lapa lejupielādē failu tikai tad, ja lietotājs spieda "Eksportēt .sql", un statuss pasaka, ja eksports vai imports neizdevās. ER diagrammas izkārtojumu aprēķina tīra funkcija `erLayout` (`lib/compilo/er-layout.ts`): kastes divās kolonnās, ne vairāk kā 30 tabulu, SVG mērogojas līdz paneļa platumam (`components/compilo/SqlEr.tsx`). Datubāze nav mainīta.
+
+**Kuru prasību tas izpilda.** BACKLOG punkts 32, otrā daļa: "Vēsture" ar iepriekšējiem vaicājumiem, "Eksportēt .sql", "Importēt .sql" un ER shēmas skats no tabulām un ārējām atslēgām. Klienta kartītes TL-E0EBB431 prasība par rezerves kopijām: lietotājs var lejupielādēt savas datubāzes kopiju.
+
+**Kādi testi to pārbauda.** `e2e/compilo-sql.spec.ts` otrais tests izveido 2 tabulas ar ārējo atslēgu, redz vaicājumu vēsturē, ieslēdz "Shēma" un redz "2 tabulas, 1 saite", eksportē failu un pārbauda `CREATE TABLE` un `INSERT`, atiestata datubāzi, importē to pašu failu, redz statusu "vaibo-datubaze.sql importēts." un ar `join` atrod datus. Vienībtesti `lib/compilo/sql-history.test.ts` (4) pārbauda vēstures secību, dublikātus, 20 ierakstu robežu un importa sagatavošanu. `lib/compilo/er-layout.test.ts` (5) pārbauda kastu izvietojumu, saites un 30 tabulu robežu.
+
+**Attēli.**
+- 206. un 207. attēls. ER shēma telefonā un datorā (`atteli/206-compilo-sql-shema-390.png`, `atteli/207-compilo-sql-shema-1440.png`).
+- 208. un 209. attēls. Vēsture un pogas "Eksportēt .sql" un "Importēt .sql" (`atteli/208-compilo-sql-vesture-390.png`, `atteli/209-compilo-sql-vesture-1440.png`).

@@ -38,6 +38,7 @@ export function OutputPanel({
   preview,
   clearIcon,
   schema = null,
+  sqlTools = null,
 }: {
   lang: LanguageId;
   output: OutputLine[];
@@ -50,6 +51,8 @@ export function OutputPanel({
   preview: string | null;
   clearIcon: ReactNode;
   schema?: Schema | null;
+  // SQL vēsture zem tabulām.
+  sqlTools?: ReactNode;
 }) {
   const isHtml = lang === "html";
   const isSql = lang === "sql";
@@ -70,6 +73,7 @@ export function OutputPanel({
         </div>
       )}
       {isSql && <SqlSchema schema={schema} />}
+      {isSql && sqlTools}
       <div className="flex min-h-11 items-center gap-2 px-3 pt-2">
         <h2 className="text-sm font-semibold text-muted">{isHtml ? "Konsole" : "Izvade"}</h2>
         <span className="text-xs text-muted tabular-nums" aria-live="polite" data-state={state}>
