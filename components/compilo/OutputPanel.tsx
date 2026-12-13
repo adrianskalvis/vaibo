@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { MascotSlot } from "@/components/ui/MascotSlot";
 import { cx } from "@/lib/cx";
 import type { LanguageId } from "@/lib/compilo/languages";
-import type { OutputLine, RunState } from "@/components/compilo/useRunner";
+import type { LoadProgress, OutputLine, RunState } from "@/components/compilo/useRunner";
 
 const STATE_TEXT: Record<RunState, string> = {
   idle: "Vēl nav palaists",
@@ -14,10 +14,21 @@ const STATE_TEXT: Record<RunState, string> = {
   finished: "Gatavs",
 };
 
+// Decimālie MB, kā ziņā "104 MB" (lib/compilo/runner-clang.ts).
+const MB = 1_000_000;
+
+function stateText(state: RunState, progress: LoadProgress | null, failed: boolean): string {
+  if (state === "finished" && failed) return "Kļūda, skaties izvadi";
+  if (state !== "loading" || !progress || progress.total <= 0) return STATE_TEXT[state];
+  return `Ielādē ${Math.floor(progress.done / MB)} no ${Math.round(progress.total / MB)} MB`;
+}
+
 export function OutputPanel({
   lang,
   output,
   state,
+  progress,
+  failed,
   stdin,
   onStdin,
   onClear,
@@ -27,6 +38,8 @@ export function OutputPanel({
   lang: LanguageId;
   output: OutputLine[];
   state: RunState;
+  progress: LoadProgress | null;
+  failed: boolean;
   stdin: string;
   onStdin: (value: string) => void;
   onClear: () => void;
@@ -51,8 +64,8 @@ export function OutputPanel({
       )}
       <div className="flex min-h-11 items-center gap-2 px-3 pt-2">
         <h2 className="text-sm font-semibold text-muted">{isHtml ? "Konsole" : "Izvade"}</h2>
-        <span className="text-xs text-muted" aria-live="polite" data-state={state}>
-          {STATE_TEXT[state]}
+        <span className="text-xs text-muted tabular-nums" aria-live="polite" data-state={state}>
+          {stateText(state, progress, failed)}
         </span>
         <button
           type="button"
@@ -89,7 +102,7 @@ export function OutputPanel({
             onChange={(e) => onStdin(e.target.value)}
             rows={3}
             spellCheck={false}
-            placeholder="Katra rinda ir viena atbilde uz input(), prompt() vai fgets(STDIN)."
+            placeholder="Katra rinda ir viena atbilde uz input(), prompt(), fgets(STDIN), scanf vai cin."
             className="w-full resize-y rounded-[8px] bg-bg p-2 font-mono text-base md:text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
         </label>

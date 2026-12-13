@@ -14,7 +14,8 @@ export async function recordPaidInvoice(invoice: Stripe.Invoice, expectedUser?: 
   if (expectedUser && user !== expectedUser) return;
   const periodEnd = invoice.lines.data[0]?.period?.end;
   if (!periodEnd) throw new Error("no period end");
-  const customer = typeof invoice.customer === "string" ? invoice.customer : (invoice.customer?.id ?? "");
+  // Bez klienta sūta null: record_payment (v35) tad patur jau saglabāto klientu.
+  const customer = typeof invoice.customer === "string" ? invoice.customer : (invoice.customer?.id ?? null);
   const subscription = typeof sub.subscription === "string" ? sub.subscription : sub.subscription.id;
   const { error } = await createAdminClient().rpc("record_payment", {
     p_user: user,

@@ -640,6 +640,19 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Piezīme: `stripe listen` izdrukāja lokālo webhook atslēgu sesijas žurnālā. Tā der tikai Stripe CLI pārsūtīšanai uz `localhost`, produkcijai vajag atsevišķu galapunktu ar savu atslēgu.
 - Dokumentācija: `IZMAINAS.md` 36. nodaļa, attēli 191 līdz 195 (`ATTELI=1 npx playwright test e2e/stripe-pirkums.spec.ts`).
 
+#### Nakts 4, cikls 7 (19:29 līdz 19:50): punkts 31 C un C++, punkts 21 klienta maiņa
+- C un C++ strādā pārlūkā. Clang un LLD no `@yowasp/clang` 22.0.0-git20695-13 (ISC), ielādē no jsDelivr pēc pirmās palaišanas, 104 MB, gaita statusa rindā. Piston ceļš nav vajadzīgs.
+- Programma ir `wasm32-wasi`, un WASI daļa ir pašu rakstīta: izvade, ievade, pulkstenis, nejauši skaitļi. Failu un tīkla funkcijas atgriež 52, tāpēc `fopen` dod `NULL`.
+- Lēmums: kompilators no jsDelivr ar piespraustu versiju. `public/` mapē 104 MB nav. Smilškastes CSP atļauj tikai mapi `.../@yowasp/clang@22.0.0-git20695-13/gen/`.
+- Pēc kompilācijas kļūdas vai avārijas statuss rāda "Kļūda, skaties izvadi". Ielādes rinda pazūd, kad programma sāk darboties.
+- Migrācija v35: `record_payment` atjauno `stripe_customer_id`, NULL patur veco. `lib/stripe-sync.ts` sūta `null` tukšas virknes vietā. Uzlikta mākonī ar `db:apply`.
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs, 4 zemi. Izlaboti 3 zemi: Proxy ar `Object.hasOwn`, `schema.sql` sakrīt ar v35, komentārs par CSP. Atstāts vidējais: Clang failiem nav SHA-256 pārbaudes (SRI), jo `bundle.js` atrod wasm caur `import.meta.url`. Atstāts zemais: `..%2f` ceļš jsDelivr nav pārbaudīts.
+- Atstāts no audita: vēla vecā rēķina atkārtojums var atgriezt veco klientu un statusu `active`.
+- `dizaina-qa` 2 obligāti, abi izlaboti: statuss pēc kļūdas, ielādes rinda. Ieteikumi izlaboti: `tabular-nums`, paziņojums reizi 25 MB, "Pirmā reize ir lēnāka". Atstāts: attēliem 196 un 198 ritināšana atšķiras no 200. `tekstu-redaktors` 3 teksti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 171 no 171, `npm run db:test` 0 krītošu. E2e `compilo`, `compilo-smilskaste`, `compilo-saglabat`, `flow` 12 no 12, `stripe-pirkums` 1 no 1.
+- Dokumentācija: `IZMAINAS.md` 37. nodaļa, attēli 196 līdz 201 (`npx tsx scripts/docs/compilo-c-screens.ts`).
+- Adrianam nekas jauns nav jādara. Nākamais: punkts 32 (Compilo SQL ar PGlite). Punkts 21 gaida `npx vercel login` un Discord atslēgas.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

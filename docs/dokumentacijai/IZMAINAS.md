@@ -1246,3 +1246,20 @@ Pārējās lapas tagad: `/` 91 un 99, `/atklat` 90 un 99, balvas 89 un 100, Vaib
 - 193. attēls. Tā pati lapa telefonā (`atteli/193-vaibo-plus-ieslegts-390.png`).
 - 194. attēls. Poga "Pārvaldīt abonementu" Vaibo+ lapā telefonā (`atteli/194-vaibo-plus-parvaldit-390.png`).
 - 195. attēls. Stripe klientu portāls ar abonementu un rēķiniem (`atteli/195-stripe-portals-1440.png`).
+
+## 37. Vaibo Compilo: C un C++ pārlūkā, abonementa klienta maiņa
+
+**Ko tas dod lietotājam.** Vaibo Compilo sarakstā C un C++ vairs nav atzīmētas ar "drīz". Lietotājs, arī viesis bez konta, izvēlas C vai C++, raksta programmu un spiež "Palaist". Pirmajā reizē pārlūks ielādē kompilatoru, un statusa rindā redzams, cik megabaitu no 104 jau ielādēts. Pēc tam kompilators paliek pārlūka kešā. Programma lasa ievades lauku ar `scanf` vai `std::cin`, un izvade parādās uzreiz pa rindām. Kompilācijas kļūda rāda faila nosaukumu, rindu un kolonnu, piemēram `main.cpp:4:30: error`. Bezgalīgs cikls tiek apturēts pēc 10 sekundēm vai ar pogu "Apturēt", tāpat kā citās valodās.
+
+**Kā tas uzbūvēts.** Jauns fails `lib/compilo/runner-clang.ts` satur C un C++ darbinieku (Web Worker) smilškastē `/compilo-runner`. Darbinieks ielādē `@yowasp/clang` 22 (Clang un LLD kā WebAssembly, ISC licence) no jsDelivr piespraustas versijas mapes. Kompilators uztaisa `wasm32-wasi` programmu ar `-O1 -fno-exceptions`. Programmu palaiž tas pats darbinieks ar pašu rakstītu WASI daļu, kurā ir tikai izvade (1 un 2), ievade (0), pulkstenis, nejauši skaitļi un iziešana. Failu, mapju un tīkla funkciju nav: tās atgriež kļūdu 52 ("nav atbalstīts"), tāpēc `fopen` atgriež `NULL`. Izvades deskriptoriem nav `fd_seek` tiesību, tāpēc C bibliotēka tos uzskata par termināli un izvada katru rindu uzreiz. Smilškastes CSP (`runnerCsp` failā `lib/compilo/runner-html.ts`) papildus `/compilo-vendor/` atļauj tikai šo vienu jsDelivr mapi. C un C++ dala vienu darbinieku, lai kompilators ielādējas vienreiz. Ielādes gaitu darbinieks sūta kā ziņu `progress`, `useRunner` to saglabā reizi 5 MB, un `OutputPanel` rāda "Ielādē N no 104 MB". Pirms būves pārbaudīts: jsDelivr atdod visus failus ar `access-control-allow-origin: *` un gada kešu. `public/` mapē 104 MB netiek likti Vercel izmēra dēļ.
+
+Otrā daļa ir datubāzes migrācija v35 (`20261213190000_v35_payment_customer_core.sql`). Funkcija `record_payment` tagad atjauno `subscriptions.stripe_customer_id`, ja lietotājs nopērk jaunu abonementu ar citu Stripe klientu. Bez tā poga "Pārvaldīt abonementu" atvērtu veco klientu. Ja rēķinā klienta nav, `lib/stripe-sync.ts` sūta `null`, un funkcija patur saglabāto klientu.
+
+**Kuru prasību tas izpilda.** BACKLOG punkts 31 (Adriana lēmums 08.12. 09:20): C un C++ ar Clang kā WebAssembly pārlūkā, kompilators ielādējas tikai pēc valodas izvēles, paliek kešā, ielādes laikā rāda izmēru un gaitu. BACKLOG punkts 21 un 36. cikla drošības audita atliktā piezīme par `stripe_customer_id`.
+
+**Kādi testi to pārbauda.** `e2e/compilo.spec.ts` tests "C un C++ kompilē pārlūkā" palaiž C piemēru ar ievadi "Ilze" un C++ piemēru ar ievadi "Toms". Tas pārbauda kļūdu ar `main.cpp:3`. Tas arī pārbauda, ka `fopen("/etc/passwd")` neizdodas un bezgalīgs cikls tiek apturēts. Vienībtests `lib/compilo/compilo.test.ts` pārbauda, ka CSP `connect-src` ir tieši `/compilo-vendor/` un viena Clang mape. DB tests 229 pārbauda klienta maiņu A uz B, `NULL` klientu un dubultu maksājumu. Palaisti arī `compilo-smilskaste`, `compilo-saglabat`, `stripe-pirkums` un `flow`, kopā 13 no 13.
+
+**Attēli.**
+- 196. un 197. attēls. C kompilatora ielāde ar gaitu statusa rindā, telefonā un datorā (`atteli/196-compilo-c-ielade-390.png`, `atteli/197-compilo-c-ielade-1440.png`).
+- 198. un 199. attēls. C piemēra izvade ar ievadi "Ilze" (`atteli/198-compilo-c-390.png`, `atteli/199-compilo-c-1440.png`).
+- 200. un 201. attēls. C++ kompilācijas kļūda ar rindas numuru (`atteli/200-compilo-cpp-kluda-390.png`, `atteli/201-compilo-cpp-kluda-1440.png`).

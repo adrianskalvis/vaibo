@@ -120,9 +120,31 @@ test.describe("Vaibo Compilo", () => {
     await expect(output(page)).not.toContainText("slepens123");
   });
 
-  test("C un C++ ir sarakstā ar zīmi drīz", async ({ page }) => {
+  test("C un C++ kompilē pārlūkā, rāda kļūdas rindu un aptur bezgalīgu ciklu", async ({ page }) => {
+    // Pirmā reize ielādē 104 MB kompilatoru no jsDelivr, tāpēc garāks gaidīšanas laiks.
+    test.setTimeout(240_000);
+    await pick(page, "C");
+    await page.getByRole("textbox", { name: "Ievade" }).fill("Ilze");
+    await runAndWait(page, 180_000);
+    await expect(output(page)).toContainText("Sveiks, Ilze!");
+    await expect(output(page)).toContainText("1 + 2 + ... + 10 = 55");
+
     await pick(page, "C++");
-    await expect(page.getByText("C++ kompilators vēl tiek pieslēgts")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Palaist" })).toBeDisabled();
+    await page.getByRole("textbox", { name: "Ievade" }).fill("Toms");
+    await runAndWait(page, 60_000);
+    await expect(output(page)).toContainText("Sveiks, Toms!");
+    await expect(output(page)).toContainText("Lielākais: 5");
+
+    await typeCode(page, "#include <iostream>\nint main() {\n    std::cout << navTada;\n}\n");
+    await runAndWait(page, 60_000);
+    await expect(output(page)).toContainText("main.cpp:3");
+    await expect(output(page)).toContainText("error");
+
+    // C programmai nav nevienas tīkla vai failu funkcijas: fopen neizdodas, kods turpina strādāt.
+    await pick(page, "C");
+    await typeCode(page, '#include <stdio.h>\nint main(void) {\n    FILE *f = fopen("/etc/passwd", "r");\n    printf("fails: %s\\n", f ? "atvērts" : "nav");\n    volatile int x = 0;\n    while (1) x++;\n}\n');
+    await page.getByRole("button", { name: "Palaist" }).click();
+    await expect(output(page)).toContainText("fails: nav", { timeout: 60_000 });
+    await expect(output(page)).toContainText("ilgāk par 10 sekundēm", { timeout: 20_000 });
   });
 });

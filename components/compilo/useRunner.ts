@@ -6,16 +6,29 @@ import type { LanguageId } from "@/lib/compilo/languages";
 
 export type OutputLine = { stream: "stdout" | "stderr" | "info"; text: string };
 export type RunState = "idle" | "loading" | "running" | "finished";
+export type LoadProgress = { done: number; total: number };
 
 type RunnerMessage =
   | { type: "ready" }
   | { type: "loading"; id: number; what: string }
+  | { type: "progress"; id: number; done: number; total: number }
   | { type: "started"; id: number }
   | { type: "out"; id: number; stream: "stdout" | "stderr"; text: string }
   | { type: "exit"; id: number; ok: boolean }
   | { type: "done" | "timeout" | "stopped"; id: number };
 
 const MAX_OUTPUT_CHARS = 200_000;
+// Ekrāna lasītājs dzird ielādes gaitu reizi 25 MB (104 MB kompilatoram tie ir 4 paziņojumi).
+const PROGRESS_STEP = 25_000_000;
+
+// Ielādes rinda vajadzīga tikai ielādes laikā. Pēc tās izvadē paliek tikai programmas teksts.
+function withoutText(lines: OutputLine[], text: string): OutputLine[] {
+  return lines.flatMap((line) => {
+    if (line.stream !== "info" || !line.text.startsWith(text)) return [line];
+    const rest = line.text.slice(text.length);
+    return rest ? [{ stream: line.stream, text: rest }] : [];
+  });
+}
 const FLUSH_MS = 50;
 
 function mergeLines(prev: OutputLine[], lines: OutputLine[]): OutputLine[] {
@@ -31,6 +44,11 @@ function mergeLines(prev: OutputLine[], lines: OutputLine[]): OutputLine[] {
 export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
   const [output, setOutput] = useState<OutputLine[]>([]);
   const [state, setState] = useState<RunState>("idle");
+  // C un C++ kompilatora ielāde baitos (104 MB), citām valodām null.
+  const [progress, setProgress] = useState<LoadProgress | null>(null);
+  // Programma beidzās ar kļūdu, kompilācija neizdevās vai pārsniegts laiks.
+  const [failed, setFailed] = useState(false);
+  const loadingText = useRef<string | null>(null);
   const runId = useRef(0);
   const size = useRef(0);
   // Smilškaste var vēl ielādēties (piemēram, pēc pogas "Palaist" čatā). Līdz tam palaišana gaida rindā.
@@ -79,6 +97,14 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
     [flush],
   );
 
+  const dropLoadingLine = useCallback(() => {
+    const text = loadingText.current;
+    if (!text) return;
+    loadingText.current = null;
+    batch.current = withoutText(batch.current, text);
+    setOutput((prev) => withoutText(prev, text));
+  }, []);
+
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (!frameRef.current || event.source !== frameRef.current.contentWindow) return;
@@ -88,12 +114,28 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
       if (msg.id !== runId.current) return;
       if (msg.type === "loading") {
         setState("loading");
-        append({ stream: "info", text: `Ielādē ${msg.what}. Pirmā reize aizņem dažas sekundes.\n` });
-      } else if (msg.type === "started") setState("running");
-      else if (msg.type === "out") append({ stream: msg.stream === "stderr" ? "stderr" : "stdout", text: String(msg.text) });
-      else if (msg.type === "exit") setState("finished");
-      else if (msg.type === "timeout") {
+        loadingText.current = `Ielādē ${msg.what}. Pirmā reize ir lēnāka.\n`;
+        append({ stream: "info", text: loadingText.current });
+      } else if (msg.type === "progress") {
+        setProgress((prev) =>
+          msg.done >= msg.total
+            ? null
+            : prev && Math.floor(prev.done / PROGRESS_STEP) === Math.floor(msg.done / PROGRESS_STEP)
+              ? prev
+              : { done: msg.done, total: msg.total },
+        );
+      } else if (msg.type === "started") {
+        setProgress(null);
+        dropLoadingLine();
+        setState("running");
+      } else if (msg.type === "out") append({ stream: msg.stream === "stderr" ? "stderr" : "stdout", text: String(msg.text) });
+      else if (msg.type === "exit") {
+        dropLoadingLine();
+        setFailed(!msg.ok);
+        setState("finished");
+      } else if (msg.type === "timeout") {
         append({ stream: "stderr", text: "Apturēts: programma darbojās ilgāk par 10 sekundēm.\n" });
+        setFailed(true);
         setState("finished");
       } else if (msg.type === "stopped") {
         append({ stream: "info", text: "Apturēts.\n" });
@@ -104,7 +146,7 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
     // Ja smilškaste ielādējās pirms React, tā atbild uz "ping" ar "ready".
     frameRef.current?.contentWindow?.postMessage({ type: "ping" }, "*");
     return () => window.removeEventListener("message", onMessage);
-  }, [frameRef, append, onFrameLoad]);
+  }, [frameRef, append, onFrameLoad, dropLoadingLine]);
 
   const run = useCallback(
     (lang: LanguageId, code: string, stdin: string) => {
@@ -112,6 +154,9 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
       size.current = 0;
       batch.current = [];
       setOutput([]);
+      setProgress(null);
+      setFailed(false);
+      loadingText.current = null;
       setState("loading");
       post({ type: "run", id: runId.current, lang, code, stdin });
     },
@@ -133,5 +178,5 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
     setOutput([]);
   }, []);
 
-  return { output, state, run, stop, clear, append, setState, onFrameLoad };
+  return { output, state, progress, failed, run, stop, clear, append, setState, onFrameLoad };
 }

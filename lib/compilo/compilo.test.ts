@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { findLanguage, languageFromFence, previewDocument, PREVIEW_CSP, LANGUAGES } from "./languages";
 import { parseHandoff } from "./handoff";
 import { runnerCsp, runnerHtml } from "./runner-html";
+import { CLANG_BASE } from "./runner-clang";
 
 test("koda bloka valoda kļūst par Compilo valodu", () => {
   assert.equal(languageFromFence("py"), "python");
@@ -12,10 +13,10 @@ test("koda bloka valoda kļūst par Compilo valodu", () => {
   assert.equal(languageFromFence(null), null);
 });
 
-test("katrai valodai ir sākuma piemērs, C un C++ vēl nav gatavas", () => {
+test("katrai valodai ir sākuma piemērs, visas 6 ir gatavas", () => {
   assert.equal(LANGUAGES.length, 6);
   for (const l of LANGUAGES) assert.ok(l.example.length > 20, l.id);
-  assert.equal(findLanguage("c")?.ready, false);
+  assert.ok(LANGUAGES.every((l) => l.ready));
   assert.equal(findLanguage("python")?.ready, true);
   assert.equal(findLanguage("java"), null);
 });
@@ -40,9 +41,19 @@ test("smilškastes CSP atļauj tīklu tikai uz /compilo-vendor/", () => {
   const base = "https://vaibo.lv/compilo-vendor/";
   const csp = runnerCsp(base);
   assert.match(csp, /default-src 'none'/);
-  assert.match(csp, new RegExp(`connect-src ${base.replaceAll("/", "\\/")}(;|$)`));
+  assert.match(csp, new RegExp(`connect-src ${base.replaceAll("/", "\\/")} ${CLANG_BASE.replaceAll("/", "\\/").replaceAll(".", "\\.")}(;|$)`));
   assert.match(csp, /frame-ancestors 'self'/);
   const html = runnerHtml(base);
   assert.ok(html.includes(JSON.stringify(base)));
   assert.ok(!html.includes("__VENDOR_BASE__") && !html.includes("__TIMEOUT__"));
+});
+
+test("C un C++: CSP atļauj tikai vienas Clang versijas mapi, darbinieks ir abām valodām", () => {
+  const csp = runnerCsp("https://vaibo.lv/compilo-vendor/");
+  const connect = csp.split("; ").find((d) => d.startsWith("connect-src")) ?? "";
+  assert.equal(connect, `connect-src https://vaibo.lv/compilo-vendor/ ${CLANG_BASE}`);
+  assert.match(CLANG_BASE, /^https:\/\/cdn\.jsdelivr\.net\/npm\/@yowasp\/clang@\d+\.[^/]+\/gen\/$/);
+  const html = runnerHtml("https://vaibo.lv/compilo-vendor/");
+  assert.ok(!html.includes("__CLANG__") && !html.includes("__SIZE__"));
+  assert.ok(html.includes("c: \"") && html.includes("cpp: \""));
 });

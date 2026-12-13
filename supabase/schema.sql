@@ -256,9 +256,12 @@ begin
   on conflict (stripe_id) do nothing;          -- dubults webhook neko nemaina
 
   insert into subscriptions (user_id, stripe_customer_id, stripe_subscription_id, status, current_period_end)
-  values (p_user, p_customer, p_subscription, 'active', p_period_end)
+  values (p_user,
+          coalesce(p_customer, (select s.stripe_customer_id from subscriptions s where s.user_id = p_user)),  -- v35
+          p_subscription, 'active', p_period_end)
   on conflict (user_id) do update
     set status = 'active',
+        stripe_customer_id = coalesce(excluded.stripe_customer_id, subscriptions.stripe_customer_id),  -- v35
         stripe_subscription_id = excluded.stripe_subscription_id,
         current_period_end = greatest(subscriptions.current_period_end, excluded.current_period_end),
         updated_at = now();

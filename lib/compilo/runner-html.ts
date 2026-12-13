@@ -1,7 +1,9 @@
 // Vaibo Compilo smilškaste (BACKLOG 31). Lapa /compilo-runner dzīvo iframe ar sandbox="allow-scripts"
 // bez allow-same-origin, tātad tai ir tukša izcelsme: nav sīkdatņu, nav localStorage, nav piekļuves vecāka DOM.
-// Kods izpildās Web Worker iekšā, ko var apturēt ar terminate(). CSP aizliedz tīklu, izņemot /compilo-vendor/.
+// Kods izpildās Web Worker iekšā, ko var apturēt ar terminate(). CSP aizliedz tīklu, izņemot /compilo-vendor/
+// un vienas @yowasp/clang versijas mapi jsDelivr (C un C++ kompilators).
 import { RUN_TIMEOUT_MS } from "@/lib/compilo/languages";
+import { CLANG_BASE, CLANG_WORKER } from "@/lib/compilo/runner-clang";
 
 const JS_WORKER = String.raw`
 let input = [];
@@ -100,9 +102,9 @@ self.onmessage = async (e) => {
 const RUNNER_SCRIPT = String.raw`
 const TIMEOUT = __TIMEOUT__;
 const VENDOR_BASE = __VENDOR_BASE__;
-const SOURCES = { javascript: __JS__, python: __PY__, php: __PHP__ };
+const SOURCES = { javascript: __JS__, python: __PY__, php: __PHP__, c: __CLANG__, cpp: __CLANG__ };
 // Klasiski darbinieki: modulis no blob: tukšā izcelsmē Chrome neielādējas. Pyodide un PHP nāk ar import().
-const MODULE = { javascript: false, python: false, php: false };
+const MODULE = {};
 const pool = {};
 let current = null;
 const send = (msg) => parent.postMessage(msg, "*");
@@ -114,9 +116,9 @@ function spawn(lang) {
 function finish(reason) {
   if (!current) return;
   clearTimeout(current.timer);
-  const { id, lang, worker } = current;
+  const { id, key, worker } = current;
   current = null;
-  if (reason !== "done") { worker.terminate(); delete pool[lang]; }
+  if (reason !== "done") { worker.terminate(); delete pool[key]; }
   if (reason !== "quiet") send({ type: reason === "done" ? "done" : reason, id });
 }
 function run(msg) {
@@ -125,14 +127,17 @@ function run(msg) {
   if (!SOURCES[lang]) return send({ type: "out", id: msg.id, stream: "stderr", text: "Šī valoda vēl nestrādā.\n" });
   // JavaScript katru reizi dabū jaunu darbinieku, lai iepriekšējie taimeri neturpinātos.
   if (lang === "javascript" && pool[lang]) { pool[lang].terminate(); delete pool[lang]; }
-  const worker = pool[lang] || (pool[lang] = spawn(lang));
-  current = { id: msg.id, lang, worker, timer: 0, finished: false };
+  // C un C++ dala vienu darbinieku un vienu ielādētu kompilatoru.
+  const key = lang === "cpp" ? "c" : lang;
+  const worker = pool[key] || (pool[key] = spawn(lang));
+  current = { id: msg.id, key, worker, timer: 0, finished: false };
   const startClock = () => { clearTimeout(current.timer); current.timer = setTimeout(() => finish(current.finished ? "quiet" : "timeout"), TIMEOUT); };
   worker.onmessage = (e) => {
     if (!current || current.worker !== worker) return;
     const data = e.data || {};
     if (data.type === "started") { startClock(); send({ type: "started", id: msg.id }); }
     else if (data.type === "loading") send({ type: "loading", id: msg.id, what: data.what });
+    else if (data.type === "progress") send({ type: "progress", id: msg.id, done: Number(data.done) || 0, total: Number(data.total) || 0 });
     else if (data.type === "out") send({ type: "out", id: msg.id, stream: data.stream, text: String(data.text) });
     else if (data.type === "done") {
       send({ type: "exit", id: msg.id, ok: !!data.ok });
@@ -146,7 +151,7 @@ function run(msg) {
     send({ type: "exit", id: msg.id, ok: false });
     finish("quiet");
   };
-  worker.postMessage({ code: String(msg.code), stdin: String(msg.stdin || "") });
+  worker.postMessage({ lang, code: String(msg.code), stdin: String(msg.stdin || "") });
 }
 window.addEventListener("message", (e) => {
   if (e.source !== parent) return;
@@ -163,6 +168,7 @@ export function runnerScript(vendorBase: string): string {
     .replace("__JS__", JSON.stringify(JS_WORKER))
     .replace("__PY__", JSON.stringify(PY_WORKER))
     .replace("__PHP__", JSON.stringify(PHP_WORKER))
+    .replaceAll("__CLANG__", () => JSON.stringify(CLANG_WORKER))
     .replace("__VENDOR_BASE__", JSON.stringify(vendorBase));
 }
 
@@ -170,15 +176,16 @@ export function runnerHtml(vendorBase: string): string {
   return `<!doctype html><html lang="lv"><head><meta charset="utf-8"><title>Compilo smilškaste</title></head><body><script>${runnerScript(vendorBase)}</script></body></html>`;
 }
 
-// Tīkls aizliegts: connect-src un script-src atļauj tikai Pyodide un PHP failus no šīs pašas vietnes.
+// Tīkls aizliegts: connect-src un script-src atļauj tikai Pyodide un PHP failus no šīs pašas vietnes
+// un vienas Clang versijas mapi jsDelivr. C programma pati tīklu neredz, tai ir tikai WASI izvade un ievade.
 export function runnerCsp(vendorBase: string): string {
   return [
     "default-src 'none'",
     // Arī tieši atvērta lapa paliek tukšā izcelsmē, ne tikai iframe ar sandbox atribūtu.
     "sandbox allow-scripts",
-    `script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: ${vendorBase}`,
+    `script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: ${vendorBase} ${CLANG_BASE}`,
     "worker-src blob:",
-    `connect-src ${vendorBase}`,
+    `connect-src ${vendorBase} ${CLANG_BASE}`,
     "frame-ancestors 'self'",
     "base-uri 'none'",
     "form-action 'none'",

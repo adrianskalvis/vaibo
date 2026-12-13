@@ -211,6 +211,8 @@ export function Compilo({ signedIn, initial, initialLanguage }: Props) {
         lang={lang}
         output={runner.output}
         state={runner.state}
+        progress={runner.progress}
+        failed={runner.failed}
         stdin={stdin}
         onStdin={setStdin}
         onClear={runner.clear}

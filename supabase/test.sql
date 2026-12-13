@@ -5003,3 +5003,39 @@ from pg_proc
 where pronamespace = 'public'::regnamespace
   and proname in ('vaibo_club_leader_word', 'vaibo_club_ban_rate_check', 'vaibo_club_ban')
   and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');
+
+\echo '229. v35 record_payment: pirmais maksājums klients A; otrs ar B nomaina uz B; NULL klients atstāj B; dubults stripe_id neko nemaina; tiesības pēc create or replace tikai service_role; search_path ar pg_temp'
+begin;
+insert into profiles (id, username) values ('35000000-0000-0000-0000-000000000001', 'v35_buyer');
+create temp table r229 (label text, customer text, sub text, payments bigint, period_end timestamptz);
+create function pg_temp.v35_snap(p_label text) returns void language sql as $$
+  insert into r229
+  select p_label, s.stripe_customer_id, s.stripe_subscription_id,
+         (select count(*) from payments where user_id = '35000000-0000-0000-0000-000000000001'), s.current_period_end
+  from subscriptions s where s.user_id = '35000000-0000-0000-0000-000000000001'
+$$;
+select record_payment('35000000-0000-0000-0000-000000000001', 'pi_v35_1', 399, 'cus_v35_A', 'sub_v35_1', '2030-01-01');
+select pg_temp.v35_snap('a_first');
+select record_payment('35000000-0000-0000-0000-000000000001', 'pi_v35_2', 399, 'cus_v35_B', 'sub_v35_2', '2030-02-01');
+select pg_temp.v35_snap('b_new_customer');
+select record_payment('35000000-0000-0000-0000-000000000001', 'pi_v35_3', 399, null, 'sub_v35_2', '2030-03-01');
+select pg_temp.v35_snap('c_null_customer');
+select record_payment('35000000-0000-0000-0000-000000000001', 'pi_v35_3', 399, null, 'sub_v35_2', '2030-03-01');
+select pg_temp.v35_snap('d_duplicate');
+select string_agg(label || '=' || customer || '/' || sub || '/' || payments, ' | ' order by label) as states from r229;
+select (select array_agg(customer order by label) from r229) = array['cus_v35_A', 'cus_v35_B', 'cus_v35_B', 'cus_v35_B'] as customers_ok,
+       (select array_agg(payments order by label) from r229) = array[1, 2, 3, 3]::bigint[] as payments_ok,
+       (select row(customer, sub, payments, period_end) from r229 where label = 'c_null_customer')
+         = (select row(customer, sub, payments, period_end) from r229 where label = 'd_duplicate') as duplicate_unchanged_ok;
+rollback;
+begin;
+revoke execute on function record_payment(uuid, text, integer, text, text, timestamptz) from public, anon, authenticated;
+grant execute on function record_payment(uuid, text, integer, text, text, timestamptz) to service_role;
+\ir migrations/20261213190000_v35_payment_customer_core.sql
+select has_function_privilege('service_role', 'record_payment(uuid, text, integer, text, text, timestamptz)', 'execute')
+   and not has_function_privilege('anon', 'record_payment(uuid, text, integer, text, text, timestamptz)', 'execute')
+   and not has_function_privilege('authenticated', 'record_payment(uuid, text, integer, text, text, timestamptz)', 'execute') as grants_kept_ok,
+       exists (select 1 from pg_proc, unnest(proconfig) c
+               where oid = 'record_payment(uuid, text, integer, text, text, timestamptz)'::regprocedure
+                 and c like 'search_path=%pg_temp%') as search_path_pg_temp_ok;
+rollback;

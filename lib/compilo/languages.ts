@@ -1,4 +1,4 @@
-// Vaibo Compilo valodas un sākuma piemēri (BACKLOG 31). C un C++ nāk nākamajā ciklā (Clang WASM vai Piston).
+// Vaibo Compilo valodas un sākuma piemēri (BACKLOG 31). C un C++ kompilē Clang pārlūkā (lib/compilo/runner-clang.ts).
 
 export const RUN_TIMEOUT_MS = 10_000;
 export const MAX_CODE_CHARS = 100_000;
@@ -94,11 +94,18 @@ echo "Lielākais: " . max($skaitli) . "\\n";
     name: "C",
     file: "main.c",
     highlight: "c",
-    ready: false,
+    ready: true,
     example: `#include <stdio.h>
 
 int main(void) {
-    printf("Sveiks, Vaibo!\\n");
+    // scanf nolasa vienu vārdu no ievades lauka
+    char vards[64] = "draugs";
+    scanf("%63s", vards);
+    printf("Sveiks, %s!\\n", vards);
+
+    int summa = 0;
+    for (int i = 1; i <= 10; i++) summa += i;
+    printf("1 + 2 + ... + 10 = %d\\n", summa);
     return 0;
 }
 `,
@@ -108,11 +115,21 @@ int main(void) {
     name: "C++",
     file: "main.cpp",
     highlight: "cpp",
-    ready: false,
+    ready: true,
     example: `#include <iostream>
+#include <string>
+#include <vector>
 
 int main() {
-    std::cout << "Sveiks, Vaibo!" << std::endl;
+    // std::cin nolasa vienu vārdu no ievades lauka
+    std::string vards = "draugs";
+    std::cin >> vards;
+    std::cout << "Sveiks, " << vards << "!" << std::endl;
+
+    std::vector<int> skaitli = {3, 1, 4, 1, 5};
+    int lielakais = 0;
+    for (int n : skaitli) if (n > lielakais) lielakais = n;
+    std::cout << "Lielākais: " << lielakais << std::endl;
     return 0;
 }
 `,
