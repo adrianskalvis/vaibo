@@ -1,6 +1,7 @@
 import "server-only";
 import { getSession } from "@/lib/data/me";
 import { findLanguage } from "@/lib/compilo/languages";
+import { parseSqlStatus, type SqlStatus } from "@/lib/compilo/sql-status";
 
 // Vaibo Compilo koda gabali (BACKLOG 31). RLS: savus redz autors, kopīgotos (is_shared) redz jebkurš.
 
@@ -63,4 +64,49 @@ export async function getMySnippets(): Promise<SnippetListItem[]> {
     return [];
   }
   return (data ?? []).map((r) => ({ id: r.id, title: r.title, language: r.language, isShared: r.is_shared, updatedAt: r.updated_at }));
+}
+
+// Compilo SQL klasē (BACKLOG 32, migrācija v39). Skolēns ir klases biedrs, kas nav skolotājs.
+export async function isClassStudent(): Promise<boolean> {
+  const { sb, user } = await getSession();
+  if (!user) return false;
+  const { count, error } = await sb
+    .from("club_members")
+    .select("club_id, clubs!inner(kind)", { count: "exact", head: true })
+    .eq("user_id", user.id)
+    .neq("role", "admin")
+    .eq("clubs.kind", "class");
+  if (error) {
+    console.error("isClassStudent", error.code, error.message);
+    return false;
+  }
+  return (count ?? 0) > 0;
+}
+
+export type StudentSql = {
+  userId: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  status: SqlStatus;
+  updatedAt: string | null;
+};
+
+// Tikai klases skolotājiem un globālajiem administratoriem. Citiem datubāze atbild ar 42501, tad null.
+export async function getClassSqlStatus(clubId: string): Promise<StudentSql[] | null> {
+  const { sb } = await getSession();
+  const { data, error } = await sb.rpc("rpc_class_sql_status", { p_club: clubId });
+  if (error) {
+    if (error.code !== "42501") console.error("getClassSqlStatus", error.code, error.message);
+    return null;
+  }
+  type Row = { user_id: string; username: string; display_name: string | null; avatar_url: string | null; tables: unknown; queries: unknown; updated_at: string | null };
+  return ((data ?? []) as Row[]).map((r) => ({
+    userId: r.user_id,
+    username: r.username,
+    displayName: r.display_name,
+    avatarUrl: r.avatar_url,
+    status: parseSqlStatus(r.tables, r.queries),
+    updatedAt: r.updated_at,
+  }));
 }

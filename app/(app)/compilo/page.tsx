@@ -3,7 +3,7 @@ import { Code } from "@phosphor-icons/react/dist/ssr";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Compilo } from "@/components/compilo/Compilo";
 import { findLanguage } from "@/lib/compilo/languages";
-import { getSnippet } from "@/lib/data/compilo";
+import { getSnippet, isClassStudent } from "@/lib/data/compilo";
 import { getMe } from "@/lib/data/me";
 
 export const metadata: Metadata = { title: "Vaibo Compilo" };
@@ -13,7 +13,7 @@ export default async function CompiloPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const k = typeof params.k === "string" ? params.k : null;
   const valoda = typeof params.valoda === "string" ? params.valoda : null;
-  const [me, snippet] = await Promise.all([getMe(), k ? getSnippet(k) : Promise.resolve(null)]);
+  const [me, snippet, inClass] = await Promise.all([getMe(), k ? getSnippet(k) : Promise.resolve(null), isClassStudent()]);
   const initialLanguage = findLanguage(valoda)?.id ?? null;
   return (
     <>
@@ -23,7 +23,7 @@ export default async function CompiloPage({ searchParams }: { searchParams: Prom
           Šo kodu nevar atvērt. Tas ir izdzēsts vai nav kopīgots.
         </p>
       )}
-      <Compilo key={snippet?.id ?? initialLanguage ?? "new"} signedIn={!!me} owner={me?.id ?? "viesis"} initial={snippet} initialLanguage={initialLanguage} />
+      <Compilo key={snippet?.id ?? initialLanguage ?? "new"} signedIn={!!me} owner={me?.id ?? "viesis"} initial={snippet} initialLanguage={initialLanguage} inClass={inClass} />
     </>
   );
 }

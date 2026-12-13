@@ -42,7 +42,9 @@ interface ChannelListProps {
 // Grupas kanāli: #čats, forums, pasākumi, projekti. Aktīvais ir grupas krāsā.
 export function ChannelList({ clubSlug, channels, forumHref, onNavigate, canManage = false }: ChannelListProps) {
   const pathname = usePathname();
-  const active = pathname.split("/")[3];
+  // Skolēnu SQL darbi (/g/<klase>/sql) pieder pie kanāla "uzdevumi".
+  const segment = pathname.split("/")[3];
+  const active = segment === "sql" ? "uzdevumi" : segment;
   return (
     <ul className="space-y-0.5">
       {[...channelItems(channels, forumHref), ...(canManage ? [SETTINGS_ITEM] : [])].map((item) => {

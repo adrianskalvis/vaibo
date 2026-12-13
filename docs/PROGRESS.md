@@ -702,6 +702,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 41. nodaļa, attēli 210 un 211.
 - Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 12 (20:43 līdz 20:58): punkts 32 Compilo SQL, skolotāja skats
+- Punkts 21 joprojām gaida: `npx vercel whoami` saka "Logged out", `DISCORD_BOT_TOKEN` un `DISCORD_GUILD_ID` nav.
+- Klases skolotājs uzdevumu kanālā atver "Skolēnu SQL darbi" (`/g/<klase>/sql`): katram skolēnam tabulas ar PK un FK un pēdējie 10 vaicājumi. Skolēns Compilo SQL redz "Klases skolotāji redz tavu tabulu sarakstu un pēdējos 10 vaicājumus.".
+- Migrācija v39 (`compilo_sql_status`, `rpc_save_compilo_sql_status`, `rpc_clear_compilo_sql_status`, `rpc_class_sql_status`) un v39b (trigeris uz `club_members`, 2 s ierobežojums), abas uzliktas mākonī. DB testi 233 līdz 240.
+- Lēmums: mākonī glabājas tikai kopsavilkums (līdz 50 tabulām, 10 vaicājumiem, 64 KB). Skolotājs skolēna datubāzes failu neatver. Kopsavilkumu sūta tikai klases skolēns, sveša koda palaišana neko nesūta. Ienākot jaunā klasē, vecais kopsavilkums tiek izdzēsts.
+- `profiles` nav `display_name`, tāpēc kartīte rāda segvārdu.
+- `drosibas-audits` 0 kritisku, 0 augstu. 1 vidējs izlabots (kopsavilkums palika pēc izstāšanās, v39b). 4 zemi izlaboti: 60 KB robeža klientā, emocijzīmju griešana, 2 s ierobežojums, `key`.
+- `dizaina-qa` 3 obligāti, izlaboti 2 (aktīvais kanāls lapā `/sql`, 8 px stūri birkām) un ieteikumi (vaicājumi pārnesas, neitrāls teksts, kolonna bez tiesībām). Atstāts: gaišā režīma attēli. `tekstu-redaktors` 2 teksti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 192 no 192, `npm run db:test` 0 krītošu, e2e `compilo-sql-klase`, `compilo-sql`, `flow` 7 no 7.
+- Dokumentācija: `IZMAINAS.md` 42. nodaļa, attēli 212 un 213. Demo kopsavilkumi ir `npm run demo:class`, mākonī nav palaists.
+- Adrianam nekas jauns nav jādara. Nākamais: SQL uzdevumi ar automātisku pārbaudi.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

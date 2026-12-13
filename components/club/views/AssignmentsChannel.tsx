@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AssignmentCard } from "@/components/assignments/AssignmentCard";
 import { AssignmentForm } from "@/components/assignments/AssignmentForm";
 import { RemindersBar } from "@/components/assignments/RemindersBar";
@@ -57,7 +58,14 @@ export async function AssignmentsChannel({
             {students.length} {plural(students.length, "skolēns", "skolēni")} klasē. Iesniegtos darbus redz tikai skolotāji.
           </p>
         )}
-        {mode === "teacher" && <AssignmentForm clubId={club.id} slug={club.slug} />}
+        {mode !== "student" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={`/g/${club.slug}/sql`} className="inline-flex min-h-11 items-center rounded-[12px] px-3 text-sm font-semibold text-accent-ink hover:bg-raised md:min-h-9">
+              Skolēnu SQL darbi
+            </Link>
+            {mode === "teacher" && <AssignmentForm clubId={club.id} slug={club.slug} />}
+          </div>
+        )}
       </div>
 
       {assignments.length === 0 ? (

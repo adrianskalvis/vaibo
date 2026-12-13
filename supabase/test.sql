@@ -5096,3 +5096,265 @@ select (select row(s.stripe_customer_id, s.current_period_end, p.plus_until)
          = (select row(stripe_customer_id, current_period_end, plus_until) from r232)
    and (select count(*) from payments where stripe_id = 'in_v37_dup') = 1 as duplicate_stripe_id_noop_ok;
 rollback;
+
+-- ============================================================
+-- v39 (punkts 32): Compilo SQL statuss klases skolotājam (supabase/migrations/20261213220000_v39_compilo_sql_status_core.sql un _rls.sql)
+-- ============================================================
+-- t skolotājs klasē C (izveidotājs, tātad admin), s1 un s2 skolēni C, ga2 parastas grupas G administrators, ga globālais.
+create or replace function pg_temp.v39(p text) returns uuid
+language sql immutable as $$
+  select (case p
+    when 't'   then '00000000-0000-0000-0000-0000000039a1'
+    when 's1'  then '00000000-0000-0000-0000-0000000039b1'
+    when 's2'  then '00000000-0000-0000-0000-0000000039b2'
+    when 'ga2' then '00000000-0000-0000-0000-0000000039c1'
+    when 'ga'  then '00000000-0000-0000-0000-000000000001'
+    when 'C'   then '39000000-0000-0000-0000-0000000000c1'
+    when 'G'   then '39000000-0000-0000-0000-0000000000c2'
+  end)::uuid
+$$;
+
+create or replace function pg_temp.v39_as(p text) returns void
+language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce(pg_temp.v39(p)::text, ''), true)
+$$;
+
+create or replace function pg_temp.v39_fixture() returns void
+language plpgsql as $$
+begin
+  insert into profiles (id, username) values
+    (pg_temp.v39('t'), 'v39_skolotajs'), (pg_temp.v39('s1'), 'v39_a_skolens'),
+    (pg_temp.v39('s2'), 'v39_b_skolens'), (pg_temp.v39('ga2'), 'v39_grupas_admins');
+  insert into clubs (id, slug, name, kind, created_by) values
+    (pg_temp.v39('C'), 'v39-klase', 'V39 klase', 'class', pg_temp.v39('t')),
+    (pg_temp.v39('G'), 'v39-grupa', 'V39 grupa', 'group', pg_temp.v39('ga2'));
+  insert into club_members (club_id, user_id, role) values
+    (pg_temp.v39('C'), pg_temp.v39('s1'), 'member'), (pg_temp.v39('C'), pg_temp.v39('s2'), 'member'),
+    (pg_temp.v39('G'), pg_temp.v39('s1'), 'member');
+end $$;
+
+create or replace function pg_temp.v39_tables(p_count integer) returns jsonb
+language sql immutable as $$
+  select coalesce(jsonb_agg(jsonb_build_object('name', 't' || i, 'columns', jsonb_build_array(
+           jsonb_build_object('name', 'id', 'type', 'integer', 'pk', true, 'fk', null)))), '[]')
+  from generate_series(1, p_count) i
+$$;
+
+\echo '233. v39 vaibo_class_sql_status: skolotājs redz 2 skolēnus ar tabulām (bez sevis, pēc vārda); globālais redz 2; skolēns, parastas grupas admins savā grupā un klasē, bez lietotāja 42501'
+begin;
+select pg_temp.v39_fixture();
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'),
+  '[{"name":"skoleni","columns":[{"name":"id","type":"integer","pk":true,"fk":null}]},
+    {"name":"atzimes","columns":[{"name":"skolens_id","type":"integer","pk":false,"fk":"skoleni.id"}]}]',
+  '["select * from skoleni"]');
+select vaibo_save_compilo_sql_status(pg_temp.v39('s2'), pg_temp.v39_tables(1), '[]');
+create temp table r233 (label text, state text);
+insert into r233 values
+  ('a_student', pg_temp.try_msg(format('select vaibo_class_sql_status(%L, %L)', pg_temp.v39('C'), pg_temp.v39('s1')))),
+  ('b_group_admin_group', pg_temp.try_msg(format('select vaibo_class_sql_status(%L, %L)', pg_temp.v39('G'), pg_temp.v39('ga2')))),
+  ('c_group_admin_class', pg_temp.try_msg(format('select vaibo_class_sql_status(%L, %L)', pg_temp.v39('C'), pg_temp.v39('ga2')))),
+  ('d_no_user', pg_temp.try_msg(format('select vaibo_class_sql_status(%L, null)', pg_temp.v39('C')))),
+  ('e_global_group', pg_temp.try_msg(format('select vaibo_class_sql_status(%L, %L)', pg_temp.v39('G'), pg_temp.v39('ga'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r233;
+select (select array_agg(distinct state) from r233) = array['42501 Skolēnu SQL darbus redz tikai klases skolotāji.'] as denied_ok,
+       (select array_agg(username order by username) from vaibo_class_sql_status(pg_temp.v39('C'), pg_temp.v39('t')))
+         = array['v39_a_skolens', 'v39_b_skolens'] as teacher_sees_2_students_ok,
+       (select array_agg(jsonb_array_length(tables) order by username) from vaibo_class_sql_status(pg_temp.v39('C'), pg_temp.v39('t')))
+         = array[2, 1] as tables_ok,
+       (select queries from vaibo_class_sql_status(pg_temp.v39('C'), pg_temp.v39('t')) where username = 'v39_a_skolens')
+         = '["select * from skoleni"]'::jsonb as queries_ok,
+       (select count(*) from vaibo_class_sql_status(pg_temp.v39('C'), pg_temp.v39('ga'))) = 2 as global_sees_2_ok;
+rollback;
+
+\echo '234. v39 forma: 51 tabula, 101 kolonna, vaicājums 2001 zīme, 11 vaicājumi, tables nav masīvs, pk nav bool P0001; tiešs insert ar 51 tabulu, vaicājumu-objektu, vaicājumu 2016 zīmes un >64 KB 23514; 50 tabulas, 10 vaicājumi pa 2000 der; atkārtots saglabājums atjauno rindu'
+begin;
+select pg_temp.v39_fixture();
+create temp table r234 (label text, state text);
+insert into r234 values
+  ('a_51_tables', pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), pg_temp.v39_tables(51), '[]'))),
+  ('b_101_columns', pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'),
+     (select jsonb_build_array(jsonb_build_object('name', 't', 'columns', jsonb_agg(jsonb_build_object('name', 'c' || i, 'type', 'text', 'pk', false, 'fk', null))))
+      from generate_series(1, 101) i), '[]'))),
+  ('c_query_2001', pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), '[]', jsonb_build_array(repeat('x', 2001))))),
+  ('d_11_queries', pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), '[]',
+     (select jsonb_agg('select ' || i) from generate_series(1, 11) i)))),
+  ('e_tables_object', pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), '{"name":"t"}', '[]'))),
+  ('f_pk_text', pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'),
+     '[{"name":"t","columns":[{"name":"id","type":"int","pk":"yes","fk":null}]}]', '[]'))),
+  ('h_direct_51', pg_temp.try_sql(format('insert into compilo_sql_status (user_id, tables) values (%L, %L)', pg_temp.v39('s2'), pg_temp.v39_tables(51)))),
+  ('i_direct_query_object', pg_temp.try_sql(format('insert into compilo_sql_status (user_id, queries) values (%L, %L)', pg_temp.v39('s2'),
+     '[{"sql":"select 1"}]'))),
+  ('j_max_ok', pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), pg_temp.v39_tables(50),
+     (select jsonb_agg(repeat(chr(97 + i), 2000)) from generate_series(1, 10) i))));
+select string_agg(label || '=' || left(state, 40), ' | ' order by label) as states from r234;
+select (select count(*) from r234 where label < 'h' and state like 'P0001 SQL datubāzes aprakstu nevar saglabāt:%') = 6 as invalid_rejected_ok,
+       (select state from r234 where label = 'h_direct_51') = '23514' as direct_51_check_ok,
+       (select state from r234 where label = 'i_direct_query_object') = '23514' as direct_query_object_check_ok,
+       (select state from r234 where label = 'j_max_ok') = 'ok' as max_ok,
+       (select jsonb_array_length(tables) * 100 + jsonb_array_length(queries) from compilo_sql_status where user_id = pg_temp.v39('s1')) = 5010 as saved_ok,
+       not exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s2')) as nothing_direct_ok;
+-- v39b: saglabājums 2 s laikā neko nemaina (tests 240). Rinda tiek novecināta, lai pārbaudītu atjaunošanu.
+update compilo_sql_status set updated_at = now() - interval '3 seconds' where user_id = pg_temp.v39('s1');
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), pg_temp.v39_tables(1), '["select 1"]');
+select (select jsonb_array_length(tables) from compilo_sql_status where user_id = pg_temp.v39('s1')) = 1 as upsert_ok,
+       (select count(*) from compilo_sql_status where user_id = pg_temp.v39('s1')) = 1 as one_row_ok,
+       pg_temp.try_sql(format('insert into compilo_sql_status (user_id, queries) values (%L, %L)', pg_temp.v39('s2'),
+         (select jsonb_agg(repeat(md5(i::text), 63)) from generate_series(1, 10) i))) = '23514' as direct_query_2016_chars_ok;
+rollback;
+begin;
+select pg_temp.v39_fixture();
+-- Izmērs atsevišķi no formas: 20 tabulas pa 100 kolonnām ar 63 zīmju vārdiem un tipiem ir derīga forma, bet virs 64 KB.
+create temp table r234b as
+  select (select jsonb_agg(jsonb_build_object('name', 't' || t, 'columns',
+            (select jsonb_agg(jsonb_build_object('name', left(md5(t || 'n' || c) || md5(c || 'n' || t), 63),
+                                                 'type', left(md5(t || 't' || c) || md5(c || 't' || t), 63), 'pk', false, 'fk', null))
+             from generate_series(1, 100) c)))
+          from generate_series(1, 20) t) as tables;
+select vaibo_compilo_sql_status_ok(tables, '[]') as big_shape_valid_ok,
+       pg_column_size(tables) > 65536 as big_over_64kb_ok,
+       pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), tables, '[]'))
+         like 'P0001 SQL datubāzes aprakstu nevar saglabāt%' as big_save_rejected_ok,
+       pg_temp.try_sql(format('insert into compilo_sql_status (user_id, tables) values (%L, %L)', pg_temp.v39('s2'), tables)) = '23514' as big_direct_rejected_ok
+from r234b;
+rollback;
+
+\echo '235. v39 rls: skolēns rpc_save der, redz tikai savu rindu (s2 rinda 0), rpc_class_sql_status 42501, tiešs insert un vaibo_* 42501; skolotājs rpc redz 2; rpc_clear dzēš tikai savu; viesis rpc_save un select 42501'
+begin;
+select pg_temp.v39_fixture();
+select pg_temp.v22_supabase();
+\ir migrations/20261213220100_v39_compilo_sql_status_rls.sql
+select vaibo_save_compilo_sql_status(pg_temp.v39('s2'), pg_temp.v39_tables(3), '["select 2"]');
+create temp table r235 (label text, state text);
+grant insert, select on r235 to anon, authenticated;
+select pg_temp.v39_as('s1');
+set local role authenticated;
+insert into r235 values ('a_rpc_save', pg_temp.try_msg(format('select rpc_save_compilo_sql_status(%L, %L)', pg_temp.v39_tables(2), '["select 1"]')));
+insert into r235 select 'b_visible_rows', count(*)::text from compilo_sql_status;
+insert into r235 select 'c_other_row', count(*)::text from compilo_sql_status where user_id = pg_temp.v39('s2');
+insert into r235 values
+  ('d_rpc_class', pg_temp.try_msg(format('select rpc_class_sql_status(%L)', pg_temp.v39('C')))),
+  ('e_direct_insert', pg_temp.try_sql(format('insert into compilo_sql_status (user_id) values (%L)', pg_temp.v39('s1')))),
+  ('f_direct_update', pg_temp.try_sql(format('update compilo_sql_status set tables = %L', '[]'))),
+  ('g_core_class', pg_temp.try_sql(format('select vaibo_class_sql_status(%L, %L)', pg_temp.v39('C'), pg_temp.v39('t')))),
+  ('h_core_save', pg_temp.try_sql(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s2'), '[]', '[]'))),
+  ('i_rpc_bad_shape', pg_temp.try_msg(format('select rpc_save_compilo_sql_status(%L, %L)', pg_temp.v39_tables(51), '[]')));
+reset role;
+select pg_temp.v39_as('t');
+set local role authenticated;
+insert into r235 select 'j_teacher_rpc', count(*) filter (where tables is not null)::text from rpc_class_sql_status(pg_temp.v39('C'));
+reset role;
+select pg_temp.v39_as('s1');
+set local role authenticated;
+insert into r235 values ('k_rpc_clear', pg_temp.try_msg('select rpc_clear_compilo_sql_status()'));
+insert into r235 select 'l_own_after_clear', count(*)::text from compilo_sql_status;
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r235 values
+  ('m_anon_rpc_save', pg_temp.try_sql(format('select rpc_save_compilo_sql_status(%L, %L)', '[]', '[]'))),
+  ('n_anon_select', pg_temp.try_sql('select count(*) from compilo_sql_status')),
+  ('o_anon_rpc_class', pg_temp.try_sql(format('select rpc_class_sql_status(%L)', pg_temp.v39('C'))));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r235;
+select (select array_agg(state order by label) from r235)
+       = array['ok', '1', '0', '42501 Skolēnu SQL darbus redz tikai klases skolotāji.', '42501', '42501', '42501', '42501',
+               'P0001 SQL datubāzes aprakstu nevar saglabāt: līdz 50 tabulām, 100 kolonnām tabulā un 10 vaicājumiem līdz 2000 zīmēm.',
+               '2', 'ok', '0', '42501', '42501', '42501'] as states_ok,
+       not exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s1')) as cleared_ok,
+       (select jsonb_array_length(tables) from compilo_sql_status where user_id = pg_temp.v39('s2')) = 3 as other_row_kept_ok;
+rollback;
+
+\echo '236. v39 tiesības: RLS ieslēgts, tikai select politika; rpc_* tikai authenticated (ne anon); vaibo_* ne anon un ne authenticated; search_path ar pg_temp; dzēšot profilu rinda izzūd'
+begin;
+select pg_temp.v22_supabase();
+\ir migrations/20261213220100_v39_compilo_sql_status_rls.sql
+select relrowsecurity as rls_enabled_ok from pg_class where oid = 'compilo_sql_status'::regclass;
+select array_agg(cmd::text) = array['SELECT'] as only_select_policy_ok from pg_policies where tablename = 'compilo_sql_status';
+select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')) as rpc_grants_ok
+from unnest(array['rpc_save_compilo_sql_status(jsonb, jsonb)', 'rpc_clear_compilo_sql_status()', 'rpc_class_sql_status(uuid)']) f;
+select bool_and(not has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute')) as core_grants_ok
+from unnest(array['vaibo_compilo_sql_status_ok(jsonb, jsonb)', 'vaibo_save_compilo_sql_status(uuid, jsonb, jsonb)',
+                  'vaibo_clear_compilo_sql_status(uuid)', 'vaibo_class_sql_status(uuid, uuid)']) f;
+select not has_table_privilege('authenticated', 'compilo_sql_status', 'insert')
+   and not has_table_privilege('authenticated', 'compilo_sql_status', 'update')
+   and not has_table_privilege('authenticated', 'compilo_sql_status', 'delete')
+   and not has_table_privilege('anon', 'compilo_sql_status', 'select') as table_grants_ok;
+select count(*) = 0 as search_path_pg_temp_ok, coalesce(string_agg(proname, ', '), '') as missing
+from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('vaibo_compilo_sql_status_ok', 'vaibo_save_compilo_sql_status', 'vaibo_clear_compilo_sql_status',
+                  'vaibo_class_sql_status', 'rpc_save_compilo_sql_status', 'rpc_clear_compilo_sql_status', 'rpc_class_sql_status')
+  and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');
+select provolatile = 'i' as shape_fn_immutable_ok from pg_proc where oid = 'vaibo_compilo_sql_status_ok(jsonb, jsonb)'::regprocedure;
+select pg_temp.v39_fixture();
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), '[]', '[]');
+delete from profiles where id = pg_temp.v39('s1');
+select not exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s1')) as cascade_ok;
+rollback;
+
+-- ============================================================
+-- v39b: compilo_sql_status pēc izstāšanās un pievienošanās klasei, 2 s ierobežojums
+-- (supabase/migrations/20261213220200_v39b_compilo_sql_status_leave_core.sql)
+-- ============================================================
+-- C2 ir otra klase (skolotājs t, izveidotājs tātad admin).
+create or replace function pg_temp.v39b_class2() returns uuid
+language sql as $$
+  insert into clubs (id, slug, name, kind, created_by)
+  values ('39000000-0000-0000-0000-0000000000c3', 'v39b-klase', 'V39b klase', 'class', pg_temp.v39('t'))
+  returning id
+$$;
+
+\echo '237. v39b izstāšanās: skolēns iziet no vienīgās klases, compilo_sql_status rinda dzēsta; citu skolēnu rinda paliek'
+begin;
+select pg_temp.v39_fixture();
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), pg_temp.v39_tables(1), '["select 1"]');
+select vaibo_save_compilo_sql_status(pg_temp.v39('s2'), pg_temp.v39_tables(2), '["select 2"]');
+delete from club_members where club_id = pg_temp.v39('C') and user_id = pg_temp.v39('s2');
+select not exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s2')) as left_row_deleted_ok,
+       exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s1')) as other_row_kept_ok;
+rollback;
+
+\echo '238. v39b paliek citā klasē: s1 klasēs C un C2, iziet no C, rinda paliek; iziet no parastas grupas G, rinda paliek; kļūst par admin C2, rinda dzēsta'
+begin;
+select pg_temp.v39_fixture();
+select pg_temp.v39b_class2();
+insert into club_members (club_id, user_id, role) values ('39000000-0000-0000-0000-0000000000c3', pg_temp.v39('s1'), 'member');
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), pg_temp.v39_tables(1), '["select 1"]');
+delete from club_members where club_id = pg_temp.v39('C') and user_id = pg_temp.v39('s1');
+select exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s1')) as still_student_row_kept_ok;
+delete from club_members where club_id = pg_temp.v39('G') and user_id = pg_temp.v39('s1');
+select exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s1')) as group_leave_row_kept_ok;
+update club_members set role = 'admin' where club_id = '39000000-0000-0000-0000-0000000000c3' and user_id = pg_temp.v39('s1');
+select not exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s1')) as became_admin_row_deleted_ok;
+rollback;
+
+\echo '239. v39b pievienošanās: s1 pievienojas klasei C2 kā skolēns, rinda dzēsta; C2 skolotājs neredz vecos vaicājumus; s2 pievienojas parastai grupai G, rinda paliek'
+begin;
+select pg_temp.v39_fixture();
+select pg_temp.v39b_class2();
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), pg_temp.v39_tables(1), '["select * from vecie"]');
+select vaibo_save_compilo_sql_status(pg_temp.v39('s2'), pg_temp.v39_tables(2), '["select 2"]');
+insert into club_members (club_id, user_id, role) values ('39000000-0000-0000-0000-0000000000c3', pg_temp.v39('s1'), 'member');
+insert into club_members (club_id, user_id, role) values (pg_temp.v39('G'), pg_temp.v39('s2'), 'member');
+select not exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s1')) as join_class_row_deleted_ok,
+       (select queries from vaibo_class_sql_status('39000000-0000-0000-0000-0000000000c3', pg_temp.v39('t'))
+         where user_id = pg_temp.v39('s1')) is null as new_teacher_no_old_queries_ok,
+       exists (select 1 from compilo_sql_status where user_id = pg_temp.v39('s2')) as join_group_row_kept_ok;
+rollback;
+
+\echo '240. v39b 2 s ierobežojums: otrs saglabājums 2 s laikā rindu nemaina un nedod kļūdu; nederīga forma 2 s laikā P0001; pēc 3 s saglabājums atjauno'
+begin;
+select pg_temp.v39_fixture();
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), pg_temp.v39_tables(1), '["select 1"]');
+create temp table r240 as select updated_at from compilo_sql_status where user_id = pg_temp.v39('s1');
+select pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), pg_temp.v39_tables(3), '["select 3"]'))
+         = 'ok' as second_save_silent_ok,
+       (select jsonb_array_length(tables) from compilo_sql_status where user_id = pg_temp.v39('s1')) = 1 as tables_unchanged_ok,
+       (select queries from compilo_sql_status where user_id = pg_temp.v39('s1')) = '["select 1"]'::jsonb as queries_unchanged_ok,
+       (select s.updated_at = r.updated_at from compilo_sql_status s, r240 r where s.user_id = pg_temp.v39('s1')) as updated_at_unchanged_ok,
+       pg_temp.try_msg(format('select vaibo_save_compilo_sql_status(%L, %L, %L)', pg_temp.v39('s1'), pg_temp.v39_tables(51), '[]'))
+         like 'P0001 SQL datubāzes aprakstu nevar saglabāt%' as bad_shape_still_rejected_ok;
+update compilo_sql_status set updated_at = now() - interval '3 seconds' where user_id = pg_temp.v39('s1');
+select vaibo_save_compilo_sql_status(pg_temp.v39('s1'), pg_temp.v39_tables(3), '["select 3"]');
+select (select jsonb_array_length(tables) from compilo_sql_status where user_id = pg_temp.v39('s1')) = 3 as after_3s_saved_ok;
+rollback;

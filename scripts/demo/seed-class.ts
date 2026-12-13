@@ -1,6 +1,7 @@
 // Demo klase (BACKLOG 13): privāta klases grupa "Programmēšana 2. kurss" ar skolotāju, 9 skolēniem, 6 uzdevumiem
 // (nokavēts, rīt, pēc 3 dienām, bez termiņa, no Classroom, vakar beidzies) un iesniegumiem visos 4 statusos.
-// Viss ar is_demo. `npm run demo:reset` to izdzēš (delete_demo_data: iesniegumi, uzdevumi, grupa).
+// Viss ar is_demo. `npm run demo:reset` to izdzēš (delete_demo_data: iesniegumi, uzdevumi, grupa; SQL statusi kopā ar
+// demo profiliem, compilo_sql_status.user_id on delete cascade).
 // Atkārtota palaišana vispirms izdzēš iepriekšējo demo klasi. Atsevišķi: `npm run demo:class`.
 import type { Client } from "pg";
 
@@ -63,7 +64,33 @@ const SUBMISSIONS: readonly DemoSubmission[] = [
   { assignment: "git", student: "typescript_tija", body: "Pull request ir atvērts.", link: "https://github.com/ts-tija/portfolio/pull/1" },
 ];
 
-export type ClassCounts = { clubs: number; members: number; assignments: number; submissions: number; graded: number };
+// Compilo SQL statuss (v39): skolotāja lapā /g/<klase>/sql divi skolēni jau ir sākuši SQL uzdevumu.
+const SQL_STATUSES: readonly { student: (typeof STUDENTS)[number]; tables: unknown[]; queries: string[] }[] = [
+  { student: "sql_selga",
+    tables: [
+      { name: "skoleni", columns: [
+        { name: "id", type: "integer", pk: true, fk: null },
+        { name: "vards", type: "text", pk: false, fk: null }] },
+      { name: "atzimes", columns: [
+        { name: "id", type: "integer", pk: true, fk: null },
+        { name: "skolens_id", type: "integer", pk: false, fk: "skoleni.id" },
+        { name: "atzime", type: "integer", pk: false, fk: null }] },
+    ],
+    queries: [
+      "select s.vards, avg(a.atzime) from skoleni s left join atzimes a on a.skolens_id = s.id group by s.vards;",
+      "select s.vards, a.atzime from skoleni s inner join atzimes a on a.skolens_id = s.id;",
+    ] },
+  { student: "debug_dainis",
+    tables: [
+      { name: "skoleni", columns: [
+        { name: "id", type: "integer", pk: true, fk: null },
+        { name: "vards", type: "text", pk: false, fk: null }] },
+    ],
+    queries: ["insert into skoleni (id, vards) values (1, 'Dainis');", "create table skoleni (id integer primary key, vards text);"] },
+];
+
+export type ClassCounts = { clubs: number; members: number; assignments: number; submissions: number; graded: number;
+  sqlStatuses: number };
 
 async function userIds(db: Client, handles: readonly string[]): Promise<Map<string, string>> {
   const res = await db.query<{ id: string; username: string }>(
@@ -120,13 +147,25 @@ export async function seedClass(db: Client, now = Date.now()): Promise<ClassCoun
     );
   }
 
+  for (const st of SQL_STATUSES) {
+    await db.query(
+      `insert into compilo_sql_status (user_id, tables, queries, updated_at, is_demo)
+       values ($1, $2::jsonb, $3::jsonb, $4, true)
+       on conflict (user_id) do update
+         set tables = excluded.tables, queries = excluded.queries, updated_at = excluded.updated_at, is_demo = true`,
+      [ids.get(st.student), JSON.stringify(st.tables), JSON.stringify(st.queries), new Date(now - 2 * HOUR_MS)],
+    );
+  }
+
   const counts = await db.query<ClassCounts>(
     `select 1 as clubs,
             (select count(*)::int from club_members where club_id = $1) as members,
             (select count(*)::int from assignments where club_id = $1) as assignments,
             (select count(*)::int from assignment_submissions s join assignments a on a.id = s.assignment_id where a.club_id = $1) as submissions,
             (select count(*)::int from assignment_submissions s join assignments a on a.id = s.assignment_id
-              where a.club_id = $1 and s.graded_at is not null) as graded`,
+              where a.club_id = $1 and s.graded_at is not null) as graded,
+            (select count(*)::int from compilo_sql_status q join club_members m on m.user_id = q.user_id
+              where m.club_id = $1 and q.is_demo) as "sqlStatuses"`,
     [clubId],
   );
   return counts.rows[0];
@@ -139,7 +178,7 @@ async function main(): Promise<void> {
     await db.query("begin");
     const c = await seedClass(db);
     await db.query("commit");
-    console.log(`Demo klase: ${c.clubs} grupa, ${c.members} biedri, ${c.assignments} uzdevumi, ${c.submissions} iesniegumi (${c.graded} novērtēti)`);
+    console.log(`Demo klase: ${c.clubs} grupa, ${c.members} biedri, ${c.assignments} uzdevumi, ${c.submissions} iesniegumi (${c.graded} novērtēti), ${c.sqlStatuses} SQL statusi`);
   } catch (err) {
     await db.query("rollback");
     console.error(`Kļūda: ${describeError(err)}`);

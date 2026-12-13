@@ -13,6 +13,7 @@ import { OutputPanel } from "@/components/compilo/OutputPanel";
 import { SqlHistory } from "@/components/compilo/SqlHistory";
 import { useRunner, type SqlResult } from "@/components/compilo/useRunner";
 import { useSqlCloud } from "@/components/compilo/useSqlCloud";
+import { useSqlStatus } from "@/components/compilo/useSqlStatus";
 import { deleteSqlSnapshot, loadSqlSnapshot, saveSqlSnapshot } from "@/lib/compilo/sql-store";
 import { prepareSqlImport, SQL_MAX_IMPORT_BYTES, type SqlSchema } from "@/lib/compilo/runner-sql";
 import { addToHistory, loadHistory, saveHistory } from "@/lib/compilo/sql-history";
@@ -37,7 +38,8 @@ function download(name: string, text: string) {
 // owner: lietotāja id vai "viesis". Pēc tā IndexedDB glabā katra konta SQL datubāzi atsevišķi.
 type PendingAction = { kind: "import"; name: string } | { kind: "export" } | null;
 
-type Props = { signedIn: boolean; owner: string; initial: Snippet | null; initialLanguage: LanguageId | null };
+// inClass: lietotājs ir skolēns kādā klasē. Tad tabulas un pēdējie vaicājumi aiziet klases skolotājiem (punkts 32).
+type Props = { signedIn: boolean; owner: string; initial: Snippet | null; initialLanguage: LanguageId | null; inClass?: boolean };
 
 function loadDraft(id: LanguageId): string {
   const lang = findLanguage(id)!;
@@ -48,7 +50,7 @@ function loadDraft(id: LanguageId): string {
   }
 }
 
-export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
+export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = false }: Props) {
   const startLang = (initial ? (initial.language as LanguageId) : initialLanguage) ?? "python";
   const [lang, setLang] = useState<LanguageId>(startLang);
   const [code, setCode] = useState(initial?.code ?? findLanguage(startLang)!.example);
@@ -76,6 +78,8 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   }, []);
   // Ielogotam lietotājam SQL datubāze glabājas arī mākonī, lai to var atvērt citā datorā.
   const cloud = useSqlCloud(owner, signedIn, setStatus);
+  const classStatus = useSqlStatus(signedIn && inClass);
+  const historyRef = useRef<string[]>([]);
   const onSql = useCallback(
     ({ schema: next, snapshot, dump }: SqlResult) => {
       setSchema(next);
@@ -95,19 +99,18 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
       const query = pendingQuery.current;
       pendingQuery.current = null;
       if (query) {
-        setHistory((prev) => {
-          const list = addToHistory(prev, query);
-          saveHistory(owner, list);
-          return list;
-        });
+        historyRef.current = addToHistory(historyRef.current, query);
+        saveHistory(owner, historyRef.current);
+        setHistory(historyRef.current);
       }
       // Svešs SQL (kopīgota saite) darbojas pagaidu datubāzē un lietotāja datubāzi nemaina.
       if (snapshot && !foreignSql.current) {
         saveSqlSnapshot(owner, snapshot).catch(() => setStatus("Datubāzi neizdevās saglabāt šajā pārlūkā."));
         if (changesDb.current) cloud.remember(snapshot);
+        if (next) classStatus.report(next, historyRef.current);
       }
     },
-    [cloud, owner, setPending],
+    [classStatus, cloud, owner, setPending],
   );
   const runner = useRunner(frameRef, onSql);
   const language = findLanguage(lang)!;
@@ -202,7 +205,8 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   useEffect(() => {
     if (lang !== "sql" || schemaLoaded.current) return;
     schemaLoaded.current = true;
-    setHistory(loadHistory(owner));
+    historyRef.current = loadHistory(owner);
+    setHistory(historyRef.current);
     void cloud.prepare().then(() => runSql("", { own: !snippet || snippet.isMine }));
     // Tikai pirmo reizi, kad atver SQL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -215,7 +219,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
     await deleteSqlSnapshot(owner).catch(() => undefined);
     setSchema(null);
     setStatus("Datubāze atiestatīta.");
-    await cloud.reset();
+    await Promise.all([cloud.reset(), classStatus.clear()]);
     runSql("");
   }
 
@@ -326,6 +330,11 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
         {shownStatus && (
           <p role="status" className="border-b border-line/50 px-3 py-2 text-sm text-muted">
             {shownStatus}
+          </p>
+        )}
+        {lang === "sql" && signedIn && inClass && (
+          <p className="border-b border-line/50 px-3 py-2 text-sm text-muted" data-testid="sql-class-notice">
+            Klases skolotāji redz tavu tabulu sarakstu un pēdējos 10 vaicājumus.
           </p>
         )}
         {language.ready ? (
