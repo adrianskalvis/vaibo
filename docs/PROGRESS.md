@@ -1,5 +1,7 @@
 # Vaibo nakts būve: progress
 
+**Publiskā adrese: https://vaibo.vercel.app** (Vercel projekts `vaibo`, produkcija uzlikta 13.12.)
+
 Sākts 07.12.2026. 17:15. Uzdevums: `docs/NAKTS_BUVE.md`. Repozitorijs: privāts `github.com/adrianskalvis/vaibo`.
 
 ## Izdarīts
@@ -759,6 +761,11 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Nākamajā naktī pirmais ir punkts 9a (privātās ziņas).
 
 ## Adrianam jāizdara
+- Vercel produkcija: https://vaibo.vercel.app. Vides mainīgie ielikti (production un preview): Supabase URL, anon un service role atslēgas, Stripe atslēga un cena, `STRIPE_WEBHOOK_SECRET` (tikai production), GIPHY, `CLASSROOM_TOKEN_KEY`, `NEXT_PUBLIC_SITE_URL`. Tukšās Discord, GitHub, Google un Stack Exchange atslēgas nav ieliktas: kad tās būs, `npx vercel env add NOSAUKUMS --environment production,preview`.
+- Supabase Dashboard, Authentication, URL Configuration (https://supabase.com/dashboard/project/elsqsvmolqmyyruogkau/auth/url-configuration): Redirect URLs pievieno `https://vaibo.vercel.app/**` un `https://vaibo-*-adrians-projects-41958184.vercel.app/**` (priekšskatījumiem). Naktī Supabase piekļuve nestrādāja: keychain prasīja apstiprinājumu.
+- Google Cloud, OAuth klients: Authorized JavaScript origins pievieno `https://vaibo.vercel.app`.
+- Stripe testa webhook `we_1UmKDu0PoQe5LEKuthzRcA2I` uz `https://vaibo.vercel.app/api/stripe/webhook` (`checkout.session.completed`, `invoice.paid`) izveidots, tā secret ir Vercel. Pārbaudi ar testa karti 4242 4242 4242 4242.
+- `npx vercel deploy --prod` no šī datora atteicās būvēt: "Vercel couldn't match the commit author to a Vercel account". Vercel kontam pievieno git e-pastu (Account Settings, Emails) vai pieslēdz GitHub repozitoriju projektam. Līdz tam pārbūvē ar `npx vercel redeploy <pēdējā adrese> --target production`.
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).
 - Stripe Dashboard (sandbox "New business sandbox"), Settings, Public details: uzņēmuma nosaukums "Vaibo" (tagad Checkout noteikumu tekstā un portālā redzams "New business sandbox"). Settings, Branding: ikona un logo Vaibiņš (`public/vaibins/pamats.svg` kā PNG), krāsas `#15172B` un `#FFCB3D`. Tas mainīs arī klientu portālu.

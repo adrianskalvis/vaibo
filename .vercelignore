@@ -1,0 +1,9 @@
+.pgdata
+.next
+docs
+e2e
+test-results
+playwright-report
+coverage
+*.tsbuildinfo
+public/compilo-vendor
