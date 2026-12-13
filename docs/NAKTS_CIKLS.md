@@ -28,3 +28,14 @@ Adrians prototipu apskatīja un teica: izkārtojums ir perfekts, sākumlapa ir l
 1. `npm run screens`. Ar `dizaina-qa` un subaģentu "skeptisks 16 gadus vecs lietotājs" izej visus ekrānus.
 2. Skeptiķa jautājumi: vai 5 sekundēs saprotu, ko te dabūšu; kur ir garlaicīgi; kas izskatās pēc šablona; ko gribu pataustīt, bet nevar; kur teksts izklausās pēc reklāmas.
 3. Pieraksti 5 konkrētus punktus sadaļā F ar "Gatavs, kad" un sāc pirmo. Punktam jānosauc ekrāns, elements un izmaiņa. Izkārtojumu nepārbūvē.
+
+
+## Tempa noteikumi (Adrians 13.12. 17:56, svarīgāki par augstāk rakstīto)
+- Viens cikls ir ne garāks par 40 minūtēm. Ja punkts neietilpst, saglabā strādājošo daļu ar commit, BACKLOG ieraksti, kas palika, un beidz ciklu.
+- Punkts 34 (ātrums) ir pabeigts pēc tā, kas jau izdarīts: atzīmē to `[x]`, atlikušās idejas ieraksti sadaļā F un ej uz punktu 21.
+- Kļūdu un drošības cikls ir katrs piektais cikls, ne katrs trešais.
+- Pilnu `npm run test:e2e` palaid tikai K ciklā. Parastā ciklā palaid tikai tās e2e datnes, kuras skar izmaiņas, plus `flow.spec.ts`. `npm run build` un `npm run db:test` paliek katrā ciklā.
+- `dizaina-qa` un `tekstu-redaktors` palaid vienu reizi cikla beigās un tikai tad, ja mainīts lietotājam redzamais. `drosibas-audits` tikai tad, ja mainīta datubāze, autentifikācija, faili vai smilškaste.
+- Ekrānuzņēmumi tikai jaunajām vai mainītajām lapām, 390 un 1440 px.
+- Dokumentācija: viena īsa nodaļa `IZMAINAS.md` uz punktu, bez atkārtošanās.
+- Paralēlos aģentus lieto neatkarīgām daļām (piemēram testi un UI), bet ne vairāk par 3 reizē.

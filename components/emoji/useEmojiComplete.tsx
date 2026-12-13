@@ -5,7 +5,7 @@
 import { useId, useMemo, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from "react";
 import { emojiForShortcode, insertAt, loadEmoji, primaryCode, replaceShortcodes, searchEmoji, shortcodeToken, type Emoji, type ShortcodeToken } from "@/lib/emoji";
 import { rememberEmoji } from "@/lib/emoji/recent";
-import { emojiName } from "@/components/emoji/EmojiPicker";
+import { emojiName } from "@/lib/emoji/name";
 import { cx } from "@/lib/cx";
 
 const SUGGESTIONS = 8;

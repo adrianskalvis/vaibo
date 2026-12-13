@@ -114,6 +114,6 @@ export async function registerAttachment(input: z.input<typeof registerSchema>):
     return rejectUpload(parsed.data.path, "Fails netika saglabāts. Pamēģini vēlreiz.");
   }
   // Saiti paraksta lietotāja klients: Storage politika ļauj augšupielādētājam redzēt savu failu pirms nosūtīšanas.
-  const signed = await signAttachments(sb, [saved]);
+  const signed = await signAttachments(sb, [saved], { cache: false });
   return { ok: true, data: signed[saved.id] };
 }

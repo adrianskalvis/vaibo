@@ -4,7 +4,7 @@ import { ServerRail } from "@/components/shell/ServerRail";
 import { MobileBar } from "@/components/shell/MobileBar";
 import { MobileRail } from "@/components/shell/rail/MobileRail";
 import { OnlinePresence } from "@/components/presence/OnlinePresence";
-import { SearchPalette } from "@/components/search/SearchPalette";
+import { LazySearchPalette } from "@/components/search/LazySearchPalette";
 import { ProfileCardProvider } from "@/components/profile/ProfileCardProvider";
 import type { RailClub } from "@/components/shell/rail/types";
 import { getMainClubSlug, getMyClubs } from "@/lib/data/clubs";
@@ -64,7 +64,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
         <MobileBar forumHref={forumHref} profileHref={me ? `/u/${me.profile.username}` : "/ienakt"} groupsPanel={groupsPanel} />
       </div>
-        <SearchPalette />
+        <LazySearchPalette />
       </ProfileCardProvider>
     </OnlinePresence>
   );

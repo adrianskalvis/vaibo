@@ -1,13 +1,11 @@
 "use client";
 
+import { EmojiSheet, GifSheet, HelpSheet, usePreloadSheets } from "@/components/lazy/sheets";
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Gif as GifIcon, Paperclip, Question, Smiley } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
-import { EmojiSheet } from "@/components/emoji/EmojiPicker";
-import { HelpSheet } from "@/components/chat/HelpSheet";
 import { GifAttachment } from "@/components/gif/GifAttachment";
-import { GifSheet } from "@/components/gif/GifPicker";
 import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
 import { AttachmentDraft, DropHint } from "@/components/files/AttachmentView";
 import { useFileAttach } from "@/components/files/useFileAttach";
@@ -18,6 +16,7 @@ import type { Gif } from "@/lib/gif";
 
 export function CommentForm({ postId, clubId, path }: { postId: string; clubId: string; path: string }) {
   const router = useRouter();
+  usePreloadSheets();
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [picker, setPicker] = useState<"emoji" | "gif" | "help" | null>(null);

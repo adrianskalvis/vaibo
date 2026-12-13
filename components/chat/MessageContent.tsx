@@ -40,7 +40,8 @@ export function MessageContent({ parts, body, edited }: { parts: ContentParts; b
         // eslint-disable-next-line @next/next/no-img-element
         <img src={sticker.image_path} alt={sticker.name} width={96} height={96} className="sticker-shadow mt-1 size-24" />
       )}
-      {gif && <GifImage gif={gif} eager={eager} />}
+      {/* GIF bez `eager`: nekustīgais kadrs nāk pēc lapas `load`, lai nedala tīklu ar pirmo attēlu (punkts 34). */}
+      {gif && <GifImage gif={gif} />}
       {gifId && !gif && <p className="text-sm text-muted">GIF</p>}
       {attachment && <AttachmentView attachment={attachment} eager={eager} />}
       {attachmentId && !attachment && <p className="text-sm text-muted">Fails</p>}

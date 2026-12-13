@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { CalendarCheck, ChatsCircle, Compass, MagnifyingGlass, SquaresFour, UserCircle } from "@phosphor-icons/react";
-import { OPEN_SEARCH_EVENT } from "@/components/search/SearchPalette";
+import { OPEN_SEARCH_EVENT } from "@/lib/search-event";
 import { Sheet } from "@/components/ui/Sheet";
 import { cx } from "@/lib/cx";
+import { usePrefetchAfterLoad } from "@/components/shell/usePrefetchAfterLoad";
 
 interface MobileBarProps {
   profileHref: string;
@@ -19,6 +20,7 @@ interface MobileBarProps {
 export function MobileBar({ profileHref, forumHref, groupsPanel }: MobileBarProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  usePrefetchAfterLoad(forumHref);
 
   const item = "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium";
   const tone = (active: boolean) => (active ? "text-text" : "text-muted");
@@ -33,7 +35,7 @@ export function MobileBar({ profileHref, forumHref, groupsPanel }: MobileBarProp
           <SquaresFour weight="fill" size={24} aria-hidden />
           Grupas
         </button>
-        <Link href={forumHref} prefetch className={cx(item, tone(pathname.startsWith(forumHref)))}>
+        <Link href={forumHref} prefetch={false} className={cx(item, tone(pathname.startsWith(forumHref)))}>
           <ChatsCircle weight="fill" size={24} aria-hidden />
           Forums
         </Link>

@@ -1,13 +1,11 @@
 "use client";
 
+import { EmojiSheet, GifSheet, HelpSheet } from "@/components/lazy/sheets";
 import { useRef, useState, useTransition } from "react";
 import { BracketsCurly, Gif as GifIcon, MagnifyingGlass, PaperPlaneRight, Paperclip, Question, Smiley, Sticker as StickerIcon, X } from "@phosphor-icons/react";
 import { Sheet } from "@/components/ui/Sheet";
 import { StickerGrid } from "@/components/chat/StickerGrid";
-import { EmojiSheet } from "@/components/emoji/EmojiPicker";
-import { GifSheet } from "@/components/gif/GifPicker";
 import { useEmojiComplete } from "@/components/emoji/useEmojiComplete";
-import { HelpSheet } from "@/components/chat/HelpSheet";
 import { useCommandMenu } from "@/components/chat/useCommandMenu";
 import { AttachmentDraft, DropHint } from "@/components/files/AttachmentView";
 import { useFileAttach } from "@/components/files/useFileAttach";

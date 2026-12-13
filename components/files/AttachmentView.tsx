@@ -1,5 +1,6 @@
 "use client";
 
+import { FileViewer } from "@/components/lazy/sheets";
 import { useRef, useState } from "react";
 import {
   DownloadSimple,
@@ -11,7 +12,6 @@ import {
   FileVideo,
   X,
 } from "@phosphor-icons/react";
-import { FileViewer } from "@/components/files/FileViewer";
 import { useFreshUrl } from "@/components/files/useFreshUrl";
 import type { Attachment } from "@/lib/files/attachment";
 import { extensionOf, formatBytes, imageBox, isImageMime } from "@/lib/files/inspect";

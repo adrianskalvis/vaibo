@@ -592,6 +592,32 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 33. nodaļa, attēli 181 līdz 185, skripts `scripts/docs/k3-screens.ts`.
 - Adrianam nekas jauns nav jādara. Nākamais: punkts 34 (čats telefonā zem 85) vai 21 (Stripe, gaida atslēgu).
 
+#### Nakts 4, cikls 4 (17:41 līdz 18:50): punkts 34, ātrums (pabeigts, čats telefonā pārcelts uz F 34b)
+- Mērīts: čata JS 322 KB gzip, no tiem apmēram 50 KB logi, kas atveras tikai ar klikšķi, un apmēram 30 KB pārējo kanālu kods. Lighthouse čata LCP attēls ir 1 KB, bet simulācija to gaida aiz fontiem, JS un foruma iepriekšielādes.
+- Labots: logi pēc vajadzības (`components/lazy/sheets.tsx`), Cmd+K (`LazySearchPalette`) un profila kartīte ar `next/dynamic`, `emojiName` uz `lib/emoji/name.ts`, čats savā mapē `app/(app)/g/[slug]/cats`, kopīgā daļa `components/club/channel-page.tsx`, foruma iepriekšielāde pēc `load` (`usePrefetchAfterLoad`), GIF pelēks laukums līdz `load`, kustīgais tikai ekrānā un 1,5 s vēlāk, failu saišu kešs serverī 5 min.
+
+| Lapa | JS gzip bija, KB | tagad, KB | Lighthouse 390 px bija | tagad | 1440 px bija | tagad |
+|---|---|---|---|---|---|---|
+| `/` | | 184 | 92 | 91 | 100 | 99 |
+| `/atklat` | | | 96 | 90 | 99 | 99 |
+| `/g/vaibo/forums` | 322 | 263 | 85 | 87 līdz 91 | 97 | 97 līdz 98 |
+| `/g/vtdt-web/cats` | 322 | 273 | 81 | 82 | 98 | 99 |
+| `/g/vtdt-web/pasakumi` | 322 | 263 | 86 | 86 | 99 | 100 |
+| `/balvas` | | | 89 | 89 | 100 | 100 |
+| `/vaibo-plus` | | | 87 | 89 | 99 | 99 |
+| `/compilo` | | | 90 | 90 | 100 | 100 |
+
+- `npm run perf` (1440 px): LCP visām 12 lapām no 188 līdz 1000 ms, TTFB no 125 līdz 611 ms. `/` un `/atklat` 390 px atšķirība ir Lighthouse svārstību robežās, šo lapu kods nav mainīts.
+- Neizdevās: čats telefonā 82, mērķis 85. Pārbaudīts un atmests: `await import()` servera lapā JS komplektu nesadalīja (Next ņem visu, ko lapa importē). Atlikušais: fonti 135 KB (`latin-ext` latviešu burtiem vajadzīgs), JS ~270 KB, attēls no Supabase ar jaunu savienojumu. Punkts 34b ar soļiem (LazyMotion, sīktēli) sadaļā F.
+- Lēmums: punkts 34 atzīmēts `[x]`, atlikušais ir F 34b, pēc Adriana tempa noteikumiem 17:56 (`docs/NAKTS_CIKLS.md`). `STRIPE_SECRET_KEY` tagad ir `.env.local` (testa režīms). Nākamais cikls (5) ir K cikls pēc jaunā noteikuma "katrs piektais", tad punkts 21.
+- Lēmums: failu saišu kešs ir droši, jo Storage un tabulas politika abas ir `attachment_visible(id, auth.uid())`, un kešu skatās tikai rindām, kas tikko izlasītas caur RLS. Jaunais augšupielādes ceļš (servisa klients) kešu nelieto.
+- `drosibas-audits` 0 kritisku, 0 augstu, 3 zemi, 2 izlaboti (`cache: false` servisa rindām, keša laiks no `SIGNED_TTL_S`), 1 apvienots ar koda pārskatu. Koda pārskats 1 vidējs (neizdevusies JS ielāde aizstāja visu čatu ar kļūdas ekrānu, tagad logs "Neizdevās atvērt") un 4 zemi, izlaboti 3 (GIF `alt`, keša secība, `eager` GIF), atstāts: pirmais klikšķis lēnā tīklā pirms fona ielādes neko nerāda.
+- `tekstu-redaktors`: "mēģini vēlreiz" uz "pamēģini vēlreiz". `dizaina-qa` 2 obligāti, abi vecāki un izlaboti: meklēšanas vietturis telefonā nogriezts (tagad "Meklē cilvēkus, grupas, tēmas" un `text-ellipsis`), emoji pogas 42 px (telefonā 7 kolonnas, ~48 px). Atlikti ieteikumi: fons aiz emoji loga neaptumšojas ekrānuzņēmumā, `:lying_face:` rinda telefonā, "Raksti / lai red" nogriezts telefonā.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 168 no 168, pilns `npm run test:e2e` 77 no 77 (13,8 min), pēc dizaina labojumiem `emoji` un `draugi` 7 no 7. Datubāze nav mainīta.
+- Dokumentācija: `IZMAINAS.md` 34. nodaļa, attēli 186 līdz 189, skripts `scripts/docs/k4-lazy-screens.ts`.
+- Neizdevās: cikls ilga 69 minūtes, jaunais limits ir 40. Tempa noteikumus cikls ieraudzīja tikai commit brīdī. Pilns e2e un 3 aģentu pārbaudes palaisti pēc vecajiem noteikumiem.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

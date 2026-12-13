@@ -1,5 +1,6 @@
 "use client";
 
+import { EmojiSheet, ReportSheet } from "@/components/lazy/sheets";
 import { useState } from "react";
 import { motion } from "motion/react";
 import {
@@ -19,12 +20,10 @@ import {
 import { Avatar } from "@/components/ui/Avatar";
 import { UserLink } from "@/components/profile/UserLink";
 import { Sheet } from "@/components/ui/Sheet";
-import { ReportSheet } from "@/components/ReportButton";
 import { StickerGrid } from "@/components/chat/StickerGrid";
 import { MessageContent, type ContentParts } from "@/components/chat/MessageContent";
 import { EditBox } from "@/components/chat/EditBox";
 import { MessageMenu, type MenuItem } from "@/components/messages/MessageMenu";
-import { EmojiSheet } from "@/components/emoji/EmojiPicker";
 import { EmojiChip, countEmoji } from "@/components/emoji/EmojiReactions";
 import type { ChatAuthor, ChatEmojiReaction, ChatMessage, ChatReaction } from "@/lib/data/chat";
 import type { Sticker } from "@/lib/types";

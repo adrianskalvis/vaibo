@@ -8,8 +8,8 @@ import { motion } from "motion/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { search, type SearchHit, type SearchKind } from "@/lib/actions/search";
 import { cx } from "@/lib/cx";
+import { OPEN_SEARCH_EVENT, isSearchShortcut } from "@/lib/search-event";
 
-export const OPEN_SEARCH_EVENT = "vaibo:search";
 const DEBOUNCE_MS = 200;
 const MAX_QUERY = 60;
 
@@ -20,11 +20,11 @@ const noopSubscribe = () => () => {};
 const useIsClient = () => useSyncExternalStore(noopSubscribe, () => true, () => false);
 
 // Cmd+K / Ctrl+K: meklē cilvēkus, grupas, tēmas un pasākumus. Bultiņas izvēlas, Enter atver, Esc aizver.
-export function SearchPalette() {
+export function SearchPalette({ initialOpen = false }: { initialOpen?: boolean }) {
   const router = useRouter();
   const isClient = useIsClient();
   const listId = useId();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initialOpen);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [active, setActive] = useState(0);
@@ -34,7 +34,7 @@ export function SearchPalette() {
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (isSearchShortcut(e)) {
         e.preventDefault();
         setOpen((v) => !v);
       }
@@ -147,13 +147,13 @@ export function SearchPalette() {
             value={query}
             maxLength={MAX_QUERY}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Meklē cilvēkus, grupas, tēmas, pasākumus"
+            placeholder="Meklē cilvēkus, grupas, tēmas"
             aria-label="Meklēt"
             role="combobox"
             aria-expanded={shown.length > 0}
             aria-controls={listId}
             aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
-            className="min-h-14 w-full bg-transparent text-base outline-none placeholder:text-muted"
+            className="min-h-14 w-full text-ellipsis bg-transparent text-base outline-none placeholder:text-muted"
             // Globālais :focus-visible rāmis ir ārpus Tailwind slāņiem. Lauks ir vienīgais logā, tāpēc rāmi noņem.
             style={{ outline: "none" }}
           />

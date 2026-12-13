@@ -1180,3 +1180,39 @@ Lighthouse Performance visām lapām tagad (mediāna no 3): `/` 92 un 100, `/atk
 - 183. attēls. Balvu plaukts telefonā, gaišais režīms (`atteli/183-balvas-poga-gaiss-390.png`).
 - 184. attēls. Balvu plaukts datorā, gaišais režīms (`atteli/184-balvas-poga-gaiss-1440.png`).
 - 185. attēls. Apstiprinājums "Aizliegt ... ienākt?" grupas iestatījumos (`atteli/185-aizliegt-pieteicejam-1440.png`).
+
+## 34. Ātrums: logi pēc vajadzības, čats savā lapā un ātrākas failu saites
+
+**Ko tas dara lietotājam.** Grupas kanāli ielādē mazāk JavaScript, tāpēc telefonā lapa ir gatava agrāk. Logi, kurus atver tikai ar klikšķi (emoji, GIF, komandu palīgs, pārsūtīšana, piespraustās ziņas, ziņošana, failu skatītājs, Cmd+K meklēšana un profila kartīte), ielādējas fonā pēc lapas ielādes. Tāpēc tie atveras tāpat kā agrāk. Ja kāda loga failu ielādēt neizdodas (piemēram, cilne bija atvērta pāri jaunai versijai), logs saka "Pārlādē lapu un pamēģini vēlreiz", un čats paliek vietā. GIF čatā sākumā ir pelēks laukums tajā pašā izmērā, pēc lapas ielādes nekustīgs kadrs, un pusotru sekundi vēlāk tas sāk kustēties, ja ir ekrānā. Čatā ar failiem atkārtota atvēršana ir ātrāka, jo failu saites serveris atceras 5 minūtes.
+
+**Kā tas uzbūvēts.**
+- Logi pēc vajadzības: `components/lazy/sheets.tsx`. Katrs logs ir `next/dynamic` ar `ssr: false`. Apvalks `onFirstOpen` neko nerāda, kamēr logs nav atvērts pirmo reizi, pēc tam logs paliek lapā, lai aizvēršanas kustība strādā. `usePreloadSheets` ar `afterLoad` ielādē visus logus fonā. Ielādes kļūda dod logu "Neizdevās atvērt", nevis kļūdas ekrānu `app/(app)/error.tsx`.
+- Meklēšana: `components/search/LazySearchPalette.tsx` klausās Cmd+K un pogu "Meklēt" un pirmajā reizē ielādē `SearchPalette` jau atvērtu (`initialOpen`). Notikuma nosaukums ir `lib/search-event.ts`.
+- Profila kartīte: `ProfileCardProvider` saturu (`ProfileViews`) ielādē ar `next/dynamic`.
+- `emojiName` pārcelts uz `lib/emoji/name.ts`, lai `:nosaukums` pabeigšana neielādē visu emoji izvēlni.
+- Čats savā mapē: `app/(app)/g/[slug]/cats/page.tsx`. Next katrai lapai veido vienu JavaScript komplektu no visa, ko lapa importē. Agrāk viena lapa `[kanals]` importēja visus 5 kanālu skatus, un čats lādēja arī foruma, pasākumu, projektu un uzdevumu kodu. Kopīgā daļa (grupa, tiesības, galvene, slēgtās grupas skats) ir `components/club/channel-page.tsx`. Pārbaudīts un neizdevās: `await import()` servera lapā komplektu nesadalīja.
+- Foruma iepriekšielāde pēc lapas: `components/shell/usePrefetchAfterLoad.ts` sauc `router.prefetch(href, { kind: "full" })` pēc `load`. Agrāk `<Link prefetch>` to sāka uzreiz, un 61 KB foruma dati dalīja tīklu ar čata pirmo attēlu. Forums joprojām atveras bez ielādes skata (punkts 29).
+- GIF fāzes: `components/gif/GifImage.tsx` (`blank`, `still`, `animated`), kustīgais tikai ar `IntersectionObserver`.
+- Failu saišu kešs: `signAttachments` (`lib/files/attachment.ts`) servera atmiņā glabā parakstīto saiti 5 minūtes (saitei paliek vismaz 10 no 15 minūtēm), ne vairāk kā 2000 saites. Storage parakstīšana bija lēnākā čata lapas kārta (apmēram 350 ms). Drošība: kešu skatās tikai rindām, kuras lietotājs tikko izlasīja caur RLS. Storage politika `attachments_read` un tabulas politika `read_attachments` abas balstās uz `attachment_visible(id, auth.uid())`, tāpēc kešs nedod piekļuvi, kuras nav. Tikko augšupielādēts fails (servisa klients) kešā netiek likts (`cache: false`).
+
+**Mērījumi** (produkcijas būve, ienācis demo kapteinis, Lighthouse mediāna no 3).
+
+| Lapa | JS gzip bija, KB | tagad, KB | Lighthouse 390 px bija | tagad | 1440 px bija | tagad |
+|---|---|---|---|---|---|---|
+| `/g/vtdt-web/cats` | 322 | 273 | 81 | 82 | 98 | 99 |
+| `/g/vaibo/forums` | 322 | 263 | 85 | 87 līdz 91 | 97 | 97 līdz 98 |
+| `/g/vtdt-web/pasakumi` | 322 | 263 | 86 | 86 | 99 | 100 |
+
+Pārējās lapas tagad: `/` 91 un 99, `/atklat` 90 un 99, balvas 89 un 100, Vaibo+ 89 un 99, Compilo 90 un 100. Laiks līdz saturam (LCP) datorā visām 12 galvenajām lapām ir no 188 līdz 1000 ms.
+
+**Kas vēl nav izdarīts.** Čats telefonā Lighthouse simulācijā ir 82, mērķis 85. Lighthouse simulē 1,6 Mbit/s savienojumu un sadala to starp visu, kas sāk lādēties pirms pirmā ziņas attēla: fonti 135 KB (latviešu burtiem vajag `latin-ext`), JavaScript apmēram 270 KB, CSS 14 KB. Attēls pats ir 1 KB, bet nāk no Supabase ar jaunu savienojumu. Nākamie soļi ir BACKLOG sadaļas F punktā 34b.
+
+**Kuru prasību tas izpilda.** Adriana piezīme 13.12.: lietotne liekas lēna (BACKLOG punkts 34).
+
+**Kādi testi to pārbauda.** `lib/files/attachment.test.ts` (5 testi: kešs bez otra Storage pieprasījuma, paraksta tikai trūkstošos, atteikumu nekešo, pēc 5 minūtēm paraksta no jauna, vienāds ceļš vienreiz). Pilns `npm run test:e2e` pārbauda emoji, GIF, komandu palīgu, pārsūtīšanu, piespraušanu, ziņošanu, failu skatītāju, Cmd+K meklēšanu un profila kartīti, jo tie visi tagad ielādējas pēc vajadzības.
+
+**Attēli.**
+- 186. attēls. Emoji izvēlne čatā telefonā, ielādēta pēc vajadzības (`atteli/186-cats-emoji-390.png`).
+- 187. attēls. Tā pati izvēlne datorā (`atteli/187-cats-emoji-1440.png`).
+- 188. attēls. Cmd+K meklēšana telefonā (`atteli/188-cats-meklesana-390.png`).
+- 189. attēls. Cmd+K meklēšana datorā virs čata (`atteli/189-cats-meklesana-1440.png`).

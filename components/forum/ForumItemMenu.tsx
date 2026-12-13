@@ -1,11 +1,10 @@
 "use client";
 
+import { ForwardSheet, ReportSheet } from "@/components/lazy/sheets";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowBendUpLeft, ArrowBendUpRight, BookmarkSimple, Copy, Flag, LinkSimple, PencilSimple, Trash } from "@phosphor-icons/react";
 import { MessageMenu, type MenuItem } from "@/components/messages/MessageMenu";
-import { ForwardSheet } from "@/components/messages/ForwardSheet";
-import { ReportSheet } from "@/components/ReportButton";
 import { DeleteForumSheet } from "@/components/forum/DeleteForumItem";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";

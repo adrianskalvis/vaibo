@@ -1,14 +1,13 @@
 "use client";
 
+import { ForwardSheet, PinnedSheet, usePreloadSheets } from "@/components/lazy/sheets";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PushPin } from "@phosphor-icons/react";
 import { SearchPanel } from "@/components/chat/SearchPanel";
 import { Composer, type SentMessage } from "@/components/chat/Composer";
 import { MessageRow, type ForwardedView, type RowActions } from "@/components/chat/MessageRow";
 import type { ContentParts } from "@/components/chat/MessageContent";
-import { PinnedSheet } from "@/components/chat/PinnedSheet";
 import { SelectionBar } from "@/components/chat/SelectionBar";
-import { ForwardSheet } from "@/components/messages/ForwardSheet";
 import { PENDING_ID_PREFIX } from "@/components/emoji/EmojiReactions";
 import { ATTACHMENT_COLUMNS, signAttachments, type Attachment } from "@/lib/files/attachment";
 import { toggleEmojiReaction } from "@/lib/actions/reactions";
@@ -89,6 +88,7 @@ export function ChatView(props: ChatViewProps) {
   const authorsRef = useRef(authors);
   const messageIdsRef = useRef(new Set<string>());
   const lastCreatedRef = useRef<string>(loadedAt);
+  usePreloadSheets();
   useEffect(() => {
     messageIdsRef.current = new Set(messages.map((m) => m.id));
     lastCreatedRef.current = messages.at(-1)?.created_at ?? loadedAt;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { OPEN_SEARCH_EVENT } from "@/components/search/SearchPalette";
+import { OPEN_SEARCH_EVENT } from "@/lib/search-event";
 
 const MAC_PLATFORM = /Mac|iPhone|iPad/i;
 

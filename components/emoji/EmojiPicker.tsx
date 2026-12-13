@@ -18,8 +18,10 @@ import {
 import { Sheet } from "@/components/ui/Sheet";
 import { loadEmoji, primaryCode, searchEmoji, type Emoji } from "@/lib/emoji";
 import { LV_KEYWORDS } from "@/lib/emoji/lv";
+import { emojiName } from "@/lib/emoji/name";
 import { rememberEmoji, useRecentEmoji } from "@/lib/emoji/recent";
 import { cx } from "@/lib/cx";
+
 
 interface Group {
   id: number;
@@ -41,14 +43,6 @@ const GROUPS: Group[] = [
   { id: 9, label: "Karogi", Icon: Flag },
 ];
 
-// Nosaukums ekrāna lasītājam un zem režģa: latviski, ja ir, citādi angļu CLDR nosaukums.
-// Ja sarakstā ir frāze, kas sākas ar pirmo vārdu ("zila" un "zila sirds"), nolasa frāzi.
-export function emojiName(emoji: Pick<Emoji, "e" | "n">): string {
-  const words = LV_KEYWORDS[emoji.e];
-  if (!words?.[0]) return emoji.n;
-  return words.find((w) => w.startsWith(`${words[0]} `)) ?? words[0];
-}
-
 function EmojiCell({ emoji, onPick, onHover }: { emoji: Emoji; onPick: (e: Emoji) => void; onHover: (e: Emoji) => void }) {
   return (
     <button
@@ -64,7 +58,8 @@ function EmojiCell({ emoji, onPick, onHover }: { emoji: Emoji; onPick: (e: Emoji
   );
 }
 
-const gridClass = "grid grid-cols-8 gap-0.5 sm:grid-cols-9";
+// Telefonā 7 kolonnas: poga ir apmēram 48 px (pieskāriena mērķis vismaz 44 px).
+const gridClass = "grid grid-cols-7 gap-0.5 sm:grid-cols-9";
 
 interface EmojiPickerProps {
   onPick: (emoji: string) => void;

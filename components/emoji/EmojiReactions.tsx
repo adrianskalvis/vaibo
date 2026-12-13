@@ -1,9 +1,9 @@
 "use client";
 
+import { EmojiSheet } from "@/components/lazy/sheets";
 import { useState } from "react";
 import { motion } from "motion/react";
 import { SmileyWink } from "@phosphor-icons/react";
-import { EmojiSheet } from "@/components/emoji/EmojiPicker";
 import { toggleEmojiReaction } from "@/lib/actions/reactions";
 import { cx } from "@/lib/cx";
 

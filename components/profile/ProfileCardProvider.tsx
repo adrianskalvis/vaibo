@@ -7,8 +7,18 @@ import { motion } from "motion/react";
 import { Sheet } from "@/components/ui/Sheet";
 import { MascotSlot } from "@/components/ui/MascotSlot";
 import { ButtonLink } from "@/components/ui/Button";
-import { ProfileCardBody, ProfileDetailBody } from "@/components/profile/ProfileViews";
+import dynamic from "next/dynamic";
+import { afterLoad } from "@/lib/after-load";
 import { CARD_WIDTH, placeCard, type ProfileCardData, type ProfileDetailData, type Rect } from "@/lib/profile-card/types";
+
+// Kartītes saturs (ar "Ziņot" un draugu pogām) ielādējas pēc lapas `load` vai pirmajā klikšķī (punkts 34).
+const loadViews = () => import("@/components/profile/ProfileViews");
+// Neizdevusies ielāde rāda teikumu kartītē, nevis kļūdas ekrānu visai lapai.
+function ViewsFailed() {
+  return <p className="p-4 text-sm text-muted">Profilu neizdevās atvērt. Pārlādē lapu.</p>;
+}
+const ProfileCardBody = dynamic(() => loadViews().then((m) => m.ProfileCardBody).catch(() => ViewsFailed), { ssr: false });
+const ProfileDetailBody = dynamic(() => loadViews().then((m) => m.ProfileDetailBody).catch(() => ViewsFailed), { ssr: false });
 
 type Step = "card" | "detail";
 type Loaded<T> = { state: "loading" } | { state: "error"; message: string; guest: boolean } | { state: "ok"; data: T };
@@ -154,6 +164,15 @@ function CardPopover({ anchor, label, onClose, children }: { anchor: Rect; label
 // Profila kartīte trīs soļos (BACKLOG punkts 25): mazā kartīte, vidējais logs, pilnā lapa /u/[segvārds].
 export function ProfileCardProvider({ children }: { children: ReactNode }) {
   const [opened, setOpen] = useState<OpenState | null>(null);
+  useEffect(
+    () =>
+      afterLoad(() => {
+        loadViews().catch(() => {
+          // Fona ielāde neizdevās: kartīte mēģinās vēlreiz, kad to atvērs.
+        });
+      }),
+    [],
+  );
   const [card, setCard] = useState<Loaded<ProfileCardData>>({
     state: "loading",
   });
