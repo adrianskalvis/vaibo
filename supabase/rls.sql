@@ -82,10 +82,11 @@ create policy edit_own_profile on profiles for update to authenticated
               and xp = (select p.xp from profiles p where p.id = auth.uid()));
 
 create policy create_club on clubs for insert to authenticated with check (created_by = auth.uid() and not is_main);
-create policy edit_club   on clubs for update to authenticated using (is_club_admin(id));
+create policy edit_club   on clubs for update to authenticated using (is_club_admin(id)) with check (is_club_admin(id));
 
 create policy join_club  on club_members for insert to authenticated with check (user_id = auth.uid() and role = 'member');
-create policy leave_club on club_members for delete to authenticated using (user_id = auth.uid() or is_club_admin(club_id));
+-- v30: tieši dzēš tikai savu rindu. Citu biedru izņem rpc_remove_club_member.
+create policy leave_club on club_members for delete to authenticated using (user_id = auth.uid());
 create policy set_role   on club_members for update to authenticated using (is_club_admin(club_id));
 
 create policy manage_events on events for all to authenticated using (is_club_admin(club_id)) with check (is_club_admin(club_id));

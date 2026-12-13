@@ -983,3 +983,42 @@ Datorā pārvaldība ir labajā joslā. Telefonā labās joslas nav, tāpēc tā
 - 158. attēls. Birku pārvaldība gaišajā režīmā datorā, 1440 px (`atteli/158-birkas-parvaldiba-gaiss-1440.png`).
 
 Attēlus uzņem `e2e/birku-parvaldiba.spec.ts` ar testa grupu, kuru tīrīšana pēc testa izdzēš.
+
+## 28. Lomas un grupas iestatījumi
+
+### Ko tas dod lietotājam
+Grupas kapteinis (klasē skolotājs) tagad pārvalda savu grupu vienā lapā "Grupas iestatījumi". Saite "iestatījumi" ir kanālu saraksta beigās, telefonā kanālu logā. To redz tikai grupas administratori un globālie administratori. Parasts biedrs un viesis, kas atver adresi tieši, redz teikumu "Iestatījumus maina grupas kapteiņi.".
+
+Lapā ir četras sadaļas. "Par grupu" maina nosaukumu, aprakstu, krāsu un to, kas var ienākt (jebkurš vai ar pieteikumu). Klasei un galvenajai grupai redzamība ir slēgta, un lapa pasaka iemeslu. "Biedri un kapteiņi" rāda pieteikumus ar pogām "Apstiprināt" un "Noraidīt", visus biedrus, pogas "Iecelt par kapteini" un "Noņemt kapteiņa lomu" (līdz 5 kapteiņiem) un "Izņemt" ar apstiprinājuma logu. Kapteini izņemt nevar, vispirms jānoņem loma. "Ielūguma kods" rāda kodu ar pogu "Kopēt" un "Nomainīt kodu", lai izņemts biedrs ar veco kodu vairs netiktu iekšā. "Grupas birkas forumā" ļauj birku pārdēvēt un dzēst.
+
+Galvenajā forumā pie izvēlētās grupas birkas filtrā ir poga "Ziņot". Ziņojums nonāk `/admin` sarakstā kā "Grupas birka" ar saiti uz grupas iestatījumiem.
+
+Visas lomu tiesības ir apkopotas tabulā `docs/dokumentacijai/lomas.md`. Katrai rindai ir datubāzes tests vai e2e tests, kas to pierāda.
+
+### Kā tas uzbūvēts
+- Migrācija v30 (`supabase/migrations/20261213080000_v30_club_admin_core.sql` un `..._080100_v30_club_admin_rls.sql`), uzlikta Supabase.
+- `rpc_remove_club_member(p_club, p_user)`: izņem biedru. Drīkst grupas vai globālais administrators. Atsaka galvenajai grupai, sev, administratoram un ne-biedram. Grupas rinda tiek bloķēta pirms pārbaudēm.
+- Politika `leave_club`: tiešs `delete` no `club_members` der tikai savai rindai. Agrāk grupas administrators varēja tieši izdzēst arī otra administratora rindu. To atrada uzbrukumu skripts (2 kļūmes pirms v30).
+- `rpc_rename_club_tag(p_tag, p_name)`: pārdēvē grupas birku ar tiem pašiem noteikumiem kā izveidošana. Jauns unikāls indekss `club_tags_club_name_key` neļauj vienā grupā divas birkas ar vienu nosaukumu.
+- `rpc_rotate_club_invite(p_club)`: jauns 12 zīmju ielūguma kods, vecais pārstāj derēt.
+- `reports.target_type` papildināts ar `club_tag`. Ziņot var tikai par birku, kuru ziņotājs redz.
+- CHECK `clubs_main_public`: galvenā grupa vienmēr ir publiska.
+- Migrācija v30b (`20261213080200_v30b_captain_guard_core.sql` un `..._080300_v30b_captain_guard_rls.sql`): citam kapteinim lomu noņem tikai grupas dibinātājs vai globālais administrators. Drošības audits atrada, ka kapteinis varēja divos soļos pārņemt grupu: noņemt lomu dibinātājam un tad viņu izņemt. Pārbaude ir gan `rpc_set_club_admin`, gan trigerī `guard_member_change`, lai to neapiet ar tiešu `update`. Izņemot biedru no privātas grupas, ielūguma kods mainās automātiski.
+- Servera darbības `lib/actions/club-settings.ts` (`updateClub`, `removeMember`, `rotateInvite`, `renameClubTag`), dati `lib/data/club-settings.ts`, lapa `app/(app)/g/[slug]/iestatijumi/page.tsx`, komponentes `components/club/settings/` (`ClubDetailsForm`, `MemberManager`, `InviteAndTags`). `ClubView.canManage` (`lib/data/clubs.ts`) nosaka, vai rādīt saiti.
+- Iepriekš esošās funkcijas `rpc_handle_join_request` un `rpc_set_club_admin` lietotnē nebija izmantotas. Tagad tām ir pogas.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 30: lomu tabula un administratoru gājiens. Klienta kartītes TL-E0EBB431 prasība "Vairāki administratori" (līdz 5 grupā). 9. cikla piezīme par birkas pārdēvēšanu un "Ziņot". Nemaināmais noteikums "katram ierakstam ir Ziņot".
+
+### Kā tas pārbaudīts
+- `e2e/grupas-iestatijumi.spec.ts` (6 testi): viesis un biedrs iestatījumus neredz; kapteinis maina aprakstu, apstiprina pieteikumu, ieceļ un noņem kapteini, izņem biedru, maina ielūguma kodu un pārdēvē birku; kapteinis atver iestatījumus telefonā no kanālu loga; globālais administrators maina svešu grupu, galvenajai grupai redzamība slēgta; biedrs ziņo par grupas birku.
+- `supabase/test.sql` 194 līdz 205: izņemšana, tieša dzēšana, pārdēvēšana, ziņojums par birku, `clubs` labošana, ielūguma koda maiņa, dibinātāja aizsardzība (202, 203), automātiska koda maiņa (204), `search_path` (205). `npm run db:test` 205 testi bez kļūdām.
+- `scripts/attack/cases-club-admin.ts`: 19 uzbrukumi, arī "noņem lomu dibinātājam, tad izņem". `npm run db:attack` 442 no 442.
+
+### Attēli
+- 159. attēls. Grupas iestatījumi kapteinim datorā, 1440 px (`atteli/159-iestatijumi-1440.png`).
+- 160. attēls. Grupas iestatījumi kapteinim telefonā, 390 px (`atteli/160-iestatijumi-390.png`).
+- 161. attēls. Biedra izņemšanas apstiprinājums datorā, 1440 px (`atteli/161-iznemt-1440.png`).
+- 162. attēls. Galvenās grupas iestatījumi globālajam administratoram telefonā, 390 px (`atteli/162-iestatijumi-galvena-390.png`).
+
+Attēlus uzņem `e2e/grupas-iestatijumi.spec.ts` ar testa grupu, kuru tīrīšana pēc testa izdzēš.

@@ -32,7 +32,7 @@ export default async function ClubLayout({ children, params }: LayoutProps<"/g/[
           </p>
         </div>
         <nav aria-label="Kanāli" className="flex-1 overflow-y-auto p-2 thin-scroll">
-          {club.canRead && <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} />}
+          {club.canRead && <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} canManage={club.canManage} />}
         </nav>
         {me && !club.isMember && club.canRead && (
           <div className="border-t border-line/50 p-3">

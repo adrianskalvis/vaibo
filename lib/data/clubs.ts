@@ -32,6 +32,8 @@ export interface ClubView extends Club {
   isMember: boolean;
   isAdmin: boolean;
   canRead: boolean;
+  // Grupas iestatījumi: grupas administrators vai globālais administrators (is_club_admin datubāzē).
+  canManage: boolean;
   hasRequested: boolean;
   // Kad lietotājs ienāca grupā. Vajag Vaibiņa sveicienam pirmajā reizē (components/club/GroupWelcome.tsx).
   joinedAt: string | null;
@@ -87,6 +89,7 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
     hasRequested,
     joinedAt,
     canRead: pub.visibility === "public" || isMember || isGlobalAdmin,
+    canManage: isAdmin || isGlobalAdmin,
   };
 });
 

@@ -7,19 +7,19 @@ import { Button } from "@/components/ui/Button";
 import { fileReport } from "@/lib/actions/report";
 import { cx } from "@/lib/cx";
 
-export type ReportTarget = "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission";
+export type ReportTarget = "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission" | "club_tag";
 
 const REASONS = ["Apvainojums vai mobings", "Surogātpasts", "Personīgi dati", "Nepiedienīgs saturs"];
 
 // "Ziņot" pie katra ieraksta. Lietotāji ir nepilngadīgi, tāpēc tas ir vienmēr redzams.
-export function ReportButton({ targetType, targetId, className, compact }: { targetType: ReportTarget; targetId: string; className?: string; compact?: boolean }) {
+export function ReportButton({ targetType, targetId, className, compact, label = "Ziņot" }: { targetType: ReportTarget; targetId: string; className?: string; compact?: boolean; label?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         onClick={() => setOpen(true)}
         className={cx("inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[8px] px-2 text-xs font-medium text-muted hover:bg-raised hover:text-text md:min-h-9 md:min-w-9", className)}
-        aria-label="Ziņot"
+        aria-label={label}
       >
         <Flag weight="fill" size={14} aria-hidden />
         {!compact && "Ziņot"}

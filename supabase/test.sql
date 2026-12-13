@@ -3904,3 +3904,415 @@ select (select array_agg(state order by label) from r193)
        = array['P0001 Birku var dzēst tikai grupas administrators.', '42501', '42501', 'ok', '42501'] as states_ok,
        (select array_agg(slug order by slug) from club_tags where club_id = pg_temp.v28('P')) = array['v28-priv', 'v29-b'] as tags_left_ok;
 rollback;
+
+-- ============================================================
+-- v30 (punkts 30): grupas administratora iestatījumi (supabase/migrations/20261213080000_v30_club_admin_core.sql un _rls.sql)
+-- ============================================================
+-- v28 fikstūra plus P: a2 otrs administrators, m2 otrs biedrs. au ir P biedrs, ad P administrators, out Q administrators.
+create or replace function pg_temp.v30(p text) returns uuid
+language sql immutable as $$
+  select (case p
+    when 'a2' then '00000000-0000-0000-0000-0000000030a1'
+    when 'm2' then '00000000-0000-0000-0000-0000000030b1'
+    else pg_temp.v28(p)::text
+  end)::uuid
+$$;
+
+create or replace function pg_temp.v30_as(p text) returns void
+language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce(pg_temp.v30(p)::text, ''), true)
+$$;
+
+create or replace function pg_temp.v30_fixture() returns void
+language plpgsql as $$
+begin
+  perform pg_temp.v28_fixture();
+  insert into profiles (id, username) values (pg_temp.v30('a2'), 'v30_otrs_admins'), (pg_temp.v30('m2'), 'v30_otrs_biedrs');
+  insert into club_members (club_id, user_id, role) values
+    (pg_temp.v28('P'), pg_temp.v30('a2'), 'admin'),
+    (pg_temp.v28('P'), pg_temp.v30('m2'), 'member');
+end $$;
+
+-- Rindu skaits pēc DML vai SQLSTATE. RLS atteikums update un delete gadījumā ir 0 rindu bez kļūdas.
+create or replace function pg_temp.v30_rows(p_sql text) returns text
+language plpgsql as $$
+declare
+  v_rows integer;
+begin
+  execute p_sql;
+  get diagnostics v_rows = row_count;
+  return v_rows::text;
+exception when others then
+  return sqlstate;
+end $$;
+
+-- Supabase makets clubs un club_members politikām (v2_rls read_*), pēc tam v30 rls fails ar leave_club un edit_club.
+create or replace function pg_temp.v30_supabase() returns void
+language plpgsql as $$
+begin
+  perform pg_temp.v25_supabase();
+  alter table clubs enable row level security;
+  alter table club_members enable row level security;
+  create policy read_clubs on clubs for select to authenticated using (can_read_club(id));
+  create policy read_members on club_members for select to authenticated using (can_read_club(club_id));
+  grant select, delete on club_members to authenticated;
+end $$;
+
+\echo '194. v30 vaibo_remove_club_member: bez lietotāja, nezināma grupa, biedrs, citas grupas administrators, galvenā grupa, sevi, administratoru, ne-biedru P0001; grupas administrators un globālais izņem biedru'
+begin;
+select pg_temp.v30_fixture();
+create temp table r194 (label text, state text);
+insert into r194 values ('a_no_user', pg_temp.try_msg(format('select vaibo_remove_club_member(null, %L, %L)', pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r194 values ('b_unknown_club', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, gen_random_uuid(), %L)', pg_temp.v28('ad'), pg_temp.v28('au'))));
+insert into r194 values ('c_member', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('au'), pg_temp.v28('P'), pg_temp.v30('m2'))));
+insert into r194 values ('d_other_club_admin', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r194 values ('e_main_club', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28_main(), pg_temp.v28('au'))));
+insert into r194 values ('f_self', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r194 values ('g_admin_target', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r194 values ('h_not_member', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('out'))));
+insert into r194 values ('i_club_admin', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r194 values ('j_global_admin', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28('P'), pg_temp.v30('m2'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r194;
+select (select array_agg(state order by label) from r194)
+       = array['P0001 Vispirms ienāc.', 'P0001 Grupa nav atrasta.',
+               'P0001 Biedrus var izņemt tikai grupas kapteinis.', 'P0001 Biedrus var izņemt tikai grupas kapteinis.',
+               'P0001 No galvenās grupas biedrus izņemt nevar.', 'P0001 Sevi izņemt nevar. Izmanto "Iziet no grupas".',
+               'P0001 Vispirms noņem kapteiņa lomu.', 'P0001 Lietotājs nav grupas biedrs.', 'ok', 'ok'] as states_ok,
+       (select array_agg(user_id order by user_id) from club_members where club_id = pg_temp.v28('P'))
+         = array[pg_temp.v28('ad'), pg_temp.v30('a2')] as only_admins_left_ok,
+       exists (select 1 from club_members where club_id = pg_temp.v28_main() and user_id = pg_temp.v28('au')) as main_membership_kept_ok;
+rollback;
+
+\echo '195. v30 rpc_remove_club_member un leave_club: administrators tieši dzēš biedra un otra administratora rindu 0 rindu; rpc der; biedrs ar rpc P0001; biedrs iziet pats 1 rinda; vaibo_remove_club_member un viesis 42501'
+begin;
+select pg_temp.v30_fixture();
+select pg_temp.v30_supabase();
+\ir migrations/20261213080100_v30_club_admin_rls.sql
+create temp table r195 (label text, state text);
+grant insert, select on r195 to anon, authenticated;
+select pg_temp.v30_as('ad');
+set local role authenticated;
+insert into r195 values
+  ('a_direct_delete_member', pg_temp.v30_rows(format('delete from club_members where club_id = %L and user_id = %L', pg_temp.v28('P'), pg_temp.v28('au')))),
+  ('b_direct_delete_admin', pg_temp.v30_rows(format('delete from club_members where club_id = %L and user_id = %L', pg_temp.v28('P'), pg_temp.v30('a2')))),
+  ('c_core_fn', pg_temp.try_sql(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r195 values
+  ('d_admin_rpc', pg_temp.try_msg(format('select rpc_remove_club_member(%L, %L)', pg_temp.v28('P'), pg_temp.v28('au'))));
+reset role;
+select pg_temp.v30_as('m2');
+set local role authenticated;
+insert into r195 values
+  ('e_member_rpc', pg_temp.try_msg(format('select rpc_remove_club_member(%L, %L)', pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r195 values
+  ('f_member_leaves_directly', pg_temp.v30_rows(format('delete from club_members where club_id = %L and user_id = %L', pg_temp.v28('P'), pg_temp.v30('m2'))));
+reset role;
+set local role anon;
+insert into r195 values
+  ('g_anon_rpc', pg_temp.try_sql(format('select rpc_remove_club_member(%L, %L)', pg_temp.v28('P'), pg_temp.v30('a2'))));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r195;
+select (select array_agg(state order by label) from r195)
+       = array['0', '0', '42501', 'ok', 'P0001 Biedrus var izņemt tikai grupas kapteinis.', '1', '42501'] as states_ok,
+       (select array_agg(user_id order by user_id) from club_members where club_id = pg_temp.v28('P'))
+         = array[pg_temp.v28('ad'), pg_temp.v30('a2')] as only_admins_left_ok,
+       (select qual from pg_policies where tablename = 'club_members' and policyname = 'leave_club') = '(user_id = auth.uid())' as policy_own_row_ok;
+rollback;
+
+\echo '196. v30 vaibo_rename_club_tag: bez lietotāja, nezināma birka, biedrs, citas grupas administrators, tukšs un garš nosaukums, dublikāts grupā P0001; administrators pārdēvē (atstarpes nogrieztas, adrese paliek), savs nosaukums der, globālais der; izveide ar dublikātu P0001, citā grupā der'
+begin;
+select pg_temp.v30_fixture();
+select vaibo_create_club_tag(pg_temp.v28('ad'), pg_temp.v28('P'), 'v30-b', 'V30 B');
+create temp table r196 (label text, state text);
+insert into r196 values ('a_no_user', pg_temp.try_msg(format('select vaibo_rename_club_tag(null, %L, %L)', pg_temp.v28_tag('v30-b'), 'X')));
+insert into r196 values ('b_unknown_tag', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, gen_random_uuid(), %L)', pg_temp.v28('ad'), 'X')));
+insert into r196 values ('c_member', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('au'), pg_temp.v28_tag('v30-b'), 'X')));
+insert into r196 values ('d_other_club_admin', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('out'), pg_temp.v28_tag('v30-b'), 'X')));
+insert into r196 values ('e_blank', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28_tag('v30-b'), '   ')));
+insert into r196 values ('f_long', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28_tag('v30-b'), repeat('a', 31))));
+insert into r196 values ('g_duplicate', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28_tag('v30-b'), 'v28 privātā')));
+insert into r196 values ('h_club_admin', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28_tag('v30-b'), '  Jaunais  ')));
+insert into r196 values ('i_same_name_own', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28_tag('v30-b'), 'jaunais')));
+insert into r196 values ('j_global_admin', pg_temp.try_msg(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28_tag('v28-priv'), 'Globālā')));
+insert into r196 values ('k_create_duplicate', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), 'v30-c', 'JAUNAIS')));
+insert into r196 values ('l_create_other_club', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('Q'), 'v30-q', 'Jaunais')));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r196;
+select (select array_agg(state order by label) from r196)
+       = array['P0001 Vispirms ienāc.', 'P0001 Birka nav atrasta.',
+               'P0001 Birku var pārdēvēt tikai grupas kapteinis.', 'P0001 Birku var pārdēvēt tikai grupas kapteinis.',
+               'P0001 Birkas nosaukumā var būt 1 līdz 30 zīmes.', 'P0001 Birkas nosaukumā var būt 1 līdz 30 zīmes.',
+               'P0001 Grupai jau ir birka ar tādu nosaukumu.', 'ok', 'ok', 'ok',
+               'P0001 Grupai jau ir birka ar tādu nosaukumu.', 'ok'] as states_ok,
+       (select array_agg(slug || ':' || name order by slug) from club_tags where club_id = pg_temp.v28('P'))
+         = array['v28-priv:Globālā', 'v30-b:jaunais'] as names_ok,
+       pg_temp.try_sql(format('insert into club_tags (club_id, slug, name) values (%L, %L, %L)', pg_temp.v28('P'), 'v30-d', 'JAUNAIS')) = '23505' as unique_index_ok;
+rollback;
+
+\echo '197. v30 rpc_rename_club_tag: biedrs P0001, administrators der; tiešs update un vaibo_rename_club_tag 42501; viesis 42501'
+begin;
+select pg_temp.v30_fixture();
+select pg_temp.v30_supabase();
+\ir migrations/20261213060100_v28_main_forum_rls.sql
+\ir migrations/20261213060300_v28b_forum_tags_hardening_rls.sql
+\ir migrations/20261213080100_v30_club_admin_rls.sql
+select pg_temp.v28_tag('v28-priv') as v30_tag \gset
+create temp table r197 (label text, state text);
+grant insert, select on r197 to anon, authenticated;
+select pg_temp.v30_as('au');
+set local role authenticated;
+insert into r197 values
+  ('a_member_rpc', pg_temp.try_msg(format('select rpc_rename_club_tag(%L, %L)', :'v30_tag', 'Biedra'))),
+  ('b_direct_update', pg_temp.try_sql(format('update club_tags set name = %L where id = %L', 'Tieši', :'v30_tag'))),
+  ('c_core_fn', pg_temp.try_sql(format('select vaibo_rename_club_tag(%L, %L, %L)', pg_temp.v28('ad'), :'v30_tag', 'Kodols')));
+reset role;
+select pg_temp.v30_as('ad');
+set local role authenticated;
+insert into r197 values
+  ('d_admin_rpc', pg_temp.try_msg(format('select rpc_rename_club_tag(%L, %L)', :'v30_tag', 'Kapteiņa')));
+reset role;
+set local role anon;
+insert into r197 values
+  ('e_anon_rpc', pg_temp.try_sql(format('select rpc_rename_club_tag(%L, %L)', :'v30_tag', 'Viesis')));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r197;
+select (select array_agg(state order by label) from r197)
+       = array['P0001 Birku var pārdēvēt tikai grupas kapteinis.', '42501', '42501', 'ok', '42501'] as states_ok,
+       (select name from club_tags where id = :'v30_tag') = 'Kapteiņa' as renamed_once_ok;
+rollback;
+
+\echo '198. v30 ziņojums par grupas birku: biedrs par savas grupas birku, ne-biedrs par publiskas grupas birku, globālais der; ne-biedrs par privātas grupas birku bez tēmām un neesoša birka P0001; ar publisku tēmu der; nezināms veids 23514'
+begin;
+select pg_temp.v30_fixture();
+create temp table r198 (label text, state text);
+create or replace function pg_temp.v30_report(p_user text, p_type text, p_target uuid) returns text
+language sql as $$
+  select pg_temp.try_msg(format('insert into reports (reporter_id, target_type, target_id, reason) values (%L, %L, %L, %L)',
+                                pg_temp.v30(p_user), p_type, p_target, 'Aizskarošs nosaukums'))
+$$;
+insert into r198 values ('a_member_own_club', pg_temp.v30_report('au', 'club_tag', pg_temp.v28_tag('v28-priv')));
+insert into r198 values ('b_outsider_public_club', pg_temp.v30_report('ad', 'club_tag', pg_temp.v28_tag('v28-publ')));
+insert into r198 values ('c_global_admin', pg_temp.v30_report('ga', 'club_tag', pg_temp.v28_tag('v28-priv')));
+insert into r198 values ('d_outsider_private_club', pg_temp.v30_report('out', 'club_tag', pg_temp.v28_tag('v28-priv')));
+insert into r198 values ('e_unknown_tag', pg_temp.v30_report('au', 'club_tag', gen_random_uuid()));
+select vaibo_set_post_club_tags(pg_temp.v28('au'), pg_temp.v28('post'), array[pg_temp.v28_tag('v28-priv')]);
+insert into r198 values ('f_outsider_tag_in_public_post', pg_temp.v30_report('out', 'club_tag', pg_temp.v28_tag('v28-priv')));
+insert into r198 values ('g_unknown_type', left(pg_temp.v30_report('au', 'club', pg_temp.v28_tag('v28-priv')), 5));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r198;
+select (select array_agg(state order by label) from r198)
+       = array['ok', 'ok', 'ok', 'P0001 Birka nav atrasta.', 'P0001 Birka nav atrasta.', 'ok', '23514'] as states_ok,
+       (select count(*) from reports where target_type = 'club_tag') = 4 as four_reports_ok;
+rollback;
+
+\echo '199. v30 clubs update: administrators maina savas grupas nosaukumu 1 rinda; svešu grupu, biedrs savu grupu, ne-administrators galveno grupu 0 rindu; is_main, slug, kind, created_by, invite_code 42501; klase publiska un galvenā privāta 23514; globālais maina galvenās grupas aprakstu'
+begin;
+select pg_temp.v30_fixture();
+insert into clubs (id, slug, name, kind, created_by)
+values ('30000000-0000-0000-0000-0000000000c3', 'v30-klase', 'V30 klase', 'class', pg_temp.v28('ad'));
+select pg_temp.v30_supabase();
+\ir migrations/20261213080100_v30_club_admin_rls.sql
+create temp table r199 (label text, state text);
+grant insert, select on r199 to anon, authenticated;
+select pg_temp.v30_as('ad');
+set local role authenticated;
+insert into r199 values
+  ('a_own_name', pg_temp.v30_rows(format('update clubs set name = %L where id = %L', 'V30 jaunais', pg_temp.v28('P')))),
+  ('b_foreign_club', pg_temp.v30_rows(format('update clubs set name = %L where id = %L', 'Svešā', pg_temp.v28('Q')))),
+  ('c_is_main', pg_temp.v30_rows(format('update clubs set is_main = true where id = %L', pg_temp.v28('P')))),
+  ('d_slug', pg_temp.v30_rows(format('update clubs set slug = %L where id = %L', 'v30-cits', pg_temp.v28('P')))),
+  ('e_kind', pg_temp.v30_rows(format('update clubs set kind = %L where id = %L', 'class', pg_temp.v28('P')))),
+  ('f_created_by', pg_temp.v30_rows(format('update clubs set created_by = %L where id = %L', pg_temp.v28('out'), pg_temp.v28('P')))),
+  ('g_invite_code', pg_temp.v30_rows(format('update clubs set invite_code = %L where id = %L', 'aaaaaaaaaaaa', pg_temp.v28('P')))),
+  ('h_class_public', pg_temp.v30_rows(format('update clubs set visibility = %L where id = %L', 'public', '30000000-0000-0000-0000-0000000000c3')));
+reset role;
+select pg_temp.v30_as('au');
+set local role authenticated;
+insert into r199 values
+  ('i_member_own_club', pg_temp.v30_rows(format('update clubs set description = %L where id = %L', 'Biedrs', pg_temp.v28('P')))),
+  ('j_member_main_club', pg_temp.v30_rows(format('update clubs set description = %L where id = %L', 'Biedrs', pg_temp.v28_main())));
+reset role;
+select pg_temp.v30_as('ga');
+set local role authenticated;
+insert into r199 values
+  ('k_main_private', pg_temp.v30_rows(format('update clubs set visibility = %L where id = %L', 'private', pg_temp.v28_main()))),
+  ('l_main_description', pg_temp.v30_rows(format('update clubs set description = %L where id = %L', 'Globālā apraksts', pg_temp.v28_main())));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r199;
+select (select array_agg(state order by label) from r199)
+       = array['1', '0', '42501', '42501', '42501', '42501', '42501', '23514', '0', '0', '23514', '1'] as states_ok,
+       (select name from clubs where id = pg_temp.v28('P')) = 'V30 jaunais' as own_renamed_ok,
+       (select name from clubs where id = pg_temp.v28('Q')) = 'V28 publiskā' as foreign_unchanged_ok,
+       (select visibility from clubs where is_main) = 'public' as main_public_ok,
+       pg_temp.try_sql('update clubs set visibility = ''private'' where is_main') = '23514' as main_public_check_ok;
+rollback;
+
+\echo '200. v30 vaibo_rotate_club_invite: bez lietotāja, biedrs, citas grupas administrators, galvenā grupa P0001; administrators saņem jaunu 12 zīmju hex kodu, vecais vairs neatrod grupu; globālais der'
+begin;
+select pg_temp.v30_fixture();
+select invite_code as v30_old_code from clubs where id = pg_temp.v28('P') \gset
+create temp table r200 (label text, state text);
+insert into r200 values ('a_no_user', pg_temp.try_msg(format('select vaibo_rotate_club_invite(null, %L)', pg_temp.v28('P'))));
+insert into r200 values ('b_member', pg_temp.try_msg(format('select vaibo_rotate_club_invite(%L, %L)', pg_temp.v28('au'), pg_temp.v28('P'))));
+insert into r200 values ('c_other_club_admin', pg_temp.try_msg(format('select vaibo_rotate_club_invite(%L, %L)', pg_temp.v28('out'), pg_temp.v28('P'))));
+insert into r200 values ('d_main_club', pg_temp.try_msg(format('select vaibo_rotate_club_invite(%L, %L)', pg_temp.v28('ga'), pg_temp.v28_main())));
+insert into r200 values ('e_club_admin', pg_temp.try_msg(format('select vaibo_rotate_club_invite(%L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'))));
+insert into r200 values ('f_global_admin', pg_temp.try_msg(format('select vaibo_rotate_club_invite(%L, %L)', pg_temp.v28('ga'), pg_temp.v28('Q'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r200;
+select (select array_agg(state order by label) from r200)
+       = array['P0001 Vispirms ienāc.', 'P0001 Ielūguma kodu maina tikai grupas kapteinis.',
+               'P0001 Ielūguma kodu maina tikai grupas kapteinis.', 'P0001 Galvenajai grupai ielūguma koda nav.', 'ok', 'ok'] as states_ok,
+       (select invite_code ~ '^[0-9a-f]{12}$' and invite_code <> :'v30_old_code' from clubs where id = pg_temp.v28('P')) as new_code_format_ok,
+       not exists (select 1 from clubs where invite_code = :'v30_old_code') as old_code_gone_ok;
+rollback;
+
+\echo '201. v30 rpc_rotate_club_invite: biedrs P0001; administrators saņem kodu; rpc_join_by_invite ar veco kodu P0001, ar jauno der; vaibo_rotate_club_invite un viesis 42501'
+begin;
+select pg_temp.v30_fixture();
+select invite_code as v30_old_code from clubs where id = pg_temp.v28('P') \gset
+select pg_temp.v30_supabase();
+-- rpc_join_by_invite burtiska kopija no 20261207100100_v2_rls.sql: viss v2 rls fails lokāli neielādējas (skati jau mainīti).
+create or replace function rpc_join_by_invite(p_code text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid  uuid := require_uid();
+  v_club uuid;
+begin
+  select id into v_club from clubs where invite_code = lower(trim(p_code));
+  if v_club is null then
+    raise exception 'Ielūguma kods nav derīgs';
+  end if;
+
+  insert into club_members (club_id, user_id) values (v_club, v_uid) on conflict do nothing;
+  update club_join_requests set status = 'approved', handled_by = null
+   where club_id = v_club and user_id = v_uid and status = 'pending';
+  return v_club;
+end $$;
+grant execute on function rpc_join_by_invite(text) to authenticated;
+\ir migrations/20261213080100_v30_club_admin_rls.sql
+create temp table r201 (label text, state text);
+grant insert, select on r201 to anon, authenticated;
+select pg_temp.v30_as('au');
+set local role authenticated;
+insert into r201 values
+  ('a_member_rpc', pg_temp.try_msg(format('select rpc_rotate_club_invite(%L)', pg_temp.v28('P')))),
+  ('b_core_fn', pg_temp.try_sql(format('select vaibo_rotate_club_invite(%L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'))));
+reset role;
+select pg_temp.v30_as('ad');
+set local role authenticated;
+select rpc_rotate_club_invite(pg_temp.v28('P')) as v30_new_code \gset
+reset role;
+select pg_temp.v30_as('out');
+set local role authenticated;
+insert into r201 values
+  ('c_join_old_code', pg_temp.try_msg(format('select rpc_join_by_invite(%L)', :'v30_old_code'))),
+  ('d_join_new_code', pg_temp.try_msg(format('select rpc_join_by_invite(%L)', :'v30_new_code')));
+reset role;
+set local role anon;
+insert into r201 values
+  ('e_anon_rpc', pg_temp.try_sql(format('select rpc_rotate_club_invite(%L)', pg_temp.v28('P'))));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r201;
+select (select array_agg(state order by label) from r201)
+       = array['P0001 Ielūguma kodu maina tikai grupas kapteinis.', '42501', 'P0001 Ielūguma kods nav derīgs', 'ok', '42501'] as states_ok,
+       :'v30_new_code' ~ '^[0-9a-f]{12}$' and :'v30_new_code' <> :'v30_old_code' as new_code_ok,
+       exists (select 1 from club_members where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('out')) as joined_with_new_code_ok;
+rollback;
+
+-- ============================================================
+-- v30b: kapteiņu aizsardzība (supabase/migrations/20261213080200_v30b_captain_guard_core.sql un _rls.sql)
+-- ============================================================
+-- P dibinātājs ir ad (created_by), a2 ir otrs kapteinis bez dibinātāja tiesībām.
+-- Lietotāja pieprasījums kā PostgREST: request.jwt.claims ar role authenticated un sub (guard_member_change to prasa).
+create or replace function pg_temp.v30_claims(p text) returns void
+language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce(pg_temp.v30(p)::text, ''), true),
+         set_config('request.jwt.claims', json_build_object('role', 'authenticated', 'sub', pg_temp.v30(p))::text, true)
+$$;
+
+\echo '202. v30b vaibo_set_club_admin: biedrs P0001; kapteinis citam kapteinim (dibinātājam) lomu noņemt nevar, tad izņemt nevar; dibinātājs un globālais noņem; sev noņem katrs; pēdējais kapteinis un ne-biedrs P0001'
+begin;
+select pg_temp.v30_fixture();
+create temp table r202 (label text, state text);
+insert into r202 values ('a_member', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, false)', pg_temp.v28('au'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r202 values ('b_admin_demotes_founder', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, false)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r202 values ('c_then_remove_founder', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r202 values ('d_founder_demotes_admin', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, false)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r202 values ('e_founder_promotes', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, true)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r202 values ('f_global_demotes', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, false)', pg_temp.v28('ga'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r202 values ('g_promote_again', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, true)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r202 values ('h_self_demote', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, false)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r202 values ('i_last_admin_self', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, false)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r202 values ('j_not_member', pg_temp.try_msg(format('select vaibo_set_club_admin(%L, %L, %L, true)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('out'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r202;
+select (select array_agg(state order by label) from r202)
+       = array['P0001 Administratorus ieceļ tikai grupas administrators', 'P0001 Citam kapteinim lomu noņem tikai grupas dibinātājs.',
+               'P0001 Vispirms noņem kapteiņa lomu.', 'ok', 'ok', 'ok', 'ok', 'ok',
+               'P0001 Grupai jāpaliek vismaz vienam administratoram', 'P0001 Lietotājs nav grupas biedrs'] as states_ok,
+       (select array_agg(user_id::text || ':' || role order by user_id) from club_members where club_id = pg_temp.v28('P'))
+         = array[pg_temp.v28('au') || ':member', pg_temp.v28('ad') || ':admin', pg_temp.v30('a2') || ':member', pg_temp.v30('m2') || ':member'] as roles_ok;
+rollback;
+
+\echo '203. v30b tiešs update un rpc: kapteinis noņem lomu dibinātājam ar update un rpc_set_club_admin P0001, izņemt ar rpc P0001; dibinātājs noņem ar update der; sev noņem der; vaibo_set_club_admin un viesis 42501'
+begin;
+select pg_temp.v30_fixture();
+insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000030c1', 'v30_tresais');
+insert into club_members (club_id, user_id, role) values (pg_temp.v28('P'), '00000000-0000-0000-0000-0000000030c1', 'admin');
+select pg_temp.v30_supabase();
+create policy set_role on club_members for update to authenticated using (is_club_admin(club_id));
+grant update (role) on club_members to authenticated;
+\ir migrations/20261213080100_v30_club_admin_rls.sql
+\ir migrations/20261213080300_v30b_captain_guard_rls.sql
+create temp table r203 (label text, state text);
+grant insert, select on r203 to anon, authenticated;
+select pg_temp.v30_claims('a2');
+set local role authenticated;
+insert into r203 values
+  ('a_update_founder', pg_temp.try_msg(format('update club_members set role = %L where club_id = %L and user_id = %L', 'member', pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r203 values
+  ('b_rpc_demote_founder', pg_temp.try_msg(format('select rpc_set_club_admin(%L, %L, false)', pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r203 values
+  ('c_rpc_remove_founder', pg_temp.try_msg(format('select rpc_remove_club_member(%L, %L)', pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r203 values
+  ('d_update_other_admin', pg_temp.try_msg(format('update club_members set role = %L where club_id = %L and user_id = %L', 'member', pg_temp.v28('P'), '00000000-0000-0000-0000-0000000030c1')));
+insert into r203 values
+  ('e_core_fn', pg_temp.try_sql(format('select vaibo_set_club_admin(%L, %L, %L, false)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r203 values
+  ('f_update_self', pg_temp.v30_rows(format('update club_members set role = %L where club_id = %L and user_id = %L', 'member', pg_temp.v28('P'), pg_temp.v30('a2'))));
+reset role;
+select pg_temp.v30_claims('ad');
+set local role authenticated;
+insert into r203 values
+  ('g_founder_update', pg_temp.v30_rows(format('update club_members set role = %L where club_id = %L and user_id = %L', 'member', pg_temp.v28('P'), '00000000-0000-0000-0000-0000000030c1')));
+reset role;
+set local role anon;
+insert into r203 values
+  ('h_anon_rpc', pg_temp.try_sql(format('select rpc_set_club_admin(%L, %L, false)', pg_temp.v28('P'), pg_temp.v28('ad'))));
+reset role;
+select set_config('request.jwt.claims', '', true);
+select string_agg(label || '=' || state, ' | ' order by label) as states from r203;
+select (select array_agg(state order by label) from r203)
+       = array['P0001 Citam kapteinim lomu noņem tikai grupas dibinātājs.', 'P0001 Citam kapteinim lomu noņem tikai grupas dibinātājs.',
+               'P0001 Vispirms noņem kapteiņa lomu.', 'P0001 Citam kapteinim lomu noņem tikai grupas dibinātājs.',
+               '42501', '1', '1', '42501'] as states_ok,
+       (select array_agg(user_id order by user_id) from club_members where club_id = pg_temp.v28('P') and role = 'admin')
+         = array[pg_temp.v28('ad')] as founder_only_admin_ok;
+rollback;
+
+\echo '204. v30b izņemšana privātā grupā nomaina ielūguma kodu (12 zīmju hex), publiskā grupā kods paliek'
+begin;
+select pg_temp.v30_fixture();
+insert into club_members (club_id, user_id, role) values (pg_temp.v28('Q'), pg_temp.v30('m2'), 'member');
+select invite_code as v30_p_code from clubs where id = pg_temp.v28('P') \gset
+select invite_code as v30_q_code from clubs where id = pg_temp.v28('Q') \gset
+select vaibo_remove_club_member(pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('au'));
+select vaibo_remove_club_member(pg_temp.v28('out'), pg_temp.v28('Q'), pg_temp.v30('m2'));
+select (select invite_code ~ '^[0-9a-f]{12}$' and invite_code <> :'v30_p_code' from clubs where id = pg_temp.v28('P')) as private_code_rotated_ok,
+       (select invite_code = :'v30_q_code' from clubs where id = pg_temp.v28('Q')) as public_code_kept_ok;
+rollback;
+
+\echo '205. v30b search_path ar pg_temp: guard_report_rate, guard_member_change, jaunās v30 un v30b funkcijas'
+select count(*) = 0 as search_path_pg_temp_ok,
+       coalesce(string_agg(proname, ', '), '') as missing
+from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('guard_report_rate', 'guard_member_change', 'vaibo_can_demote_admin', 'vaibo_set_club_admin',
+                  'vaibo_new_club_invite', 'vaibo_rotate_club_invite', 'vaibo_remove_club_member', 'vaibo_rename_club_tag')
+  and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');

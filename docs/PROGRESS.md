@@ -461,6 +461,21 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 27. nodaļa, attēli 153 līdz 158 (arī gaišais režīms), `drosiba.md` sadaļa "cikls 9".
 - Adrianam nekas jauns nav jādara. Nākamais: cikls 10, punkts 30 (lomu tabula un administratoru gājiens, arī birkas pārdēvēšana un "Ziņot").
 
+#### Cikls 10 (no 06:18 līdz 07:00): punkts 30, lomas un grupas iestatījumi
+- Jauna lapa `/g/<grupa>/iestatijumi`, saite "iestatījumi" kanālu sarakstā (arī telefona kanālu logā), redz tikai kapteinis, skolotājs un globālais administrators. Sadaļas: "Par grupu" (nosaukums, apraksts, krāsa, redzamība), pieteikumi, kapteiņi (līdz 5), "Izņemt" ar apstiprinājumu, ielūguma kods ar "Kopēt" un "Nomainīt kodu", grupas birku pārdēvēšana un dzēšana. `rpc_handle_join_request` un `rpc_set_club_admin` līdz šim lietotnē nebija izmantotas.
+- "Ziņot" pie izvēlētās grupas birkas galvenajā forumā, `/admin` rāda "Grupas birka" ar saiti uz iestatījumiem.
+- `docs/dokumentacijai/lomas.md`: tabula ar 23 darbībām 4 lomām, katrai rindai DB vai e2e tests.
+- Migrācija v30 (uzlikta): `rpc_remove_club_member`, `rpc_rename_club_tag`, `rpc_rotate_club_invite`, `reports.target_type` `club_tag`, `leave_club` tikai sev (caurums: kapteinis varēja tieši izdzēst otra kapteiņa rindu), `clubs_main_public`, unikāli birku nosaukumi grupā.
+- Migrācija v30b (uzlikta) pēc `drosibas-audits` augstā atraduma: kapteinis varēja noņemt lomu dibinātājam un tad viņu izņemt. Tagad citam kapteinim lomu noņem tikai dibinātājs vai globālais administrators (rpc un trigeris). Izņemot biedru no privātas grupas, ielūguma kods mainās pats. `pg_temp` divām vecām funkcijām.
+- `drosibas-audits` 0 kritisku, 1 augsts (izlabots v30b), 2 vidēji (1 izlabots, 1 atstāts), 5 zemi (2 izlaboti). `tekstu-redaktors` 85 teksti, 8 mainīti. `dizaina-qa` 6 obligāti: 5 izlaboti (kontūra `ring-accent-ink` un ķeksis, pogas rindā ar jaunu variantu `onRaised`, 20 px stūris, 44 px saites, lauki `bg-bg`), 1 daļēji (gaišā režīma uzņēmumu nav). Koda pārskats 7 punkti: 5 izlaboti (telefona galvene ar kanāliem, kļūda logā, 200 biedru skaits, "Ziņot par birku #..." nosaukums, lieki vaicājumi galvenajai grupai).
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 158 no 158, `npm run db:test` 205 testi bez kļūdām, `npm run db:attack` 442 no 442, pilns `npm run test:e2e` 56 no 62, 6 kritumi tīrīšanā (`payments_user_id_fkey`), jo vienlaikus darbojās `db:attack`. Šie 6 faili atkārtoti 28 no 28.
+- Lēmums: kanāli ir fiksēti (čats, pasākumi, projekti, uzdevumi), tāpēc kanālu pievienošanas iestatījumos nav. Piespraušana, ziņu noņemšana un pasākumi paliek kanālos, iestatījumos uz tiem ir saites.
+- Lēmums: izņemts biedrs publiskā grupā var ienākt atkal. Aizlieguma sarakstu (`club_bans`) atstāju nākamajam K ciklam.
+- Lēmums: ja grupas dibinātājs ir izdzēsts vai vairs nav kapteinis, citiem kapteiņiem lomu noņem tikai globālais administrators.
+- Neizdevās pirmajā reizē: `lomas.spec.ts` un 5 citi krita tīrīšanā vienlaicīga `db:attack` dēļ (tas pats kā 8. ciklā).
+- Dokumentācija: `IZMAINAS.md` 28. nodaļa, attēli 159 līdz 162, `lomas.md`.
+- Adrianam nekas jauns nav jādara. Nākamais: cikls 11, punkts 31 (Vaibo Compilo). Cikls 12 ir K: `club_bans`, ielūguma koda rādīšana tikai kapteiņiem, `moderate_report` darbība birkai, gaišā režīma iestatījumu ekrāni.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

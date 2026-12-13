@@ -442,7 +442,8 @@ end $$;
 create table reports (
   id           uuid primary key default gen_random_uuid(),
   reporter_id  uuid not null references profiles(id) on delete cascade,
-  target_type  text not null check (target_type in ('post','comment','profile','ship')),
+  -- Pašreizējais saraksts (v3 message, v22 assignment, v22b submission, v30 club_tag). Migrācijas to pārraksta ar to pašu vārdu.
+  target_type  text not null check (target_type in ('post','comment','profile','ship','message','assignment','submission','club_tag')),
   target_id    uuid not null,
   reason       text not null,
   status       text not null default 'open' check (status in ('open','resolved','dismissed')),

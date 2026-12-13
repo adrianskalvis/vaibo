@@ -136,6 +136,16 @@ export async function getAdminClubsForTags(): Promise<AdminTagClub[]> {
     .map((c) => ({ id: c.id, name: c.name, tags: [...(c.club_tags ?? [])].sort((a, b) => a.slug.localeCompare(b.slug)) }));
 }
 
+// Birku ID pēc sluga pogai "Ziņot" pie izvēlētā grupas filtra (punkts 30). RLS: read_club_tags.
+export async function getClubTagIds(slugs: string[]): Promise<Map<string, string>> {
+  if (slugs.length === 0) return new Map();
+  const { sb, user } = await getSession();
+  if (!user) return new Map();
+  const { data, error } = await sb.from("club_tags").select("id, slug").in("slug", slugs);
+  if (error) console.error("getClubTagIds", error.message);
+  return new Map((data ?? []).map((t) => [t.slug as string, t.id as string]));
+}
+
 // Tēmas grupu birkas tēmas lapai (skats public_posts).
 export async function getTopicClubTags(postId: string): Promise<ClubTag[]> {
   const { sb } = await getSession();

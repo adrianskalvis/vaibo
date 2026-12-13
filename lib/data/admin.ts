@@ -6,7 +6,7 @@ import type { ClubColor } from "@/lib/types";
 
 export interface ReportRow {
   id: string;
-  target_type: "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission";
+  target_type: "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission" | "club_tag";
   target_id: string;
   reason: string;
   created_at: string;
@@ -31,6 +31,14 @@ async function resolvers(): Promise<Record<ReportRow["target_type"], Resolver>> 
     new Map((rows ?? []).map((r) => [key(r), val(r)]));
   type ClubRef = { slug: string } | null;
   return {
+    // Grupas birka forumā (punkts 30, migrācija v30). Noņem vai pārdēvē birku grupas iestatījumos.
+    club_tag: async (ids) => {
+      const { data } = await sb.from("club_tags").select("id, slug, name, clubs(slug)").in("id", ids);
+      return map(data, (r) => r.id, (r) => ({
+        preview: `#${r.slug}: ${r.name}`,
+        href: (r.clubs as unknown as ClubRef)?.slug ? `/g/${(r.clubs as unknown as ClubRef)!.slug}/iestatijumi` : null,
+      }));
+    },
     post: async (ids) => {
       const { data } = await sb.from("posts").select("id, title, deleted_at, clubs(slug)").in("id", ids);
       return map(data, (r) => r.id, (r) => ({

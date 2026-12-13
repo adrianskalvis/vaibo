@@ -5,7 +5,8 @@ import { VoteButtons } from "@/components/forum/VoteButtons";
 import { ForumSidebar } from "@/components/forum/ForumSidebar";
 import { NewClubTagForm } from "@/components/forum/NewClubTagForm";
 import { GroupTagChip } from "@/components/forum/GroupTagChip";
-import { getForumFeed, getForumSidebar, getMyGroupTags, getAdminClubsForTags } from "@/lib/data/forum";
+import { getForumFeed, getForumSidebar, getMyGroupTags, getAdminClubsForTags, getClubTagIds } from "@/lib/data/forum";
+import { ReportButton } from "@/components/ReportButton";
 import type { ClubView } from "@/lib/data/clubs";
 import type { Me } from "@/lib/data/me";
 import { FORUM_TAGS } from "@/lib/forum-tags";
@@ -20,7 +21,7 @@ const chip = "inline-flex min-h-11 md:min-h-9 shrink-0 items-center gap-1 rounde
 // Viesis lasa, raksta ienākuši lietotāji (visi ir galvenās grupas biedri). Filtrs dzīvo adresē, tāpēc JavaScript nav vajadzīgs.
 export async function ForumChannel({ club, me, filter }: { club: ClubView; me: Me | null; filter: ForumFilter }) {
   const base = `/g/${club.slug}/forums`;
-  const [topics, sidebar, myTags, adminClubs] = await Promise.all([getForumFeed(filter), getForumSidebar(), getMyGroupTags(), getAdminClubsForTags()]);
+  const [topics, sidebar, myTags, adminClubs, tagIds] = await Promise.all([getForumFeed(filter), getForumSidebar(), getMyGroupTags(), getAdminClubsForTags(), getClubTagIds(filter.groups)]);
   const href = (f: ForumFilter) => forumHref(base, f);
 
   return (
@@ -72,12 +73,18 @@ export async function ForumChannel({ club, me, filter }: { club: ClubView; me: M
                 <X size={12} weight="bold" aria-hidden />
               </Link>
             ))}
-            {filter.groups.map((g) => (
-              <Link key={g} href={href(withGroupToggled(filter, g))} className={cx(chip, "bg-raised text-text")} aria-label={`Noņemt grupas birku ${g}`}>
-                #{g}
-                <X size={12} weight="bold" aria-hidden />
-              </Link>
-            ))}
+            {filter.groups.map((g) => {
+              const tagId = tagIds.get(g);
+              return (
+                <span key={g} className="inline-flex items-center">
+                  <Link href={href(withGroupToggled(filter, g))} className={cx(chip, "bg-raised text-text")} aria-label={`Noņemt grupas birku ${g}`}>
+                    #{g}
+                    <X size={12} weight="bold" aria-hidden />
+                  </Link>
+                  {me && tagId && <ReportButton targetType="club_tag" targetId={tagId} compact label={`Ziņot par birku #${g}`} className="ml-0.5" />}
+                </span>
+              );
+            })}
             <Link href={href(clearFilter(filter))} className="ml-1 inline-flex min-h-11 md:min-h-9 items-center px-1 font-semibold text-accent-ink hover:underline">
               Notīrīt
             </Link>

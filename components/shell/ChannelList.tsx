@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDots, ChatsCircle, ClipboardText, Hash, RocketLaunch } from "@phosphor-icons/react";
+import { CalendarDots, ChatsCircle, ClipboardText, GearSix, Hash, RocketLaunch } from "@phosphor-icons/react";
 import type { Channel } from "@/lib/types";
 import { cx } from "@/lib/cx";
 
@@ -11,7 +11,10 @@ export const VIRTUAL_CHANNELS = [
   { slug: "projekti", name: "projekti", icon: "ship" },
 ] as const;
 
-const icons = { chat: Hash, forum: ChatsCircle, assignments: ClipboardText, event: CalendarDots, ship: RocketLaunch };
+const icons = { chat: Hash, forum: ChatsCircle, assignments: ClipboardText, event: CalendarDots, ship: RocketLaunch, settings: GearSix };
+
+// Grupas iestatījumi (punkts 30): tikai kapteinim, skolotājam un globālajam administratoram.
+const SETTINGS_ITEM: ChannelItem = { slug: "iestatijumi", name: "iestatījumi", icon: "settings" };
 
 interface ChannelItem {
   slug: string;
@@ -33,15 +36,16 @@ interface ChannelListProps {
   channels: Channel[];
   forumHref?: string;
   onNavigate?: () => void;
+  canManage?: boolean;
 }
 
 // Grupas kanāli: #čats, forums, pasākumi, projekti. Aktīvais ir grupas krāsā.
-export function ChannelList({ clubSlug, channels, forumHref, onNavigate }: ChannelListProps) {
+export function ChannelList({ clubSlug, channels, forumHref, onNavigate, canManage = false }: ChannelListProps) {
   const pathname = usePathname();
   const active = pathname.split("/")[3];
   return (
     <ul className="space-y-0.5">
-      {channelItems(channels, forumHref).map((item) => {
+      {[...channelItems(channels, forumHref), ...(canManage ? [SETTINGS_ITEM] : [])].map((item) => {
         const Icon = icons[item.icon as keyof typeof icons];
         const isActive = !item.href && item.slug === active;
         return (

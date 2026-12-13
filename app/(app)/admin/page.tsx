@@ -12,7 +12,7 @@ import { formatDate, timeAgo } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Administrēšana", robots: { index: false } };
 
-const TYPE_LABELS = { post: "Tēma", comment: "Atbilde", message: "Ziņa čatā", profile: "Profils", ship: "Projekts", assignment: "Uzdevums klasē", submission: "Iesniegums vai vērtējums" } as const;
+const TYPE_LABELS = { post: "Tēma", comment: "Atbilde", message: "Ziņa čatā", profile: "Profils", ship: "Projekts", assignment: "Uzdevums klasē", submission: "Iesniegums vai vērtējums", club_tag: "Grupas birka" } as const;
 // GitHub Action taisa kopiju reizi diennaktī. Vecāka par 26 h nozīmē, ka viena palaišana izkrita.
 const BACKUP_STALE_HOURS = 26;
 

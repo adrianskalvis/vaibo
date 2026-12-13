@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerSoft";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerSoft" | "onRaised";
 type Size = "sm" | "md" | "lg" | "xl";
 
 const base =
@@ -17,6 +17,8 @@ const variants: Record<Variant, string> = {
   danger: "bg-kirsis text-on-color hover:brightness-105",
   // Bīstama darbība, kas vēl prasīs apstiprinājumu: ķirša teksts uz virsmas, pilnais ķirsis paliek apstiprinājumam.
   dangerSoft: "bg-surface text-[var(--kirsis-ink)] hover:bg-line",
+  // Sekundāra poga rindā, kuras fons jau ir bg-raised (grupas iestatījumu biedru saraksts).
+  onRaised: "bg-surface text-text hover:bg-line",
 };
 
 const sizes: Record<Size, string> = {
