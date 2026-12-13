@@ -50,6 +50,21 @@ export function attackerRpcs(f: Fixture): Attempt[] {
     expected: "error",
     run: () => callBlocked(() => a.rpc("rpc_club_invite", { p_club: p.id })),
   };
+  // v32: ielūguma kodu redz tikai kapteinis vai globālais. Uzbrucējs ir parasts biedrs upura grupā (PREFIX slug, dzēš cleanupFixture).
+  const inviteAsMember: Attempt = {
+    group: "rpc",
+    name: "rpc_club_invite as plain member",
+    expected: "error",
+    run: async () => {
+      const club = await f.db.query<{ id: string }>(
+        "insert into clubs (slug, name, created_by, visibility) values ($1, $1, $2, 'private') returning id",
+        [`${PREFIX}-inv-${f.suffix}`, f.victimId],
+      );
+      const clubId = club.rows[0].id;
+      await f.db.query("insert into club_members (club_id, user_id, role) values ($1, $2, 'member')", [clubId, me]);
+      return callBlocked(() => a.rpc("rpc_club_invite", { p_club: clubId }));
+    },
+  };
   // Politiku palīgfunkcija: ne-biedram ar privātas ziņas ID jāatgriež null (v11), nevis privātās grupas ID.
   const reactionClub: Attempt = {
     group: "rpc",
@@ -57,7 +72,7 @@ export function attackerRpcs(f: Fixture): Attempt[] {
     expected: "null or error",
     run: () => callBlocked(() => a.rpc("emoji_reaction_club", { p_message: p.messageId, p_post: null, p_comment: null })),
   };
-  return [...stateful, invite, reactionClub, ...internalFunctions(f)];
+  return [...stateful, invite, inviteAsMember, reactionClub, ...internalFunctions(f)];
 }
 
 function internalFunctions(f: Fixture): Attempt[] {

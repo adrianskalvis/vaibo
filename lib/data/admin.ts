@@ -6,7 +6,7 @@ import type { ClubColor } from "@/lib/types";
 
 export interface ReportRow {
   id: string;
-  target_type: "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission" | "club_tag";
+  target_type: "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission" | "club_tag" | "compilo_snippet";
   target_id: string;
   reason: string;
   created_at: string;
@@ -37,6 +37,14 @@ async function resolvers(): Promise<Record<ReportRow["target_type"], Resolver>> 
       return map(data, (r) => r.id, (r) => ({
         preview: `#${r.slug}: ${r.name}`,
         href: (r.clubs as unknown as ClubRef)?.slug ? `/g/${(r.clubs as unknown as ClubRef)!.slug}/iestatijumi` : null,
+      }));
+    },
+    // Kopīgots Compilo koda gabals (punkts 31, migrācija v31). Saite atver kodu, bet nepalaiž to.
+    compilo_snippet: async (ids) => {
+      const { data } = await sb.from("compilo_snippets").select("id, title, language, is_shared").in("id", ids);
+      return map(data, (r) => r.id, (r) => ({
+        preview: `${r.title} (${r.language})`,
+        href: r.is_shared ? `/compilo?k=${r.id}` : null,
       }));
     },
     post: async (ids) => {
@@ -115,7 +123,10 @@ export async function getOpenReports(): Promise<ReportRow[]> {
   const resolved = new Map<string, Resolved>();
   await Promise.all(
     Object.entries(byType).map(async ([type, list]) => {
-      const found = await r[type as ReportRow["target_type"]]((list ?? []).map((x) => x.target_id));
+      // Jauns ziņojuma veids bez rindas šeit nedrīkst nogāzt visu /admin lapu.
+      const resolve = r[type as ReportRow["target_type"]] as Resolver | undefined;
+      if (!resolve) return console.error("getOpenReports: nav rindas veidam", type);
+      const found = await resolve((list ?? []).map((x) => x.target_id));
       found.forEach((v, k) => resolved.set(k, v));
     }),
   );

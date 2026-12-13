@@ -493,6 +493,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 29. nodaļa, attēli 163 līdz 172 (171 un 172 gaišajā režīmā), skripts `scripts/docs/compilo-screens.ts`.
 - Nākamais: cikls 12 ir K (`club_bans`, ielūguma kods tikai kapteiņiem, `moderate_report` birkai un `compilo_snippet`). Cikls 13: punkts 31 C un C++.
 
+#### Cikls 12 un 13 (no 07:47 līdz 08:20): K cikls, `club_bans` pabeigts
+- 12. cikls uzrakstīja un uzlika Supabase migrāciju v32, DB testus 215 līdz 220, `cases-club-bans.ts` un `e2e/compilo-smilskaste.spec.ts`, bet beidzās bez commit un PROGRESS ieraksta. 13. cikls to pārbaudīja un pabeidza, C un C++ nesāka, jo līdz 08:30 palika 32 minūtes.
+- Kapteinis, izņemot biedru, var atzīmēt "Neļaut ienākt atkal". Iestatījumos ir saraksts "Aizliegts ienākt" ar "Atļaut ienākt". Ielūguma kodu redz tikai kapteinis un globālais. `/admin` noņem ziņotu birku un Compilo kodu.
+- Neizdevās pirmajā reizē: DB tests 209 gaidīja veco tekstu "koda fragmentiem", v32 to nomainīja uz "koda gabaliem". `grupas-iestatijumi.spec.ts` spieda vienu no 6 pogām "Iekšā" lapā `/atklat`, tagad kodu iesniedz ar Enter.
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs (aizliegt var tikai pašreizēju biedru), 4 zemi (kļūda "Grupa nav atrasta" pirms tiesību pārbaudes, lieks `for share` galvenajā grupā, administrators neredz nekopīgotu ziņoto kodu, nav ātruma limita izņemšanai). Visi atstāti nākamajam K ciklam.
+- `tekstu-redaktors` 15 teksti: 2 saskarnes teksti izlaboti ("Aizliegts ienākt", "Viņa ziņas paliks. Privātās grupas..."). 9 datubāzes kļūdas saka "bloķēt" un "atbloķēt", saskarne saka "aizliegt ienākt": vajag migrāciju v32b, arī "kapteinis" klasē jābūt "skolotājs".
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run db:test` 220 testi bez kļūdām, `npm run db:attack` 477 no 477, e2e `grupas-iestatijumi` 6 no 6, `compilo` 5 no 5, `compilo-smilskaste` 3 no 3, `moderesana` 5 no 5. Pilns `test:e2e` netika palaists laika dēļ.
+- Ekrānuzņēmums tikai 1440 px (no e2e testa), 390 px un `dizaina-qa` nav darīti laika dēļ.
+- Dokumentācija: `IZMAINAS.md` 30. nodaļa, attēls 173.
+- Nākamais: punkts 31 C un C++. Nākamais K cikls: v32b teksti, 5 audita piezīmes.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

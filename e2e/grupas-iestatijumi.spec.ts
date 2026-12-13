@@ -134,6 +134,8 @@ test("kapteinis pārvalda grupu", async ({ browser }) => {
   await askerRow.getByRole("button", { name: "Izņemt" }).click();
   const removeDialog = page.getByRole("dialog", { name: `Izņemt ${NAMES.asker} no grupas?` });
   await expect(removeDialog).toBeVisible();
+  // K cikls 12: "Neļaut ienākt atkal" ieraksta club_bans (v32), un izņemtais parādās aizliegto sarakstā.
+  await removeDialog.getByRole("checkbox", { name: "Neļaut ienākt atkal" }).check();
   await page.screenshot({ path: `${SHOTS}/iznemt-1440.png` });
   await removeDialog.getByRole("button", { name: "Izņemt" }).click();
   await expect(members.getByText(NAMES.asker)).toHaveCount(0);
@@ -142,6 +144,15 @@ test("kapteinis pārvalda grupu", async ({ browser }) => {
     [slug, NAMES.asker],
   );
   expect(gone[0].n).toBe(0);
+  const banned = page.getByRole("region", { name: /^Aizliegts ienākt/ });
+  await expect(banned.getByText(NAMES.asker)).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/aizliegti-1440.png`, fullPage: true });
+  const bans = () =>
+    query<{ n: number }>(
+      "select count(*)::int as n from club_bans b join profiles p on p.id = b.user_id join clubs c on c.id = b.club_id where c.slug = $1 and p.username = $2",
+      [slug, NAMES.asker],
+    );
+  expect((await bans())[0].n).toBe(1);
 
   // Ielūguma kods mainās.
   const code = page.getByTestId("invite-code");
@@ -149,6 +160,19 @@ test("kapteinis pārvalda grupu", async ({ browser }) => {
   await page.getByRole("button", { name: "Nomainīt kodu" }).click();
   await expect(page.getByText("Jauns kods gatavs. Vecais vairs neder.")).toBeVisible();
   await expect(code).not.toHaveText(before ?? "");
+
+  // Izņemtais ar jauno kodu neienāk. Pēc "Atļaut ienākt" aizlieguma vairs nav.
+  const asker = await open(browser, "asker");
+  await asker.page.goto("/atklat");
+  // /atklat ir arī grupu pogas "Iekšā", tāpēc formu iesniedz ar Enter kodā.
+  const inviteField = asker.page.getByLabel("Ielūguma kods");
+  await inviteField.fill((await code.textContent())?.trim() ?? "");
+  await inviteField.press("Enter");
+  await expect(asker.page.getByRole("alert").filter({ hasText: /izņēm/ })).toBeVisible();
+  await asker.close();
+  await banned.getByRole("button", { name: "Atļaut ienākt" }).click();
+  await expect(page.getByRole("region", { name: /^Aizliegts ienākt/ })).toHaveCount(0);
+  expect((await bans())[0].n).toBe(0);
 
   // Birkas pārdēvēšana.
   await page.getByLabel(`Birkas #${tagSlug} nosaukums`).fill(`Jauns ${RUN}`);

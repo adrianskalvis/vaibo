@@ -7,7 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { handleJoinRequest, setClubAdmin } from "@/lib/actions/clubs";
-import { removeMember } from "@/lib/actions/club-settings";
+import { removeMember, unbanMember } from "@/lib/actions/club-settings";
 import type { ActionResult } from "@/lib/types";
 
 // Grupā ne vairāk kā 5 administratori (check_club_admins datubāzē).
@@ -30,14 +30,17 @@ interface MemberManagerProps {
   // Citam kapteinim lomu noņem tikai dibinātājs vai globālais administrators (v30b). Sev katrs.
   canDemoteOthers: boolean;
   requests: Person[];
+  // Izņemtie ar aizliegumu ienākt atkal (club_bans, v32).
+  bans: Array<{ user_id: string; username: string }>;
 }
 
 // Pieteikumi, kapteiņi un biedri. Tiesības un noteikumus (5 kapteiņi, vismaz 1 paliek, kapteini neizņem) pārbauda datubāze.
-export function MemberManager({ clubId, meId, isClass, isMain, members, memberTotal, canDemoteOthers, requests }: MemberManagerProps) {
+export function MemberManager({ clubId, meId, isClass, isMain, members, memberTotal, canDemoteOthers, requests, bans }: MemberManagerProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Person | null>(null);
+  const [ban, setBan] = useState(false);
   const [pending, start] = useTransition();
   const adminWord = isClass ? "skolotāj" : "kapteiņ";
   const adminCount = members.filter((m) => m.role === "admin").length;
@@ -125,6 +128,7 @@ export function MemberManager({ clubId, meId, isClass, isMain, members, memberTo
                     {!isAdmin && m.user_id !== meId && (
                       <Button size="sm" variant="dangerSoft" disabled={pending} onClick={() => {
                           setError(null);
+                          setBan(false);
                           setRemoving(m);
                         }}>
                         Izņemt
@@ -138,6 +142,24 @@ export function MemberManager({ clubId, meId, isClass, isMain, members, memberTo
         </ul>
       </section>
 
+      {bans.length > 0 && (
+        <section aria-labelledby="aizliegti">
+          <h3 id="aizliegti" className="mb-2 text-sm font-semibold text-muted">
+            Aizliegts ienākt ({bans.length})
+          </h3>
+          <ul className="space-y-1">
+            {bans.map((b) => (
+              <li key={b.user_id} className="flex flex-wrap items-center gap-2 rounded-[12px] bg-raised p-2">
+                <span className="min-w-0 flex-1 truncate font-medium">{b.username}</span>
+                <Button size="sm" variant="onRaised" disabled={pending} onClick={() => run(`unban-${b.user_id}`, () => unbanMember({ clubId, userId: b.user_id }))}>
+                  {busy === `unban-${b.user_id}` ? "Atļauju" : "Atļaut ienākt"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <Sheet open={removing !== null} onClose={() => setRemoving(null)} title={`Izņemt ${removing?.username ?? ""} no grupas?`}>
         <div className="space-y-3 pb-4">
           {error && (
@@ -145,12 +167,16 @@ export function MemberManager({ clubId, meId, isClass, isMain, members, memberTo
               {error}
             </p>
           )}
-          <p>Ziņas paliks. Publiskā grupā var uzreiz ienākt atkal. Privātā vajag jaunu pieteikumu vai ielūguma kodu, tāpēc pēc tam nomaini ielūguma kodu.</p>
+          <p>Viņa ziņas paliks. Privātās grupas ielūguma kods nomainīsies pats.</p>
+          <label className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input type="checkbox" checked={ban} onChange={(e) => setBan(e.target.checked)} className="size-5 accent-[var(--accent)]" />
+            <span>Neļaut ienākt atkal</span>
+          </label>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="danger"
               disabled={pending}
-              onClick={() => removing && run(`rm-${removing.user_id}`, () => removeMember({ clubId, userId: removing.user_id }), () => setRemoving(null))}
+              onClick={() => removing && run(`rm-${removing.user_id}`, () => removeMember({ clubId, userId: removing.user_id, ban }), () => setRemoving(null))}
             >
               {pending ? "Izņemu" : "Izņemt"}
             </Button>

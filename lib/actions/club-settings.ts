@@ -39,15 +39,31 @@ export async function updateClub(input: z.input<typeof clubSchema>): Promise<Act
   return { ok: true };
 }
 
-const memberSchema = z.object({ clubId: z.uuid(), userId: z.uuid() });
+const memberSchema = z.object({ clubId: z.uuid(), userId: z.uuid(), ban: z.boolean().default(false) });
 
 export async function removeMember(input: z.input<typeof memberSchema>): Promise<ActionResult> {
   const parsed = memberSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Nepareizi dati." };
   const { sb, user } = await getSession();
   if (!user) return { ok: false, error: "Vispirms ienāc." };
-  const { error } = await sb.rpc("rpc_remove_club_member", { p_club: parsed.data.clubId, p_user: parsed.data.userId });
+  const { clubId, userId, ban } = parsed.data;
+  // p_ban ieraksta club_bans, un izņemtais vairs nevar ienākt ne pats, ne ar kodu, ne ar pieteikumu (v32).
+  const { error } = await sb.rpc("rpc_remove_club_member", { p_club: clubId, p_user: userId, p_ban: ban });
   if (error) return { ok: false, error: dbError("removeMember", error.message) };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const unbanSchema = z.object({ clubId: z.uuid(), userId: z.uuid() });
+
+// Atļauj izņemtam biedram ienākt atkal (rpc_club_unban, v32).
+export async function unbanMember(input: z.input<typeof unbanSchema>): Promise<ActionResult> {
+  const parsed = unbanSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nepareizi dati." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { error } = await sb.rpc("rpc_club_unban", { p_club: parsed.data.clubId, p_user: parsed.data.userId });
+  if (error) return { ok: false, error: dbError("unbanMember", error.message) };
   revalidatePath("/", "layout");
   return { ok: true };
 }

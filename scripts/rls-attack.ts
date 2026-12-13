@@ -23,6 +23,7 @@ import { classesAttempts } from "./attack/cases-classes";
 import { forumAttempts } from "./attack/cases-forum";
 import { clubAdminAttempts } from "./attack/cases-club-admin";
 import { compiloAttempts } from "./attack/cases-compilo";
+import { clubBanAttempts } from "./attack/cases-club-bans";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -99,6 +100,8 @@ async function main(): Promise<number> {
       ...(await forumAttempts(fixture)),
       // Grupas iestatījumi (v30): biedru izņem tikai rpc, birku pārdēvē tikai rpc, ielūguma kods, galvenā grupa publiska.
       ...(await clubAdminAttempts(fixture)),
+      // Bloķēšana (v32): bloķētais neatgriežas pa nevienu ceļu, neatbloķē sevi, sarakstu redz tikai kapteinis.
+      ...(await clubBanAttempts(fixture)),
       // Compilo fragmenti (v31): svešs nekopīgots fragments, sveša rinda, user_id un is_demo maiņa, 201. fragments.
       ...(await compiloAttempts(fixture)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.

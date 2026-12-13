@@ -15,11 +15,19 @@ export interface SettingsTag {
   name: string;
 }
 
+export interface BannedRow {
+  user_id: string;
+  username: string;
+  created_at: string;
+}
+
 export interface ClubSettingsData {
   members: MemberRow[];
   requests: JoinRequestRow[];
   tags: SettingsTag[];
   inviteCode: string | null;
+  // Izņemtie, kuriem aizliegts ienākt atkal (club_bans, v32).
+  bans: BannedRow[];
   // Grupas dibinātājs: tikai viņš un globālais administrators noņem lomu citam kapteinim (migrācija v30b).
   creatorId: string | null;
 }
@@ -28,11 +36,12 @@ export interface ClubSettingsData {
 const MAX_REQUESTS = 100;
 
 // Dati grupas iestatījumu lapai (BACKLOG punkts 30). RLS: pieteikumus redz grupas administrators (see_join_requests),
-// ielūguma kodu dod rpc_club_invite tikai biedriem, tāpēc globālajam administratoram, kas nav biedrs, tas ir null.
+// ielūguma kodu dod rpc_club_invite tikai grupas administratoriem un globālajam administratoram (v32),
+// aizliegumu sarakstu rpc_club_bans tiem pašiem.
 // Galvenajai grupai birku un ielūguma koda nav, tāpēc tos nevaicā.
 export async function getClubSettings(clubId: string, isMain = false): Promise<ClubSettingsData> {
   const { sb } = await getSession();
-  const [members, requestsRes, tagsRes, inviteRes, clubRes] = await Promise.all([
+  const [members, requestsRes, tagsRes, inviteRes, clubRes, bansRes] = await Promise.all([
     getMembers(clubId),
     sb
       .from("club_join_requests")
@@ -44,7 +53,9 @@ export async function getClubSettings(clubId: string, isMain = false): Promise<C
     isMain ? Promise.resolve({ data: [], error: null }) : sb.from("club_tags").select("id, slug, name").eq("club_id", clubId).order("slug"),
     isMain ? Promise.resolve({ data: null, error: null }) : sb.rpc("rpc_club_invite", { p_club: clubId }),
     sb.from("clubs").select("created_by").eq("id", clubId).maybeSingle(),
+    isMain ? Promise.resolve({ data: [], error: null }) : sb.rpc("rpc_club_bans", { p_club: clubId }),
   ]);
+  if (bansRes.error) console.error("getClubSettings bans", bansRes.error.message);
   if (requestsRes.error) console.error("getClubSettings requests", requestsRes.error.message);
   if (tagsRes.error) console.error("getClubSettings tags", tagsRes.error.message);
 
@@ -60,6 +71,7 @@ export async function getClubSettings(clubId: string, isMain = false): Promise<C
     requests,
     tags: (tagsRes.data ?? []) as SettingsTag[],
     inviteCode: inviteRes.error ? null : ((inviteRes.data as string | null) ?? null),
+    bans: ((bansRes.data ?? []) as BannedRow[]).slice(0, MAX_REQUESTS),
     creatorId: (clubRes.data?.created_by as string | null | undefined) ?? null,
   };
 }

@@ -1059,3 +1059,16 @@ Ienācis lietotājs var spiest "Saglabāt" (koda gabals ar nosaukumu, līdz 200)
 - 171. un 172. attēls. PHP piemērs gaišajā režīmā (`atteli/171-compilo-php-gaiss-390.png`, `atteli/172-compilo-php-gaiss-1440.png`).
 
 Attēlus uzņem `scripts/docs/compilo-screens.ts` kā viesis.
+
+## 30. Kļūdu un drošības cikls: aizliegums ienākt grupā atkal
+
+**Ko tas dara lietotājam.** Grupas kapteinis, izņemot biedru, var atzīmēt "Neļaut ienākt atkal". Izņemtais tad vairs netiek grupā ne ar pogu "Iekšā", ne ar ielūguma kodu, ne ar pieteikumu. Iestatījumu lapā ir saraksts "Aizliegts ienākt" ar pogu "Atļaut ienākt", ar ko aizliegumu var noņemt. Privātās grupas ielūguma kods pēc izņemšanas nomainās pats. Ielūguma kodu tagad redz tikai kapteinis un globālais administrators, parasts biedrs to vairs neredz. Administrators var noņemt ziņotu grupas birku un ziņotu Compilo koda gabalu tieši no lapas `/admin`.
+
+**Kā tas uzbūvēts.** Migrācija v32 (`20261213100000_v32_club_bans_core.sql` un `20261213100100_v32_club_bans_rls.sql`) izveido tabulu `club_bans` (grupa, lietotājs, kas aizliedza, laiks). Pārlūks tajā neraksta. Ierakstu veido `rpc_remove_club_member` ar parametru `p_ban`, noņem `rpc_club_unban`, sarakstu dod `rpc_club_bans`. Trigeris uz `club_members` un `club_join_requests` aptur jebkuru ceļu atpakaļ grupā. Grupas dibinātājam un globālajam administratoram ienākt aizliegt nevar. `moderate_report` darbība "remove" tagad strādā arī veidiem `club_tag` un `compilo_snippet`. Saskarnē izmaiņas ir `components/club/settings/MemberManager.tsx`, darbības `removeMember` un `unbanMember` failā `lib/actions/club-settings.ts`.
+
+**Kuru prasību tas izpilda.** Klienta kartītes prasība par biedru relācijām un vairākiem administratoriem. 30. punktā (12. cikls) bija pieņemts lēmums, ka izņemts biedrs publiskā grupā var ienākt atkal, un aizliegums atlikts uz kļūdu ciklu. Lietotāji ir nepilngadīgi, tāpēc kapteinim vajag veidu, kā traucētāju noturēt ārpus grupas.
+
+**Kādi testi to pārbauda.** `supabase/test.sql` testi 215 līdz 220: aizliegums aptur pievienošanos, kodu, pieteikumu un tiešu ierakstu, dibinātāju aizliegt nevar, kodu biedrs neredz. `scripts/attack/cases-club-bans.ts` mēģina to pašu kā uzbrucējs caur REST (`npm run db:attack` 477 no 477). `e2e/grupas-iestatijumi.spec.ts` izņem biedru ar aizliegumu, pārbauda, ka viņš ar jauno kodu neienāk, un tad atļauj ienākt. `e2e/compilo-smilskaste.spec.ts` pārbauda, ka Compilo kods netiek pie krātuves, WebSocket, Vaibo lapas un tīkla.
+
+**Attēli.**
+- 173. attēls. Grupas iestatījumi ar sarakstu "Aizliegts ienākt" (`atteli/173-grupas-aizliegti-1440.png`).

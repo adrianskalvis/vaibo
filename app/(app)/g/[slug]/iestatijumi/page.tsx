@@ -78,6 +78,7 @@ export default async function ClubSettingsPage({ params }: PageProps<"/g/[slug]/
             memberTotal={club.member_count}
             canDemoteOthers={Boolean(me && (me.profile.is_global_admin || settings.creatorId === me.id))}
             requests={settings.requests}
+            bans={settings.bans}
           />
         </Section>
         {!club.is_main && (
