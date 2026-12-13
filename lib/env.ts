@@ -18,6 +18,10 @@ export const serverEnv = {
   // Google Classroom piekļuves atjaunošanai (lib/classroom/tokens.ts). Tās pašas vērtības ir Supabase Google iestatījumos.
   googleClientId: read("GOOGLE_CLIENT_ID"),
   googleClientSecret: read("GOOGLE_CLIENT_SECRET"),
+  // Google tokenu šifrēšanas atslēga (lib/classroom/seal.ts): 32 baiti base64, `openssl rand -base64 32`.
+  classroomTokenKey: read("CLASSROOM_TOKEN_KEY"),
+  // Iepriekšējā atslēga rotācijas laikā: tikai atvēršanai, jaunas vērtības šifrē ar CLASSROOM_TOKEN_KEY.
+  classroomTokenKeyOld: read("CLASSROOM_TOKEN_KEY_OLD"),
   siteUrl: read("NEXT_PUBLIC_SITE_URL") || "http://localhost:3000",
 };
 

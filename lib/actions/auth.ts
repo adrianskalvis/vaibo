@@ -102,5 +102,5 @@ export async function devLogin(_: unknown, form: FormData): Promise<{ error: str
   const next = String(form.get("next") || "");
   // Tikai lokāls ceļš: "/\evil.com" pārlūks lasa kā "//evil.com".
   const safeNext = /^\/(?![/\\])/.test(next) && next !== "/sakums" ? next : null;
-  redirect(safeNext ?? (await landingPath(sb, session.user!.id)));
+  redirect(safeNext ?? (await landingPath(sb)));
 }

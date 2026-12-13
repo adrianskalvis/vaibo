@@ -10,5 +10,5 @@ export async function GET(request: NextRequest) {
     data: { user },
   } = await sb.auth.getUser();
   if (!user) return NextResponse.redirect(`${origin}/ienakt`);
-  return NextResponse.redirect(`${origin}${await landingPath(sb, user.id)}`);
+  return NextResponse.redirect(`${origin}${await landingPath(sb)}`);
 }

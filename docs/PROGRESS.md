@@ -379,6 +379,20 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 20. nodaļa, attēli 106 līdz 114 (arī gaišais režīms), `drosiba.md` sadaļa "Nakts 3, cikls 2". Ekrānuzņēmumi `docs/screens/profila-kartite/`.
 - Adrianam nekas jauns nav jādara. Nākamais: cikls 3 ir K (sākt ar `profiles` kolonnu tiesībām), pēc tam punkts 26.
 
+#### Cikls 3 (no 01:33): kļūdu un drošības cikls (BACKLOG K)
+- Migrācija v24: `profiles` lasāmas tikai 11 publiskās kolonnas. `discord_id`, `is_minor`, `last_quest_date`, `onboarded_at`, `theme` redz tikai pats caur `rpc_me()`. v24b: arī `interests`. Abas uzliktas Supabase. `getMe` un `landingPath` lieto `rpc_me`.
+- Google Classroom tokeni šifrēti (`lib/classroom/seal.ts`, AES-256-GCM, AAD lauks un lietotāja ID). Atslēga `CLASSROOM_TOKEN_KEY` ģenerēta ar `openssl rand` un ierakstīta tikai `.env.local`. Maiņai `CLASSROOM_TOKEN_KEY_OLD`. Tabulā bija 0 rindu.
+- GitHub Actions 3 failos piespraustas pēc SHA (checkout v4.4.0, setup-node v4.4.0, upload-artifact v4.6.2).
+- `drosibas-audits` 0 kritisku, 0 augstu, 3 vidēji, 7 zemi. Visi vidējie un 4 zemie izlaboti, 3 zemie `drosiba.md`.
+- Pārbaudes: `npm audit` 0, atslēgas git vēsturē 0, `npm run lint` 0, `npm run build` bez kļūdām, `npm run test:unit` 126 no 126, `npm run db:test` 172 testi 0 kļūdu, `npm run db:attack` 407 no 407, `npm run test:e2e` 47 no 47 divreiz (pirms un pēc audita labojumiem, 10,7 un 10,4 min).
+- Neizdevās pirmajā reizē: `rpc_me` kā `language sql` lokālajā datubāzē nevarēja izveidot, jo tur nav shēmas `auth`. Tagad `plpgsql` kā v23. Testa 172 gaidītā secība bija nepareiza pēc jaunās rindas `a_interests`.
+- Lēmums: `xp` un `streak` paliek publiskas, jo profila lapa tās rāda. `is_demo` paliek, jo to lasa administrēšanas lapa. `plus_until` paliek līdz 9b.
+- Lēmums: `docs/.Rhistory` (tukšs, neizsekots) atstāts, tas nav būves fails.
+- Lēmums: dev serveris portā 3000 apturēts, jo e2e vajag serveri ar Classroom maketu. Pēc testiem `npm run dev` palaists no jauna.
+- Kods ekrānos nav mainīts, ekrānuzņēmumi un `dizaina-qa` nav vajadzīgi. Jaunu saskarnes tekstu nav, `tekstu-redaktors` nav vajadzīgs.
+- Dokumentācija: `IZMAINAS.md` 21. nodaļa, `drosiba.md` sadaļa "Nakts 3 (13.12.), cikls 3".
+- Adrianam jāizdara: `CLASSROOM_TOKEN_KEY` (tā pati vērtība kā `.env.local`) Vercel un GitHub secrets (sarakstā zemāk). Nākamais punkts: 26 (ziņas izvēlne).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
@@ -392,3 +406,4 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - GIPHY Developers: pārbaudi, vai `GIPHY_API_KEY` ir produkcijas atslēga. "Beta" atslēgai ir 100 pieprasījumi stundā, ar daudziem lietotājiem ar to nepietiks.
 - Storage tīrīšanai GitHub repozitorijā: secrets `NEXT_PUBLIC_SUPABASE_URL` un `SUPABASE_SERVICE_ROLE_KEY`, variable `STORAGE_GC_ENABLED=true`. Līdz tam tīrīšanu var palaist ar roku: `npm run storage:gc -- --apply`.
 - Classroom (punkts 13): Google Auth Platform "Data Access" pievieno `classroom.coursework.students.readonly` un `classroom.coursework.me.readonly`. Supabase Authentication ieslēdz "Allow manual linking". Tad klasē "Piesaistīt Google Classroom" ar savu kontu. Stundas sinhronizācijai GitHub: secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (un esošie Supabase), variable `CLASSROOM_SYNC_ENABLED=true`. Sīkāk `docs/GOOGLE_SETUP.md`.
+- Google Classroom tokenu šifrēšana: `CLASSROOM_TOKEN_KEY` no `.env.local` ieliec Vercel vides mainīgajos un GitHub repozitorija secrets (`classroom-sync.yml` to lasa). Bez tās Classroom piesaiste produkcijā neizdodas. Atslēgu nemaini bez `CLASSROOM_TOKEN_KEY_OLD`, citādi skolotājiem jāpiesaista no jauna.

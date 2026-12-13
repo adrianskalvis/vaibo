@@ -712,3 +712,31 @@ Sava profila labošana tagad notiek pilnā ekrānā adresē `/profils`. Kreisaj�
 - 112. attēls. Profila labošana telefonā, 390 px (`atteli/112-profila-labosana-390.png`).
 - 113. attēls. Kartīte gaišajā režīmā telefonā, 390 px (`atteli/113-profila-kartite-gaiss-390.png`).
 - 114. attēls. Profila labošana gaišajā režīmā telefonā, 390 px (`atteli/114-profila-labosana-gaiss-390.png`).
+
+## 21. Kļūdu un drošības cikls: profila privātie dati un Google tokenu šifrēšana
+
+### Ko tas dod lietotājam
+Lietotājs ārēji izmaiņas neredz, jo visas lapas izskatās un strādā tāpat kā līdz šim. Mainījās tas, ko par lietotāju var uzzināt citi. Līdz šim jebkurš ienācis lietotājs ar pārlūka rīkiem varēja nolasīt cita cilvēka Discord ID, pazīmi "nepilngadīgs", intereses, pēdējā dienas uzdevuma datumu, izvēlēto tēmu un brīdi, kad cilvēks pabeidza pirmo reizi ienākot. Ar Discord ID svešinieks var atrast nepilngadīgā Discord kontu. Tagad šīs ziņas redz tikai pats lietotājs un serveris. Citi redz tikai to, ko rāda profila lapa un kartīte: segvārdu, bildi, aprakstu, vāku, XP, sēriju, Vaibo+, administratora zīmi un reģistrēšanās datumu.
+
+Skolotājiem, kuri piesaista Google Classroom, Google piekļuves atslēgas tagad glabājas šifrētas. Ja kāds nokļūtu pie datubāzes kopijas, atslēgas bez servera šifrēšanas atslēgas nevar izmantot.
+
+### Kā tas uzbūvēts
+- Migrācija v24 (`supabase/migrations/20261213020000_v24_profile_columns_core.sql` un `..._rls.sql`): tabulai `profiles` atņemtas tiesības lasīt visas kolonnas, ievietot un dzēst rindas. Lasīt drīkst tikai 11 publiskās kolonnas. Jaunā funkcija `rpc_me()` atgriež tikai paša lietotāja pilno rindu, jo tā strādā ar īpašnieka tiesībām un filtrē pēc `auth.uid()`.
+- Migrācija v24b: arī kolonna `interests` ir privāta. Punkts 9b to atvērs kopā ar privātuma iestatījumu.
+- `lib/data/me.ts` (`getMe`) un `lib/data/landing.ts` (`landingPath`) tagad sauc `rpc_me`. `landingPath` vairs nepieņem lietotāja ID, tāpēc to nevar nejauši izsaukt citam lietotājam.
+- `lib/classroom/seal.ts`: šifrēšana AES-256-GCM ar nejaušu 12 baitu sākuma vektoru. Papildu dati ir lauka nosaukums un lietotāja ID, tāpēc vienas rindas vērtība neatveras citā rindā vai citā laukā. Atslēga ir vides mainīgais `CLASSROOM_TOKEN_KEY`. Maiņas laikā vecā atslēga `CLASSROOM_TOKEN_KEY_OLD` der atvēršanai.
+- `lib/classroom/tokens.ts`: saglabājot tokenus šifrē, nolasot atšifrē. Ja atslēgas nav, piesaiste neizdodas un kļūda ir servera žurnālā.
+- `.github/workflows/*.yml`: visas GitHub darbības piespraustas pēc commit SHA, lai mainīts tags nevar ienest svešu kodu.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` sadaļa K (kļūdu un drošības cikls) un `CLAUDE.md` noteikums, ka lietotāji ir nepilngadīgi. Klienta kartīte TL-E0EBB431 prasa drošu lietotāju datu glabāšanu. Atradumus iepriekšējos ciklos pierakstīja aģents `drosibas-audits` (`drosiba.md`, Nakts 3 cikls 2 un vakara būves cikls 3).
+
+### Kā tas pārbaudīts
+- `supabase/test.sql` tests 172: ienācis lietotājs saņem kļūdu 42501, lasot cita lietotāja 6 privātās kolonnas vai `select *`. Publiskās kolonnas un sava apraksta labošana strādā. `rpc_me` dod tieši vienu rindu ar paša Discord ID, viesim 42501. Ievietot un dzēst profilu nevar. Kopā 172 testi, 0 kļūdu.
+- `npm run db:attack`: 407 uzbrukuma mēģinājumi, visi atteikti. Jauni ir 8: 6 privāto kolonnu un `select *` nolasīšana ar uzbrucēja sesiju un `rpc_me`, kas nedrīkst atgriezt svešu rindu.
+- `lib/classroom/seal.test.ts`: 11 vienībtesti. Tie pārbauda, ka šifrētajā vērtībā nav tokena teksta, ka divas šifrēšanas dod atšķirīgu rezultātu, ka vērtība neatveras citam lietotājam, ar citu atslēgu, pēc viena baita maiņas un samainītos laukos, un ka vecā atslēga der pēc maiņas.
+- `npm run test:e2e`: 47 testi, visi izgāja, tātad ienākšana, pirmās reizes plūsma un profila lapas strādā ar jaunajām tiesībām.
+- Aģents `drosibas-audits`: 0 kritisku, 0 augstu, 3 vidēji un 7 zemi. Visi vidējie un 4 zemie izlaboti, pārējie aprakstīti `drosiba.md`.
+
+### Attēli
+Saskarne nav mainīta, tāpēc jaunu ekrānuzņēmumu šajā nodaļā nav.

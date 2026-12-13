@@ -22,7 +22,7 @@ const BUTTON = "flex min-h-16 w-full items-center justify-center gap-3 rounded-[
 
 export default async function SignInPage() {
   const me = await getMe();
-  if (me) redirect(await landingPath((await getSession()).sb, me.id));
+  if (me) redirect(await landingPath((await getSession()).sb));
   const { enabled, reachable } = await getProviderStatus();
   const error = reachable ? null : "Neizdevās pārbaudīt, kuras pogas strādā. Pārlādē lapu pēc minūtes.";
 

@@ -25,7 +25,8 @@ export interface Me {
 export const getMe = cache(async (): Promise<Me | null> => {
   const { sb, user } = await getSession();
   if (!user) return null;
-  const { data, error } = await sb.from("profiles").select(PROFILE_COLUMNS).eq("id", user.id).maybeSingle();
+  // Privātās kolonnas (discord_id, last_quest_date, onboarded_at, theme) lasa tikai rpc_me (v24).
+  const { data, error } = await sb.rpc("rpc_me").select(PROFILE_COLUMNS).maybeSingle();
   if (error) {
     console.error("getMe", error.message);
     return null;

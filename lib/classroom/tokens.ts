@@ -1,11 +1,15 @@
 // Google Classroom piekļuves glabāšana (BACKLOG punkts 13, migrācija v22).
 // Tabulu classroom_tokens lasa un raksta tikai servisa atslēga. Tokenu teksts nekad nenonāk žurnālā.
+// Tokeni glabājas šifrēti ar CLASSROOM_TOKEN_KEY (seal.ts). Bez atslēgas piesaiste neizdodas.
+// Rotācija: jaunā atslēga CLASSROOM_TOKEN_KEY, vecā CLASSROOM_TOKEN_KEY_OLD vismaz 2 stundas.
+// Katra atjaunošana (reizi stundā) rindu pāršifrē ar jauno atslēgu.
 // Atjaunošana: https://developers.google.com/identity/protocols/oauth2/web-server#offline
 import "server-only";
 import { serverEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isClassroomMock, MOCK_ACCESS_TOKEN } from "./fixtures";
 import { parseOAuthErrorCode, parseTokenResponse } from "./parse";
+import { isSealed, openToken, parseSealKey, sealToken } from "./seal";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const TIMEOUT_MS = 10_000;
@@ -27,6 +31,37 @@ interface TokenRow {
   expires_at: string;
 }
 
+// Pašreizējā atslēga pirmā, vecā pēc tās. Tukšs saraksts: atslēgas nav, Classroom glabāšana izslēgta.
+function sealKeys(): Buffer[] {
+  const current = parseSealKey(serverEnv.classroomTokenKey);
+  if (!current) {
+    console.error(LOG, "CLASSROOM_TOKEN_KEY nav iestatīts vai nav 32 baiti base64");
+    return [];
+  }
+  const old = serverEnv.classroomTokenKeyOld ? parseSealKey(serverEnv.classroomTokenKeyOld) : null;
+  if (serverEnv.classroomTokenKeyOld && !old) console.error(LOG, "CLASSROOM_TOKEN_KEY_OLD nav 32 baiti base64");
+  return old ? [current, old] : [current];
+}
+
+// Atver rindas tokenus. Neatverams piekļuves tokens (nezināma atslēga, mainīta vērtība) nozīmē: jāpiesaista no jauna.
+function openRow(userId: string, row: TokenRow, keys: readonly Buffer[]): TokenRow | null {
+  const access = openToken(row.access_token, keys, userId, "access");
+  if (!access) {
+    console.error(LOG, "piekļuvi nevar atšifrēt, jāpiesaista no jauna");
+    return null;
+  }
+  const refresh = row.refresh_token ? openToken(row.refresh_token, keys, userId, "refresh") : null;
+  if (row.refresh_token && !refresh) console.error(LOG, "refresh_token nevar atšifrēt, pēc stundas jāpiesaista no jauna");
+  return { ...row, access_token: access, refresh_token: refresh };
+}
+
+// Atsaukšanai: šifrētu vērtību atver, v22 atklāto tekstu lieto tādu, kāds tas ir.
+function revocableToken(userId: string, row: TokenRow, keys: readonly Buffer[]): string | null {
+  const pick = (value: string | null, field: "access" | "refresh") =>
+    !value ? null : isSealed(value) ? openToken(value, keys, userId, field) : value;
+  return pick(row.refresh_token, "refresh") ?? pick(row.access_token, "access");
+}
+
 function expiresAtIso(input: Expiry): string | null {
   if ("expires_in" in input) {
     const seconds = input.expires_in;
@@ -45,12 +80,14 @@ export async function saveTokens(userId: string, input: TokenInput): Promise<boo
     console.error(LOG, "save: nepilnīgi dati");
     return false;
   }
+  const [key] = sealKeys();
+  if (!key) return false;
   const row = {
     user_id: userId,
-    access_token: input.access_token,
+    access_token: sealToken(input.access_token, key, userId, "access"),
     expires_at: expiresAt,
     updated_at: new Date().toISOString(),
-    ...(input.refresh_token ? { refresh_token: input.refresh_token } : {}),
+    ...(input.refresh_token ? { refresh_token: sealToken(input.refresh_token, key, userId, "refresh") } : {}),
     ...(input.scope ? { scope: input.scope } : {}),
   };
   const { error } = await createAdminClient().from("classroom_tokens").upsert(row, { onConflict: "user_id" });
@@ -99,6 +136,8 @@ async function requestRefresh(refreshToken: string): Promise<ReturnType<typeof p
 // Derīga piekļuve Classroom API vai null. Atjauno, ja līdz beigām palikušas mazāk nekā 60 s.
 export async function getAccessToken(userId: string): Promise<string | null> {
   if (isClassroomMock()) return MOCK_ACCESS_TOKEN;
+  const keys = sealKeys();
+  if (keys.length === 0) return null;
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("classroom_tokens")
@@ -109,7 +148,7 @@ export async function getAccessToken(userId: string): Promise<string | null> {
     console.error(LOG, "select", error.message);
     return null;
   }
-  const row = data as TokenRow | null;
+  const row = data ? openRow(userId, data as TokenRow, keys) : null;
   if (!row) return null;
   if (new Date(row.expires_at).getTime() - Date.now() > REFRESH_MARGIN_MS) return row.access_token;
   if (!row.refresh_token) return null;
@@ -128,8 +167,8 @@ const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 export async function revokeTokens(userId: string): Promise<void> {
   if (isClassroomMock()) return;
   const admin = createAdminClient();
-  const { data } = await admin.from("classroom_tokens").select("access_token, refresh_token").eq("user_id", userId).maybeSingle();
-  const token = (data as { access_token: string; refresh_token: string | null } | null)?.refresh_token ?? data?.access_token;
+  const { data } = await admin.from("classroom_tokens").select("access_token, refresh_token, expires_at").eq("user_id", userId).maybeSingle();
+  const token = data ? revocableToken(userId, data as TokenRow, sealKeys()) : null;
   if (token) {
     try {
       const res = await fetch(REVOKE_URL, {

@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Sākums" };
 export default async function OnboardingPage() {
   const me = await getMe();
   if (!me) redirect("/ienakt");
-  if (me.profile.onboarded_at) redirect(await landingPath((await getSession()).sb, me.id));
+  if (me.profile.onboarded_at) redirect(await landingPath((await getSession()).sb));
   const [clubs, stickers] = await Promise.all([getPublicClubs(), getAllStickers()]);
   const first = stickers.find((s) => s.slug === "zibens");
   return (

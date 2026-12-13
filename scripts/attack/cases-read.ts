@@ -95,7 +95,33 @@ export function attackerReads(f: Fixture): Attempt[] {
       },
     },
   ];
-  return [...privateClubReads(f, a, group), ...victimPrivateReads(f, a, group), ...extra];
+  return [...privateClubReads(f, a, group), ...victimPrivateReads(f, a, group), ...extra, ...victimProfileColumns(f, a, group)];
+}
+
+// v24: privātās profila kolonnas. Kolonnas tiesības atsaka ar 42501 pat tad, ja rinda ir redzama.
+function victimProfileColumns(f: Fixture, client: SupabaseClient, group: string): Attempt[] {
+  const hidden = ["discord_id", "is_minor", "last_quest_date", "onboarded_at", "theme", "interests", "*"];
+  const columnReads: Attempt[] = hidden.map((column) => ({
+    group,
+    name: `read victim profiles.${column}`,
+    expected: "error (column hidden)",
+    run: () => readBlocked(client.from("profiles").select(column).eq("id", f.victimId)),
+  }));
+  return [
+    ...columnReads,
+    {
+      group,
+      name: "rpc_me returns only own row",
+      expected: "own row only",
+      run: async () => {
+        const { data, error } = await client.rpc("rpc_me").select("id");
+        if (error) return { refused: true, got: `error ${error.code}` };
+        const rows = (data ?? []) as { id: string }[];
+        const foreign = rows.filter((r) => r.id !== f.attackerId).length;
+        return { refused: foreign === 0 && rows.length <= 1, got: `${rows.length} rows, ${foreign} foreign` };
+      },
+    },
+  ];
 }
 
 export function anonReads(f: Fixture): Attempt[] {

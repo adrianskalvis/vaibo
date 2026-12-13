@@ -5,6 +5,7 @@
 #   secret   SUPABASE_SERVICE_ROLE_KEY
 #   secret   GOOGLE_CLIENT_ID
 #   secret   GOOGLE_CLIENT_SECRET
+#   secret   CLASSROOM_TOKEN_KEY (tā pati vērtība kā .env.local un Vercel; maiņas laikā arī CLASSROOM_TOKEN_KEY_OLD)
 #   variable CLASSROOM_SYNC_ENABLED = true
 # Žurnālā ir tikai grupas ID sākums un skaiti, ne nosaukumi un ne atslēgas.
 name: classroom-sync
@@ -27,10 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -43,4 +44,6 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          CLASSROOM_TOKEN_KEY: ${{ secrets.CLASSROOM_TOKEN_KEY }}
+          CLASSROOM_TOKEN_KEY_OLD: ${{ secrets.CLASSROOM_TOKEN_KEY_OLD }}
         run: npm run classroom:sync

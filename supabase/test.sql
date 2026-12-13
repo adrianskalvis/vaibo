@@ -2958,3 +2958,41 @@ reset role;
 select string_agg(label || '=' || state, ' | ' order by label) as states from r171;
 select (select array_agg(state order by label) from r171) = array['42501', '42501', '200', 'P0001'] as states_ok;
 rollback;
+
+\echo '172. v24 un v24b profiles kolonnas: cits lietotājs nevar nolasīt discord_id, is_minor, last_quest_date, onboarded_at, theme, interests (42501); publiskās kolonnas un savs bio labojums strādā; rpc_me dod tikai savu rindu; viesim 42501'
+begin;
+select pg_temp.v22_supabase();
+-- Kā Supabase pēc v13: savas rindas labojamās kolonnas.
+grant update (username, theme, interests, cover_bg, bio) on profiles to authenticated;
+\ir migrations/20261213020100_v24_profile_columns_rls.sql
+\ir migrations/20261213020200_v24b_profile_interests_rls.sql
+insert into profiles (id, username, discord_id, onboarded_at) values
+  ('00000000-0000-0000-0000-0000000024a1', 'v24_lasa', 'd24a', now()),
+  ('00000000-0000-0000-0000-0000000024b1', 'v24_cits', 'd24b', now());
+create temp table r172 (label text, state text);
+grant insert, select on r172 to anon, authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000024a1', true);
+set local role authenticated;
+insert into r172 values
+  ('a_public', pg_temp.try_sql($$select id, username, avatar_url, bio, cover_bg, xp, streak, plus_until, is_global_admin, created_at, is_demo from profiles where username = 'v24_cits'$$)),
+  ('a_interests', pg_temp.try_sql($$select interests from profiles where username = 'v24_cits'$$)),
+  ('b_discord', pg_temp.try_sql($$select discord_id from profiles where username = 'v24_cits'$$)),
+  ('c_minor', pg_temp.try_sql($$select is_minor from profiles limit 1$$)),
+  ('d_quest_date', pg_temp.try_sql($$select last_quest_date from profiles limit 1$$)),
+  ('e_onboarded', pg_temp.try_sql($$select onboarded_at from profiles limit 1$$)),
+  ('f_theme', pg_temp.try_sql($$select theme from profiles limit 1$$)),
+  ('g_star', pg_temp.try_sql($$select * from profiles limit 1$$)),
+  ('h_me_rows', (select count(*)::text from rpc_me())),
+  ('i_me_discord', (select discord_id from rpc_me())),
+  ('j_bio', pg_temp.try_sql($$update profiles set bio = 'Sveiki' where id = '00000000-0000-0000-0000-0000000024a1'$$)),
+  ('k_insert', pg_temp.try_sql($$insert into profiles (id, username) values ('00000000-0000-0000-0000-0000000024c1', 'v24_jauns')$$)),
+  ('l_delete', pg_temp.try_sql($$delete from profiles where id = '00000000-0000-0000-0000-0000000024b1'$$));
+reset role;
+set local role anon;
+insert into r172 values ('m_anon_me', pg_temp.try_sql($$select * from rpc_me()$$));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r172;
+select (select array_agg(state order by label) from r172)
+       = array['42501', 'ok', '42501', '42501', '42501', '42501', '42501', '42501', '1', 'd24a', 'ok', '42501', '42501', '42501'] as states_ok,
+       (select bio from profiles where id = '00000000-0000-0000-0000-0000000024a1') = 'Sveiki' as bio_saved_ok;
+rollback;

@@ -91,7 +91,7 @@ export default async function Home() {
   const holo = stickers.find((s) => s.rarity === "holo");
   const primary = me
     ? {
-        href: await landingPath((await getSession()).sb, me.id),
+        href: await landingPath((await getSession()).sb),
         label: "Uz grupām",
       }
     : { href: "/ienakt", label: "Ienākt" };

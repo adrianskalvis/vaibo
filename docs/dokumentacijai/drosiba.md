@@ -378,3 +378,29 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 - Atstāts zems: ja profila īpašnieks ir bloķējis skatītāju, kartīte rāda aprakstu, vāku un projektus, tāpat kā `/u/[segvārds]`. Draugu skaits 0 netieši atklāj bloķēšanu. Vajag rpc ar bloķēšanas pārbaudi abos virzienos, kopā ar 9b privātuma iestatījumiem.
 - Atstāts zems: `getFriendsOf` nolasa visas draudzības bez limita. Ar limitu 60 minūtē tas nav bīstami, labot kopā ar draugu lapošanu.
 - Atrasts zems, jau iepriekš: `read_profiles using (true)` bez kolonnu tiesībām ļauj ienākušam lasīt `discord_id`, `is_minor` un `last_quest_date`. Ar `discord_id` svešinieks var atrast nepilngadīgo Discord. Nākamajā K ciklā: `revoke select on profiles`, `grant select (...)` publiskajām kolonnām, pārbaudīt visus `select` uz `profiles` kodā.
+
+## Nakts 3 (13.12.), cikls 3: kļūdu un drošības cikls (migrācijas v24 un v24b)
+Šajā ciklā aizvērti trīs iepriekšējos ciklos atstātie atradumi: profila privātās kolonnas, Google tokeni atklātā tekstā un GitHub Actions bez piespraustām versijām.
+
+### Atrasts un izlabots
+| Smagums | Atradums | Kas izdarīts |
+| --- | --- | --- |
+| Vidējs (bija zems) | `read_profiles using (true)` bez kolonnu tiesībām. Jebkurš ienācis lietotājs varēja nolasīt cita `discord_id`, `is_minor`, `last_quest_date`, `onboarded_at`, `theme`, `interests`. Ar `discord_id` svešinieks atrod nepilngadīgā Discord kontu. | v24: `revoke select, insert, delete` uz `profiles`, `grant select` tikai publiskajām kolonnām. Savu pilno rindu dod `rpc_me()` (`security definer`, tikai `auth.uid()`). v24b: arī `interests` privāta. `getMe` un `landingPath` lieto `rpc_me`. |
+| Vidējs | Google Classroom tokeni `classroom_tokens` atklātā tekstā. | `lib/classroom/seal.ts`: AES-256-GCM, nejaušs 12 baitu IV, 16 baitu tags, AAD ir lauks un lietotāja ID. Atslēga `CLASSROOM_TOKEN_KEY` (32 baiti), bez tās piesaiste neizdodas. Tabulā bija 0 rindu, tāpēc pāršifrēšana nebija vajadzīga. |
+| Zems | GitHub Actions piespraustas pēc taga `v4`. | Visas 5 darbības 3 failos piespraustas pēc SHA ar versiju komentārā. `npm ci` instalēšanas skripti jau ir ierobežoti ar `npm install-scripts approve`. |
+
+### Audits (`drosibas-audits`)
+0 kritisku, 0 augstu, 3 vidēji, 7 zemi.
+- Izlabots vidējs: atsaukšana nolasa arī v22 atklātā teksta vērtību, tāpēc Google piekļuve tiek atsaukta arī vecai rindai.
+- Izlabots vidējs: atslēgas maiņa. `CLASSROOM_TOKEN_KEY_OLD` der atvēršanai, katra atjaunošana (reizi stundā) rindu pāršifrē ar jauno atslēgu.
+- Izlabots vidējs: `interests` no publiskajām kolonnām izņemta (v24b).
+- Izlaboti zemi: access un refresh vērtības nevar samainīt vietām (AAD `access:` un `refresh:`), neatšifrējams `refresh_token` tiek ierakstīts žurnālā, `landingPath` vairs neņem lietotāja ID, versiju komentāros pilnā versija.
+- Atstāts zems: `plus_until` rāda precīzu abonementa beigu datumu. Saskarnei vajag tikai jā vai nē, labot kopā ar 9b privātumu.
+- Atstāts zems: bez atslēgas skolotājs redz tekstu "Google nedeva piekļuvi. Pamēģini vēlreiz un apstiprini visas atļaujas.", lai gan vaina ir servera iestatījumos. Iemesls ir servera žurnālā. Jālabo ar karogu `flags.classroom`, kas prasa atslēgu.
+- Atstāts zems: tukšs neizsekots fails `docs/.Rhistory` ir Adriana R sesijas fails, to neaiztiku.
+
+### Testi
+- `supabase/test.sql` tests 172: 6 privātās kolonnas un `select *` dod 42501, publiskās kolonnas un sava apraksta labošana strādā, `rpc_me` dod 1 rindu, viesim 42501, INSERT un DELETE 42501.
+- `npm run db:attack`: 407 mēģinājumi (bija 399), jauni 8: 6 privātās kolonnas, `select *` un `rpc_me` tikai sava rinda.
+- `lib/classroom/seal.test.ts`: 11 vienībtesti (cits lietotājs, cita atslēga, mainīts baits, samainīti lauki, atklāts teksts, vecā atslēga, atslēgas garums).
+- `npm audit` 0, atslēgas git vēsturē 0, repozitorijā tikai `.env.example`.
