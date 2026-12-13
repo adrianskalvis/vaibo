@@ -5,13 +5,14 @@ import { z } from "zod";
 import { safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { CLUB_COLORS, type ActionResult } from "@/lib/types";
+import { userDbMessage } from "@/lib/actions/db-message";
 
 // Grupas administratora darbības (BACKLOG punkts 30). Tiesības pārbauda datubāze: edit_club politika un v9 kolonnu tiesības,
 // rpc_remove_club_member un rpc_rename_club_tag (migrācija v30). Šeit tikai ievaddatu pārbaude un saprotama kļūda.
 
 function dbError(scope: string, message: string, fallback = "Neizdevās. Pamēģini vēlreiz.") {
   console.error(scope, message);
-  return /[āčēģīķļņšūž]/i.test(message) && message.length < 120 ? message : fallback;
+  return userDbMessage(message, 120, fallback);
 }
 
 const clubSchema = z.object({

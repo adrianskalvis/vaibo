@@ -4,6 +4,7 @@ import { MobileChannels } from "@/components/club/MobileChannels";
 import type { Channel } from "@/lib/types";
 import type { ClubView } from "@/lib/data/clubs";
 import { getForumHref } from "@/lib/data/forum";
+import { showClubSettings } from "@/lib/club-settings-link";
 
 const icons = { cats: Hash, forums: ChatsCircle, pasakumi: CalendarDots, projekti: RocketLaunch, uzdevumi: ClipboardText, iestatijumi: GearSix } as const;
 
@@ -21,7 +22,7 @@ export async function ClubHeader({ club, channels, kanals, title, subtitle }: Cl
   const Icon = icons[kanals as keyof typeof icons] ?? Hash;
   return (
     <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-line/50 bg-glass px-3 backdrop-blur-xl md:px-4">
-      <MobileChannels club={{ slug: club.slug, name: club.name, color: club.color }} channels={club.canRead ? channels : []} forumHref={forumHref} canManage={club.canManage}>
+      <MobileChannels club={{ slug: club.slug, name: club.name, color: club.color }} channels={club.canRead ? channels : []} forumHref={forumHref} showSettings={showClubSettings(club)}>
         <Icon weight="fill" size={20} className="shrink-0 text-accent-ink" aria-hidden />
         <span className="shrink-0 font-display text-[17px] font-bold">{title}</span>
       </MobileChannels>

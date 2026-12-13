@@ -8,6 +8,7 @@ import { BodyAccent } from "@/components/club/BodyAccent";
 import { getChannels, getClub, getClubBase, getMembers } from "@/lib/data/clubs";
 import { getMe } from "@/lib/data/me";
 import { getForumHref } from "@/lib/data/forum";
+import { showClubSettings } from "@/lib/club-settings-link";
 
 // Grupa: kanālu josla, saturs, biedru josla. Grupas krāsa iekrāso aktīvās vietas.
 export default async function ClubLayout({ children, params }: LayoutProps<"/g/[slug]">) {
@@ -40,7 +41,7 @@ export default async function ClubLayout({ children, params }: LayoutProps<"/g/[
           </p>
         </div>
         <nav aria-label="Kanāli" className="flex-1 overflow-y-auto p-2 thin-scroll">
-          {club.canRead && <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} canManage={club.canManage} />}
+          {club.canRead && <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} showSettings={showClubSettings(club)} />}
         </nav>
         {me && !club.isMember && club.canRead && (
           <div className="border-t border-line/50 p-3">

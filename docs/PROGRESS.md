@@ -738,6 +738,17 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 44. nodaļa, attēli 218 līdz 221.
 - Adrianam nekas jauns nav jādara. Nākamais: punkts 9a (privātās ziņas).
 
+#### Nakts 4, cikls 15 (21:53 līdz 22:30): K cikls, iziešana no grupas un slēptas kļūdas
+- `npm run db:attack` atsevišķi (pēc cikla 11 piezīmes): 501 no 501 PASS. `npm audit` 0. Atslēgu paraugi git vēsturē 0, repozitorijā tikai `.env.example`.
+- Pilns `npm run test:e2e`: 94 no 95, 5 izlaisti. Vienīgā kļūme ir `grupas-iestatijumi` vecā pārbaude, kuru šis cikls mainīja palaišanas laikā. Pēc labojuma 16 no 16.
+- Atstātā kļūda "`leaveClub` bez pogas" izlabota: `components/club/settings/LeaveClub.tsx`, sadaļa "Iziet no grupas" iestatījumos. Biedrs agrāk kanālu "iestatījumi" neredzēja, tagad redz (izņemot galveno grupu).
+- Atrasta kļūda: `dbError` rādīja datubāzes tekstu tikai ar garumzīmēm. 27 latviski teksti bez tām ("Vispirms iecel citu administratoru", "Grupa nav atrasta", "Nepietiek XP" u.c.) lietotājam izskatījās kā "Neizdevās. Pamēģini vēlreiz.". Kopīgs `lib/actions/db-message.ts` trim darbību failiem.
+- Lēmums: pēdējais kapteinis vienatnē var iziet (tā `rpc_leave_club` darbojas kopš v2), grupa paliek bez biedriem. Atstāts (zems), nākamajā K ciklā.
+- `dizaina-qa` 3 obligāti izlaboti: fokuss uz "Palikt", privātai grupai teksts "ar pieteikumu vai kodu", paskaidrojums `text-text`. Ieteikumi izlaboti: biedra skats `max-w-2xl`, sadaļa arī biedram, "Palikt" pirmā. Atstāts: gaišā režīma attēli. `tekstu-redaktors` 1 teksts.
+- Pārbaudes: `npm run build` bez kļūdām, `tsc` 0, `npm run lint` 0, `npm run test:unit` 218 no 218, `npm run db:test` 0 krītošu, e2e `iziet-no-grupas`, `grupas-iestatijumi`, `lomas-klase`, `flow` 16 no 16, `birku-parvaldiba` zaļš.
+- Dokumentācija: `IZMAINAS.md` 45. nodaļa, attēli 222 un 223. Datubāze nav mainīta, tāpēc `drosibas-audits` nav palaists.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

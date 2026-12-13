@@ -9,6 +9,7 @@ import { getChannels, getClub } from "@/lib/data/clubs";
 import { getMe } from "@/lib/data/me";
 import { getForumHref } from "@/lib/data/forum";
 import { getClubSettings } from "@/lib/data/club-settings";
+import { LeaveClub } from "@/components/club/settings/LeaveClub";
 
 export async function generateMetadata({ params }: PageProps<"/g/[slug]/iestatijumi">): Promise<Metadata> {
   const { slug } = await params;
@@ -38,13 +39,23 @@ export default async function ClubSettingsPage({ params }: PageProps<"/g/[slug]/
   const header = <ClubHeader club={club} channels={channels} kanals="iestatijumi" title="iestatījumi" />;
   const title = <h1 className="font-display text-2xl font-bold">Grupas iestatījumi</h1>;
 
+  // Galvenajā grupā ir visi, no tās iziet nevar (rpc_leave_club).
+  const canLeave = club.isMember && !club.is_main;
+
+  const leaveSection = (
+    <Section id="iziet" title={club.kind === "class" ? "Iziet no klases" : "Iziet no grupas"}>
+      <LeaveClub clubId={club.id} isClass={club.kind === "class"} isPrivate={club.visibility === "private"} />
+    </Section>
+  );
+
   if (!club.canManage) {
     return (
       <>
         {header}
-        <div className="space-y-3 p-6">
+        <div className="mx-auto w-full max-w-2xl space-y-4 px-3 py-5 md:px-6">
           {title}
           <p className="text-muted">Iestatījumus maina grupas {club.kind === "class" ? "skolotāji" : "kapteiņi"}.</p>
+          {canLeave && leaveSection}
           <Link href={`/g/${club.slug}/cats`} className="inline-flex min-h-11 items-center font-semibold text-accent-ink hover:underline">
             Atpakaļ uz grupu
           </Link>
@@ -117,6 +128,7 @@ export default async function ClubSettingsPage({ params }: PageProps<"/g/[slug]/
             )}
           </ul>
         </Section>
+        {canLeave && leaveSection}
       </div>
     </>
   );

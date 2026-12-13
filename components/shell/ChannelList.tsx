@@ -36,18 +36,18 @@ interface ChannelListProps {
   channels: Channel[];
   forumHref?: string;
   onNavigate?: () => void;
-  canManage?: boolean;
+  showSettings?: boolean;
 }
 
 // Grupas kanāli: #čats, forums, pasākumi, projekti. Aktīvais ir grupas krāsā.
-export function ChannelList({ clubSlug, channels, forumHref, onNavigate, canManage = false }: ChannelListProps) {
+export function ChannelList({ clubSlug, channels, forumHref, onNavigate, showSettings = false }: ChannelListProps) {
   const pathname = usePathname();
   // Skolēnu SQL darbi (/g/<klase>/sql) pieder pie kanāla "uzdevumi".
   const segment = pathname.split("/")[3];
   const active = segment === "sql" ? "uzdevumi" : segment;
   return (
     <ul className="space-y-0.5">
-      {[...channelItems(channels, forumHref), ...(canManage ? [SETTINGS_ITEM] : [])].map((item) => {
+      {[...channelItems(channels, forumHref), ...(showSettings ? [SETTINGS_ITEM] : [])].map((item) => {
         const Icon = icons[item.icon as keyof typeof icons];
         const isActive = !item.href && item.slug === active;
         return (

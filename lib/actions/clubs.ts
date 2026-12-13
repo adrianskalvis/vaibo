@@ -7,13 +7,14 @@ import { safeText } from "@/lib/text-input";
 import { getSession } from "@/lib/data/me";
 import { addGuildRole } from "@/lib/discord";
 import { CLUB_COLORS, type ActionResult } from "@/lib/types";
+import { userDbMessage } from "@/lib/actions/db-message";
 
 const uuid = z.uuid();
 
 function dbError(scope: string, message: string, fallback = "Neizdevās. Pamēģini vēlreiz.") {
   console.error(scope, message);
   // Datubāzes kļūdas ar latvisku tekstu rādām lietotājam, pārējās ne.
-  return /[āčēģīķļņšūž]/i.test(message) && message.length < 120 ? message : fallback;
+  return userDbMessage(message, 120, fallback);
 }
 
 // Publiska grupa: uzreiz biedrs. Privāta: pieteikums administratoram.

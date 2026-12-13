@@ -7,6 +7,7 @@ import { getSession } from "@/lib/data/me";
 import { rigaLocalToUtc } from "@/lib/assignments/time";
 import type { AssignmentStatus } from "@/lib/assignments/status";
 import type { ActionResult } from "@/lib/types";
+import { userDbMessage } from "@/lib/actions/db-message";
 import {
   checkResultSchema,
   parseCheckResponse,
@@ -44,7 +45,7 @@ const assignmentSchema = z.object({
 
 function dbError(scope: string, message: string, fallback = "Neizdevās. Pamēģini vēlreiz.") {
   console.error(scope, message);
-  return /[āčēģīķļņšūž]/i.test(message) && message.length < 160 ? message : fallback;
+  return userDbMessage(message, 160, fallback);
 }
 
 function parseDue(due: string | undefined): { ok: true; value: string | null } | { ok: false } {

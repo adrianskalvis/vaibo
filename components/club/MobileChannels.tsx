@@ -10,12 +10,12 @@ interface MobileChannelsProps {
   club: { slug: string; name: string; color: ClubColor };
   channels: Channel[];
   forumHref?: string;
-  canManage?: boolean;
+  showSettings?: boolean;
   children: ReactNode;
 }
 
 // Platā ekrānā tikai virsraksts. Šaurā: poga, kas atver kanālus no apakšas.
-export function MobileChannels({ club, channels, forumHref, canManage = false, children }: MobileChannelsProps) {
+export function MobileChannels({ club, channels, forumHref, showSettings = false, children }: MobileChannelsProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -30,7 +30,7 @@ export function MobileChannels({ club, channels, forumHref, canManage = false, c
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={club.name}>
         <div data-color={club.color} className="pb-4">
-          <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} canManage={canManage} onNavigate={() => setOpen(false)} />
+          <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} showSettings={showSettings} onNavigate={() => setOpen(false)} />
         </div>
       </Sheet>
     </>

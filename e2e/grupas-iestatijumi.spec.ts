@@ -90,8 +90,10 @@ test("viesis un biedrs iestatījumus neredz", async ({ browser }) => {
     await expect(page.getByText(DENIED)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Par grupu" })).toHaveCount(0);
     if (role === "member") {
+      // Biedrs redz kanālu "iestatījumi" tikai pogas "Iziet no grupas" dēļ (K cikls 15).
+      await expect(page.getByRole("button", { name: "Iziet no grupas" })).toBeVisible();
       await page.goto(`/g/${slug}/cats`);
-      await expect(page.getByRole("navigation", { name: "Kanāli" }).getByRole("link", { name: "iestatījumi" })).toHaveCount(0);
+      await expect(page.getByRole("navigation", { name: "Kanāli" }).getByRole("link", { name: "iestatījumi" })).toHaveCount(1);
     }
     await close();
   }

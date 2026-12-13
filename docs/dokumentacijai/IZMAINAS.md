@@ -1363,3 +1363,21 @@ Otrā daļa ir datubāzes migrācija v35 (`20261213190000_v35_payment_customer_c
 - 219. attēls. Ieteikums datorā (`atteli/219-compilo-sql-ieteikums-1440.png`).
 - 220. attēls. Datubāzu josla ar "Datubāze 2" telefonā (`atteli/220-compilo-sql-datubazes-390.png`).
 - 221. attēls. Datubāzu josla datorā (`atteli/221-compilo-sql-datubazes-1440.png`).
+
+## 45. Kļūdu un drošības cikls 15: iziešana no grupas
+
+**Ko tas dod lietotājam.** Grupas biedrs lapā "Grupas iestatījumi" redz pogu "Iziet no grupas" (klasē "Iziet no klases"). Pēc pirmā spiediena parādās paskaidrojums, ka ziņas paliks, un divas pogas: "Iziet no grupas" un "Palikt". Pēc iziešanas lietotājs nonāk sākumlapā, un grupā atkal redzama poga "Iekšā". Vienīgais grupas kapteinis iziet nevar, kamēr grupā ir citi biedri, un redz tekstu "Vispirms iecel citu administratoru". Ja kapteinis grupā ir viens, viņš var iziet, un grupa paliek bez biedriem. Galvenajā grupā "Vaibo" pogas nav, jo tajā ir visi lietotāji.
+
+**Kā tas uzbūvēts.** Servera darbība `leaveClub` (`lib/actions/clubs.ts`) un datubāzes funkcija `rpc_leave_club` bija jau no pirmās nakts, bet saskarnē nebija pogas. Jaunais komponents `components/club/settings/LeaveClub.tsx` izsauc `leaveClub` un pēc tam pāriet uz `/`. Kanāls "iestatījumi" agrāk bija redzams tikai kapteinim. Tagad `lib/club-settings-link.ts` to rāda arī katram biedram, izņemot galveno grupu, citādi biedrs pogu neatrastu. Lapa `app/(app)/g/[slug]/iestatijumi/page.tsx` pogu rāda biedram, kas nav kapteinis, zem teksta par iestatījumiem un kapteinim atsevišķā sadaļā lapas beigās. Noteikumus pārbauda datubāze: `rpc_leave_club` un trigeris `guard_member_change` aptur galveno grupu un pēdējo administratoru, tāpēc poga nevar apiet šos noteikumus.
+
+**Atrastā kļūda.** Testā vienīgais kapteinis redzēja "Neizdevās. Pamēģini vēlreiz." pareizā teksta vietā. Servera darbības rādīja datubāzes tekstu tikai tad, ja tajā ir garumzīmes, un 27 latviski teksti bez garumzīmēm tika noslēpti. Jaunais `lib/actions/db-message.ts` tos pazīst pēc saraksta, un to lieto `clubs.ts`, `club-settings.ts` un `assignments.ts`. Vienībtesti `lib/actions/db-message.test.ts` (4).
+
+**Pārējās pārbaudes šajā ciklā.** `npm run db:attack` palaists atsevišķi, kā bija paredzēts pēc 11. cikla: 501 mēģinājums, visi atteikti. `npm audit` atrada 0 ievainojamību. Git vēsturē nav Stripe, Supabase servisa, webhook un GitHub atslēgu paraugu, repozitorijā ir tikai `.env.example`. Pilns `npm run test:e2e` palaists kā K ciklā.
+
+**Kuru prasību tas izpilda.** BACKLOG sadaļa K: atstātā kļūda "`leaveClub` bez pogas saskarnē" no nakts 4 3., 5. un 10. cikla. Klienta kartīte TL-E0EBB431 prasa biedru un grupu relāciju pārvaldību, un iziešana ir tās daļa.
+
+**Kādi testi to pārbauda.** `e2e/iziet-no-grupas.spec.ts` (3 testi): vienīgais kapteinis ar vienu biedru grupā saņem kļūdu un paliek grupā, biedrs 390 un 1440 px iziet ar apstiprinājumu un pēc tam redz "Iekšā", galvenās grupas iestatījumos pogas nav. `e2e/grupas-iestatijumi.spec.ts` pārbauda, ka biedrs kanālu sarakstā redz "iestatījumi" un lapā pogu "Iziet no grupas".
+
+**Attēli.**
+- 222. attēls. Iziešanas apstiprinājums telefonā (`atteli/222-iziet-no-grupas-390.png`).
+- 223. attēls. Iziešanas apstiprinājums datorā (`atteli/223-iziet-no-grupas-1440.png`).
