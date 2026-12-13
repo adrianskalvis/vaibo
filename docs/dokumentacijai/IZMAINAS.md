@@ -1303,3 +1303,17 @@ Otrā daļa ir datubāzes migrācija v35 (`20261213190000_v35_payment_customer_c
 **Kādi testi to pārbauda.** Jaunais `e2e/compilo-launi.spec.ts` (4 testi): HTML un emoji tabulu, kolonnu un funkciju nosaukumos un vērtībās parādās kā teksts un `window.__xss` netiek iestatīts; `COPY FROM PROGRAM`, `pg_read_file` un `create extension dblink` neko neatklāj, un neizdevusies palaišana neko nesaglabā; JavaScript ar viltotu `sql` ziņu nemaina SQL datubāzi; C programmai `fopen("/etc/passwd")` atgriež `NULL`, un HTML izvadē ir teksts. DB tests 231 pārbauda, ka vecs rēķins pēc jaunāka nemaina klientu, abonementu, statusu un `plus_until`, bet jaunāks rēķins pēc tam pagarina. DB tests 232 pārbauda, ka tas pats Stripe ID otrreiz neko nemaina.
 
 **Attēli.** Saskarne nav mainīta, jaunu attēlu nav.
+
+## 41. Vaibo Compilo SQL: datubāze mākonī
+
+**Ko tas dod lietotājam.** Ielogota lietotāja SQL datubāze tagad glabājas arī mākonī. Skolēns var izveidot tabulas skolas datorā un mājās atvērt Compilo, izvēlēties SQL un redzēt tās pašas tabulas un datus. Statusa rindā parādās "Datubāze ielādēta no mākoņa.". Poga "Atiestatīt datubāzi" izdzēš arī mākoņa kopiju, un otrs dators pēc pārlādes arī sāk ar tukšu datubāzi un rāda "Datubāze atiestatīta citā pārlūkā.". Ja mākonis nav pieejams, darbs turpinās ar šī pārlūka datubāzi. Viesa datubāze paliek tikai viņa pārlūkā.
+
+**Kā tas uzbūvēts.** Migrācija v38 (`supabase/migrations/20261213210100_v38_compilo_sql_cloud_rls.sql`) izveido privātu Supabase Storage spaini `compilo-sql` ar 20 MB limitu un tikai `application/gzip` failiem. Katram lietotājam ir viens fails `<lietotāja id>/main.tar.gz`. Četras politikas (lasīt, ievietot, mainīt, dzēst) atļauj tikai šo precīzo ceļu ar funkciju `compilo_sql_own_path`, tāpēc cits lietotājs failu neredz un savā mapē citus failus ielikt nevar. Fails ir PGlite momentuzņēmums (`dumpDataDir("gzip")`), tas pats, ko jau glabā IndexedDB. Loģika ir `lib/compilo/sql-cloud.ts` un āķī `components/compilo/useSqlCloud.ts`. Pārlūks `localStorage` atceras, vai tam ir neaugšupielādētas izmaiņas un kuru mākoņa versiju (eTag) tas pēdējo redzēja. Atverot SQL, tīra funkcija `planCloudSync` izlemj: augšupielādēt (šeit ir jaunākas izmaiņas), lejupielādēt (mākonī ir cita versija), izdzēst vietējo (citā datorā datubāze atiestatīta) vai neko. Pēc katras palaišanas ar SQL tekstu jaunākais momentuzņēmums aiziet mākonī ar 3 sekunžu aizturi. Tukša palaišana (tabulu nolasīšana atverot) neko neaugšupielādē, jo datubāzi nemaina.
+
+**Kuru prasību tas izpilda.** BACKLOG punkts 32: "saglabāta IndexedDB un kā momentuzņēmums Supabase Storage, lai darbs ir pieejams no cita datora". Klienta kartītes TL-E0EBB431 prasība par rezerves kopijām.
+
+**Kādi testi to pārbauda.** `e2e/compilo-sql-makonis.spec.ts` ielogojas, izveido tabulu `makonis` un sagaida augšupielādi. Otrs pārlūka konteksts ar to pašu sesiju, bet tukšu IndexedDB un `localStorage`, redz "Datubāze ielādēta no mākoņa.", tabulu un tās datus. Tad tas atiestata datubāzi, un pirmais konteksts pēc pārlādes redz "Datubāze atiestatīta citā pārlūkā." un "Tabulas (0)". Vienībtesti `lib/compilo/sql-cloud.test.ts` (5) pārbauda visus `planCloudSync` gadījumus un faila ceļu. Uzbrukuma skripts `npm run db:attack` pārbauda, ka svešu failu nevar nolasīt un ierakstīt.
+
+**Attēli.**
+- 210. attēls. Datubāze ielādēta no mākoņa telefonā (`atteli/210-compilo-sql-makonis-390.png`).
+- 211. attēls. Datubāze pēc atiestatīšanas citā datorā (`atteli/211-compilo-sql-makonis-1440.png`).

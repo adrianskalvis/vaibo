@@ -689,6 +689,19 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 40. nodaļa. Saskarne nav mainīta, tāpēc `dizaina-qa` un attēlu nav. Jauns kļūdas teksts `startCheckout` (redzams tikai, apejot pogu).
 - Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 11 (20:29 līdz 20:43): punkts 32 Compilo SQL, mākoņa kopija
+- Punkts 21 joprojām gaida: `npx vercel whoami` saka "Logged out", `DISCORD_BOT_TOKEN` un `DISCORD_GUILD_ID` nav.
+- Ielogota lietotāja SQL datubāze glabājas arī Supabase Storage: privāts spainis `compilo-sql`, viens fails `<id>/main.tar.gz`, 20 MB, tikai `application/gzip`. Migrācija v38 (4 politikas tikai precīzajam ceļam), uzlikta mākonī.
+- `lib/compilo/sql-cloud.ts` un `components/compilo/useSqlCloud.ts`. Atverot SQL, `planCloudSync` salīdzina eTag: augšupielādē, lejupielādē, izdzēš vietējo vai neko. Augšupielāde 3 s pēc palaišanas ar SQL tekstu. Tukša palaišana neko neaugšupielādē.
+- Lēmums: neaugšupielādētas izmaiņas šajā pārlūkā uzvar pār mākoni. Divos datoros vienlaikus pēdējā augšupielāde pārraksta otru.
+- Atrasts testā: PGlite Blob tips ir `application/x-gzip`, spainis to atteica (415). Augšupielāde pārveido Blob uz `application/gzip`.
+- `drosibas-audits`: 26 dzīvi mēģinājumi ar svešu failu, visi atteikti. 1 augsts izlabots: fails palika pēc konta dzēšanas. Tagad to dzēš `test-cleanup` un `storage:gc` (migrācija v38b, `GC_BUCKETS`). Zems izlabots: `compilo_sql_own_path` ar `search_path = ''`, bez `anon`. Atstāts vidējs: parakstīta saite uz savu failu derīga bez sesijas, tāpēc 20 MB failu var dalīt bez "Ziņot". Labojums būtu lejupielāde caur servera maršrutu.
+- `db:attack` 482 pārbaudes, 472 PASS. 10 FAIL ir testa dati, ko paralēli izdzēsa cits tests, `compilo-sql` 4 no 4 PASS. Nākamajā K ciklā palaist atsevišķi.
+- `dizaina-qa` 1 obligāts izlabots: statuss "Datubāze atiestatīta citā pārlūkā.". Atstāti ieteikumi: `role="status"` vienmēr DOM, statusa rinda 390 px aizņem 36 px. `tekstu-redaktors` 3 teksti saīsināti.
+- Pārbaudes: `npm run build` bez kļūdām, `tsc` 0, `npm run lint` 0, `npm run test:unit` 188 no 188, `npm run db:test` 0 krītošu, e2e `compilo-sql`, `compilo-sql-makonis`, `compilo`, `compilo-launi`, `flow` 13 no 13.
+- Dokumentācija: `IZMAINAS.md` 41. nodaļa, attēli 210 un 211.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

@@ -58,6 +58,12 @@ export async function cleanupTestUsers(): Promise<number> {
         if (error) console.error("test-cleanup avatars", error.message);
       }
     }
+    // Compilo SQL mākoņa kopija: viens fails <user_id>/main.tar.gz (migrācija v38).
+    if (users.rows.length) {
+      const paths = users.rows.map(({ id }) => `${id}/main.tar.gz`);
+      const { error } = await adminClient().storage.from("compilo-sql").remove(paths);
+      if (error) console.error("test-cleanup compilo-sql", error.message);
+    }
     await cancelTestSubscriptions(db);
     await deleteTestPayments(db);
     const res = await db.query("delete from auth.users where email like any($1::text[])", [TEST_EMAILS]);

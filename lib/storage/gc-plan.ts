@@ -2,7 +2,8 @@
 // Ievade: faila rindas no attachments_gc_candidates un objekti bez atsauces no storage_gc_orphans (migrācija v16).
 // Izvade: rindas, ko dzēst, un objekti pa spaiņiem, sadalīti pa REMOVE_BATCH, jo Storage API remove pieņem sarakstu.
 
-export const GC_BUCKETS = ["attachments", "avatars"] as const;
+// compilo-sql: SQL datubāzes mākoņa kopija lietotājam, kura konts izdzēsts (migrācija v38b).
+export const GC_BUCKETS = ["attachments", "avatars", "compilo-sql"] as const;
 export type GcBucket = (typeof GC_BUCKETS)[number];
 
 export const REMOVE_BATCH = 100;

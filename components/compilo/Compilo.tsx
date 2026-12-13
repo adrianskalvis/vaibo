@@ -12,6 +12,7 @@ import { LanguageList } from "@/components/compilo/LanguageList";
 import { OutputPanel } from "@/components/compilo/OutputPanel";
 import { SqlHistory } from "@/components/compilo/SqlHistory";
 import { useRunner, type SqlResult } from "@/components/compilo/useRunner";
+import { useSqlCloud } from "@/components/compilo/useSqlCloud";
 import { deleteSqlSnapshot, loadSqlSnapshot, saveSqlSnapshot } from "@/lib/compilo/sql-store";
 import { prepareSqlImport, SQL_MAX_IMPORT_BYTES, type SqlSchema } from "@/lib/compilo/runner-sql";
 import { addToHistory, loadHistory, saveHistory } from "@/lib/compilo/sql-history";
@@ -63,6 +64,8 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   const [history, setHistory] = useState<string[]>([]);
   // Vaicājums, kas tikko palaists savā datubāzē. Vēsturē tas nonāk tikai pēc izdošanās.
   const pendingQuery = useRef<string | null>(null);
+  // Tukša palaišana (tabulu nolasīšana, eksports) datubāzi nemaina, tāpēc mākonī to neaugšupielādē.
+  const changesDb = useRef(false);
   const importRef = useRef<HTMLInputElement>(null);
   // Eksports vai imports, līdz tas izdodas vai sākas cita palaišana. Ref vajag onSql, state vajag statusam.
   const [pending, setPendingState] = useState<PendingAction>(null);
@@ -71,6 +74,8 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
     pendingRef.current = action;
     setPendingState(action);
   }, []);
+  // Ielogotam lietotājam SQL datubāze glabājas arī mākonī, lai to var atvērt citā datorā.
+  const cloud = useSqlCloud(owner, signedIn, setStatus);
   const onSql = useCallback(
     ({ schema: next, snapshot, dump }: SqlResult) => {
       setSchema(next);
@@ -97,9 +102,12 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
         });
       }
       // Svešs SQL (kopīgota saite) darbojas pagaidu datubāzē un lietotāja datubāzi nemaina.
-      if (snapshot && !foreignSql.current) saveSqlSnapshot(owner, snapshot).catch(() => setStatus("Datubāzi neizdevās saglabāt šajā pārlūkā."));
+      if (snapshot && !foreignSql.current) {
+        saveSqlSnapshot(owner, snapshot).catch(() => setStatus("Datubāzi neizdevās saglabāt šajā pārlūkā."));
+        if (changesDb.current) cloud.remember(snapshot);
+      }
     },
-    [owner, setPending],
+    [cloud, owner, setPending],
   );
   const runner = useRunner(frameRef, onSql);
   const language = findLanguage(lang)!;
@@ -157,6 +165,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   // own: lietotāja paša datubāze. remember: izdevies vaicājums nonāk vēsturē. dump: "Eksportēt .sql".
   function runSql(sql: string, { own = true, remember = false, dump = false } = {}) {
     pendingQuery.current = own && remember ? sql : null;
+    changesDb.current = own && sql.trim() !== "";
     if (!own) {
       if (!foreignSql.current) runner.resetSql();
       foreignSql.current = true;
@@ -194,7 +203,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
     if (lang !== "sql" || schemaLoaded.current) return;
     schemaLoaded.current = true;
     setHistory(loadHistory(owner));
-    runSql("", { own: !snippet || snippet.isMine });
+    void cloud.prepare().then(() => runSql("", { own: !snippet || snippet.isMine }));
     // Tikai pirmo reizi, kad atver SQL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
@@ -205,8 +214,9 @@ export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
     runner.clear();
     await deleteSqlSnapshot(owner).catch(() => undefined);
     setSchema(null);
-    runSql("");
     setStatus("Datubāze atiestatīta.");
+    await cloud.reset();
+    runSql("");
   }
 
   // HTML priekšskatījums atjaunojas pats, kad raksti.

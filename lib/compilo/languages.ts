@@ -140,7 +140,7 @@ int main() {
     file: "query.sql",
     highlight: "sql",
     ready: true,
-    example: `-- PostgreSQL datubāze glabājas tavā pārlūkā. Tabulas paliek arī pēc pārlādes.
+    example: `-- PostgreSQL datubāze glabājas tavā pārlūkā, ar kontu arī mākonī. Tabulas paliek pēc pārlādes.
 create table if not exists klases (
   id serial primary key,
   nosaukums text not null unique

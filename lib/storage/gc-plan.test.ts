@@ -34,3 +34,9 @@ test("objektus dala pa REMOVE_BATCH", () => {
 test("tukša ievade dod tukšu plānu", () => {
   assert.deepEqual(planGc([], []), { attachmentIds: [], removals: [], skipped: [] });
 });
+
+test("compilo-sql bāreņa kopija tiek dzēsta savā spainī", () => {
+  const plan = planGc([], [{ bucket: "compilo-sql", name: "u/main.tar.gz" }]);
+  assert.deepEqual(plan.removals, [{ bucket: "compilo-sql", names: ["u/main.tar.gz"] }]);
+  assert.deepEqual(plan.skipped, []);
+});
