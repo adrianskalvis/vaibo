@@ -1216,3 +1216,16 @@ Pārējās lapas tagad: `/` 91 un 99, `/atklat` 90 un 99, balvas 89 un 100, Vaib
 - 187. attēls. Tā pati izvēlne datorā (`atteli/187-cats-emoji-1440.png`).
 - 188. attēls. Cmd+K meklēšana telefonā (`atteli/188-cats-meklesana-390.png`).
 - 189. attēls. Cmd+K meklēšana datorā virs čata (`atteli/189-cats-meklesana-1440.png`).
+
+## 35. Kļūdu un drošības cikls: lomu gājiens klasei
+
+**Ko tas dod lietotājam.** Klases lapas (uzdevumi, čats, iestatījumi) ir pārbaudītas katrai lomai: skolotājam, skolēnam, cilvēkam, kurš nav klasē, un viesim. Skolotājs redz pogu "Jauns uzdevums", Classroom paneli, iesniegumu skaitu un ielūguma kodu. Skolēns redz uzdevumus un tikai savu statusu. Svešinieks un viesis neredz ne uzdevumu nosaukumus, ne aprakstus. Iestatījumu lapu svešinieks un viesis nedabū vispār.
+
+**Kā tas uzbūvēts.** Jauns tests `e2e/lomas-klase.spec.ts`. Skolotājs izveido klasi caur saskarni. Uzdevumus un skolēna iesniegumu tests ieliek tieši datubāzē, lai varētu pārbaudīt ļaunus ievaddatus: nosaukumā HTML ar `onerror`, emoji un 90 burti bez atstarpes, aprakstā un iesniegumā `<script>` un 300 burti bez atstarpes. Katra lapa tiek atvērta 390 un 1440 px platumā. Tests pārbauda, ka nav 500 kļūdas, Next kļūdu loga, konsoles kļūdu un horizontālas ritjoslas, ka `window.__xss` palika neiestatīts un ka HTML parādās kā teksts. Koda labojumi nebija vajadzīgi: visas pārbaudes izdevās pirmajā reizē, kad tests bija pareizs.
+
+**Kuru prasību tas izpilda.** BACKLOG sadaļa K, "Lomu gājiens ar Playwright: viesis, biedrs, kapteinis, skolotājs, administrators". Skolotāja loma iepriekšējos K ciklos palika nepārbaudīta.
+
+**Kādi testi to pārbauda.** `e2e/lomas-klase.spec.ts` (5 testi), pilns `npm run test:e2e`.
+
+**Attēli.**
+- 190. attēls. Skolotāja iesniegumu logs telefonā: uzdevuma nosaukums un skolēna iesniegums ar HTML ir parādīti kā teksts, garas rindas lūst (`atteli/190-klase-lomas-iesniegumi-html-390.png`).

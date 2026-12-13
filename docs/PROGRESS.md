@@ -618,6 +618,15 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Neizdevās: cikls ilga 69 minūtes, jaunais limits ir 40. Tempa noteikumus cikls ieraudzīja tikai commit brīdī. Pilns e2e un 3 aģentu pārbaudes palaisti pēc vecajiem noteikumiem.
 - Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 5 (18:36 līdz 18:57): K cikls, lomu gājiens klasei
+- Jauns `e2e/lomas-klase.spec.ts`: skolotājs, skolēns, svešinieks un viesis, lapas `uzdevumi`, `cats`, `iestatijumi`, 390 un 1440 px. HTML ar `onerror` un `<script>` uzdevuma nosaukumā, aprakstā un iesniegumā parādās kā teksts, `window.__xss` netiek iestatīts. 5 no 5.
+- Kļūdu kodā nav. Testa sākotnējās gaidas bija nepareizas divās vietās: svešinieks iestatījumu lapu nedabū vispār, un privātas grupas nosaukumu aizslēgtajā skatā redz, jo no turienes piesakās (`LockedClub`).
+- Ātruma ierobežojumi augšupielādei (`lib/actions/files.ts`), GIF (`/api/gif`) un draugiem (v19b) jau bija.
+- `npm audit` 0, atslēgu paraugi git vēsturē 0, repozitorijā tikai `.env.example`.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 0 krītošu, `npm run db:test` 0 krītošu, pilns `npm run test:e2e` 82 no 82 (13,5 min). Datubāze un saskarne nav mainītas, tāpēc `drosibas-audits`, `dizaina-qa` un `tekstu-redaktors` nav palaisti.
+- Dokumentācija: `IZMAINAS.md` 35. nodaļa, attēls 190.
+- Adrianam nekas jauns nav jādara. Nākamais: punkts 21 (Stripe, `STRIPE_SECRET_KEY` ir `.env.local`).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

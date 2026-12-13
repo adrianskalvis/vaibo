@@ -78,7 +78,7 @@ Secība ir prioritāte. Viens punkts vienā ciklā, ja tas nav mazs. Katrs treš
 ## D. Dokumentācija (katrā ciklā, skat. NAKTS_CIKLS.md)
 - [ ] 22. Nakts beigās: `docs/dokumentacijai/SATURS.md` uzskaita visus attēlus un nodaļas. ER diagramma, lietošanas gadījumu diagramma un 2 sekvences diagrammas kā PNG. Lietotāja ceļveža ekrānuzņēmumi ar parakstiem visām jaunajām funkcijām. Testu un Lighthouse rezultātu tabulas.
 
-## K. Kļūdu un drošības cikls (katrs trešais cikls, nekad nav "pabeigts")
+## K. Kļūdu un drošības cikls (katrs piektais cikls, nekad nav "pabeigts")
 Katrā šādā ciklā izvēlies to, kas nav darīts ilgāk:
 - Lomu gājiens ar Playwright: viesis, biedrs, kapteinis, skolotājs, administrators. Katra jaunā funkcija 390 un 1440 px. Pieraksti un izlabo katru kļūdu.
 - Ļauni ievaddati: gari teksti, emoji, HTML un skriptu mēģinājumi ziņās, segvārdos, failu nosaukumos un spēļu nosaukumos.
@@ -101,6 +101,7 @@ Katrā šādā ciklā izvēlies to, kas nav darīts ilgāk:
 - [x] Nakts 3 cikls 12 un 13 (13.12.): `club_bans` (v32, "Neļaut ienākt atkal" un "Atļaut ienākt", trigeris aptur visus ceļus atpakaļ, DB testi 215 līdz 220, `db:attack` 477), ielūguma kods tikai kapteiņiem, `moderate_report` noņem birku un Compilo kodu, `e2e/compilo-smilskaste.spec.ts`. Nav darīts: 9 datubāzes kļūdu teksti ("bloķēt" uz "aizliegt ienākt"), aizliegums cilvēkam, kas nav biedrs, gaišā režīma iestatījumu ekrāni.
 - [x] Nakts 3 cikls 15 (13.12.): tikai ātrās pārbaudes, jo līdz 08:30 bija 7 minūtes. `npm audit` 0, atslēgas git vēsturē 0, repozitorijā tikai `.env.example`, 6 drošības galvenes vietā (`lib/security-headers.ts`), abi Compilo iframe ar `sandbox="allow-scripts"` bez `allow-same-origin`. Nav darīts: 9 datubāzes kļūdu teksti, aizliegums cilvēkam, kas nav biedrs, lomu gājiens (laika dēļ).
 - [x] Nakts 4 cikls 3 (13.12.): v34 teksti "aizliegt ienākt" (klasē "skolotājs", svešiniekam bez lomas vārda), tiesības pirms "Grupa nav atrasta", `rpc_club_ban` pieteicējam ar apstiprinājumu un 30 minūtē (DB testi 222 līdz 228, `db:attack` 480), balvu poga `onColor` un tumša neaktīvā, lomu gājiens `/compilo`, ļauns Compilo nosaukums, `npm audit` 0, atslēgas vēsturē 0. Nav darīts: `Lietotājs nav atrasts.` atklāj profila esamību pēc uuid (zems), `leaveClub` bez pogas saskarnē.
+- [x] Nakts 4 cikls 5 (13.12.): lomu gājiens klasei skolotājam, skolēnam, svešiniekam un viesim 390 un 1440 px, HTML un skripts uzdevuma nosaukumā, aprakstā un iesniegumā (`e2e/lomas-klase.spec.ts`, 5 testi, kļūdu nav), ātruma ierobežojumi augšupielādei, GIF un draugiem jau ir, `npm audit` 0, atslēgas vēsturē 0. Nav darīts: `leaveClub` bez pogas saskarnē, privātas grupas nosaukums aizslēgtajā skatā (paredzēts pieteikšanās dēļ).
 - Rezultāts: `docs/dokumentacijai/drosiba.md` un jauni testi, kas kļūdu vairs nelaiž atpakaļ.
 
 ## F. No kritikas
