@@ -754,6 +754,10 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Lēmums: kodu nemainīt, lai nepaliek nepabeigta daļa. Nākamajā naktī pirmais ir punkts 9a.
 - Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 17 (22:40): netika sākts
+- Cikls sākās 22:40, tieši būves beigu laikā. Kods nav mainīts.
+- Nākamajā naktī pirmais ir punkts 9a (privātās ziņas).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).
