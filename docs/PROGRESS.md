@@ -749,6 +749,11 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 45. nodaļa, attēli 222 un 223. Datubāze nav mainīta, tāpēc `drosibas-audits` nav palaists.
 - Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 16 (22:29 līdz 22:31): netika sākts
+- Cikls sākās 22:29, būve beidzas 22:40. Punkts 9a (privātās ziņas) un punkts 21 (Vercel, vajag `npx vercel login`) neietilpst 11 minūtēs kopā ar `npm run build` un testiem.
+- Lēmums: kodu nemainīt, lai nepaliek nepabeigta daļa. Nākamajā naktī pirmais ir punkts 9a.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).
