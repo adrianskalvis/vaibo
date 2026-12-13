@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowsClockwise, GoogleLogo } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
-import { getBrowserClient } from "@/lib/supabase/client";
+import { loadBrowserClient } from "@/lib/supabase/client";
 import { linkClassroomCourse, listClassroomCourses, syncClassroomNow, unlinkClassroom } from "@/lib/actions/classroom";
 import { GOOGLE_OFFLINE_PARAMS, TEACHER_SCOPES, toScopeParam } from "@/lib/classroom/scopes";
 import type { ClassroomCourse } from "@/lib/classroom/parse";
@@ -41,7 +41,7 @@ export function ClassroomControls({ clubId, slug, enabled, connected, hasGoogleI
   const connect = () => {
     setError(null);
     start(async () => {
-      const sb = getBrowserClient();
+      const sb = await loadBrowserClient();
       const options = {
         scopes: toScopeParam(TEACHER_SCOPES),
         redirectTo: `${window.location.origin}/auth/callback?classroom=${encodeURIComponent(slug)}`,

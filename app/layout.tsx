@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { MotionProvider } from "@/components/MotionProvider";
+import { NavProgress } from "@/components/shell/NavProgress";
 import { Bricolage_Grotesque, Lexend } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
@@ -32,7 +34,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const theme = (await cookies()).get("theme")?.value === "light" ? "light" : "dark";
   return (
     <html lang="lv" className={`${bricolage.variable} ${lexend.variable} ${theme} h-full`}>
+      <head>
+        {/* Čata attēli, avatāri un Realtime nāk no Supabase: savienojums sākas jau ar HTML (punkts 34). */}
+        {process.env.NEXT_PUBLIC_SUPABASE_URL && <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} />}
+      </head>
       <body className="min-h-full">
+        <Suspense fallback={null}>
+          <NavProgress />
+        </Suspense>
         <MotionProvider>{children}</MotionProvider>
       </body>
     </html>

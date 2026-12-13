@@ -1,7 +1,7 @@
 "use server";
 
 import { getSession } from "@/lib/data/me";
-import { parseLayout } from "@/lib/rail/layout";
+import { parseLayout } from "@/lib/rail/schema";
 import type { ActionResult } from "@/lib/types";
 
 // Saglabā grupu joslas secību. Formu pārbauda šeit un vēlreiz `rpc_save_rail_layout` datubāzē.

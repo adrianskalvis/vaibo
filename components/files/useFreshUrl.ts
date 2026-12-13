@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type MouseEvent } from "react";
-import { getBrowserClient } from "@/lib/supabase/client";
+import { loadBrowserClient } from "@/lib/supabase/client";
 import type { Attachment } from "@/lib/files/attachment";
 import { ATTACHMENT_BUCKET } from "@/lib/files/inspect";
 import { SIGNED_TTL_S, isStale } from "@/lib/files/signed-url";
@@ -17,7 +17,7 @@ export function useFreshUrl(a: Pick<Attachment, "path" | "url">) {
   const refresh = useCallback((): Promise<string | null> => {
     if (pending.current) return pending.current;
     const sign = async (): Promise<string | null> => {
-      const { data, error } = await getBrowserClient()
+      const { data, error } = await (await loadBrowserClient())
         .storage.from(ATTACHMENT_BUCKET)
         .createSignedUrl(a.path, SIGNED_TTL_S);
       if (error) console.error("useFreshUrl", error.message);

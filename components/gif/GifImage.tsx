@@ -2,7 +2,7 @@ import { gifBox, gifSrc, type Gif } from "@/lib/gif";
 import { cx } from "@/lib/cx";
 
 // GIF ziņā, tēmā vai atbildē. Ar prefers-reduced-motion rāda nekustīgu kadru.
-export function GifImage({ gif, className }: { gif: Gif; className?: string }) {
+export function GifImage({ gif, className, eager = false }: { gif: Gif; className?: string; eager?: boolean }) {
   const box = gifBox(gif);
   return (
     <picture>
@@ -13,7 +13,8 @@ export function GifImage({ gif, className }: { gif: Gif; className?: string }) {
         alt={gif.title || "GIF"}
         width={box.width}
         height={box.height}
-        loading="lazy"
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : "auto"}
         decoding="async"
         referrerPolicy="no-referrer"
         className={cx("mt-1 block max-w-full rounded-[12px] bg-raised object-cover", className)}

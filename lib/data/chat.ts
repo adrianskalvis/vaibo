@@ -1,5 +1,7 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { getSession } from "@/lib/data/me";
+import { createPublicClient } from "@/lib/supabase/public";
 import { gifsById } from "@/lib/giphy";
 import { attachmentsById, type Attachment } from "@/lib/files/attachment";
 import type { Gif } from "@/lib/gif";
@@ -28,6 +30,8 @@ function splitRows(rows: unknown[] | null, authors: Record<string, ChatAuthor>, 
 }
 
 export async function getChatData(channelId: string) {
+  // Laiks pirms vaicājumiem: no tā čats ielasa ziņas, kas atnāca, kamēr lapa ielādējās (ChatView catchUp).
+  const loadedAt = new Date().toISOString();
   const { sb, user } = await getSession();
   const [{ data: rows, error }, { data: pinRows, error: pinError }, { data: savedRows }] = await Promise.all([
     sb.from("messages").select(`${MESSAGE_COLUMNS}, profiles(username, avatar_url, plus_until)`).eq("channel_id", channelId).order("created_at", { ascending: false }).limit(PAGE),
@@ -63,6 +67,7 @@ export async function getChatData(channelId: string) {
   if (emojiError) console.error("getChatData emoji", emojiError.message);
 
   return {
+    loadedAt,
     messages,
     extras: Object.fromEntries(extras.map((m) => [m.id, m])) as Record<string, ChatMessage>,
     pins,
@@ -75,12 +80,30 @@ export async function getChatData(channelId: string) {
   };
 }
 
+// Uzlīmju katalogs ir vienāds visiem, tāpēc tas ir kešā 5 minūtes (punkts 34).
+// Skats public_stickers, lai katalogu redz arī viesis (sākumlapa). Tabula stickers viesim ir slēgta.
+const STICKER_CACHE_S = 300;
+
+const cachedStickers = unstable_cache(
+  async (): Promise<Sticker[]> => {
+    const { data, error } = await createPublicClient()
+      .from("public_stickers")
+      .select("id, slug, name, rarity, animated, plus_only, image_path")
+      .order("slug");
+    if (error) throw new Error(`getAllStickers: ${error.message}`); // kļūdu nekešo
+    return (data ?? []) as Sticker[];
+  },
+  ["public-stickers"],
+  { revalidate: STICKER_CACHE_S },
+);
+
 export async function getAllStickers(): Promise<Sticker[]> {
-  const { sb } = await getSession();
-  // Skats, lai katalogu redz arī viesis (sākumlapa). Tabula stickers viesim ir slēgta.
-  const { data, error } = await sb.from("public_stickers").select("id, slug, name, rarity, animated, plus_only, image_path").order("slug");
-  if (error) console.error("getAllStickers", error.message);
-  return (data ?? []) as Sticker[];
+  try {
+    return await cachedStickers();
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    return [];
+  }
 }
 
 export async function getMyStickerIds(): Promise<string[]> {

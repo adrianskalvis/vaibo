@@ -169,7 +169,7 @@ export function EmojiPicker({ onPick }: EmojiPickerProps) {
           <p className="p-4 text-sm text-muted">Emoji neielādējās. Aizver un atver vēlreiz.</p>
         ) : !list ? (
           <p className="p-4 text-sm text-muted" role="status">
-            Ielādēju emoji
+            Ielādē emoji
           </p>
         ) : results ? (
           results.length === 0 ? (

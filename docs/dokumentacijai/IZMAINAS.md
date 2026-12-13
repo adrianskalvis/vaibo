@@ -1072,3 +1072,58 @@ Attēlus uzņem `scripts/docs/compilo-screens.ts` kā viesis.
 
 **Attēli.**
 - 173. attēls. Grupas iestatījumi ar sarakstu "Aizliegts ienākt" (`atteli/173-grupas-aizliegti-1440.png`).
+
+## 31. Ātrums: mazāk gaidīšanas starp lapām (daļēji)
+
+**Ko tas dara lietotājam.** Lapas atveras ātrāk. Grupas čats agrāk serverī tika gatavots 1,15 sekundes, tagad 0,38 sekundes. Galvenais forums agrāk 1,13 sekundes, tagad 0,45 sekundes. Uzreiz pēc klikšķa uz saites lapas augšā parādās plāna josla grupas krāsā, tāpēc ir redzams, ka lapa ielādējas. Grupas josla, kanālu saraksts un virsraksts parādās pirmie, un kanāla saturs nāk tūlīt pēc tiem ar Vaibiņu un tekstu "Ielādē". Čatā pēdējo ziņu attēli ielādējas uzreiz, nevis tikai pēc ritināšanas. Ziņa, kas atnāk, kamēr čats vēl ielādējas, vairs nepazūd.
+
+**Kā tas uzbūvēts.** Lielākā daļa laika gāja, gaidot Supabase atbildes vienai pēc otras. Katra atbilde no Frankfurtes nāk 100 līdz 200 ms. Tāpēc izmaiņas samazina gaidīšanas kārtas.
+- Sesijas pārbaude. `lib/data/me.ts` un `proxy.ts` lieto `auth.getClaims()`, kas pārbauda JWT parakstu ar projekta publisko ES256 atslēgu pašā serverī. Agrāk katrā lapā bija 2 pieprasījumi uz `/auth/v1/user`. Ceļiem, kas raksta ar servisa atslēgu (`app/api/avatar/route.ts`, `lib/actions/files.ts`), un Classroom panelim lietotāju joprojām pārbauda Auth serveris ar `getAuthUser()`.
+- Paralēli vaicājumi. `getClub` (`lib/data/clubs.ts`) agrāk lasīja 5 lietas pēc kārtas, tagad tikai 2 kārtās. Kanālus un biedrus grupas izkārtojums sāk lasīt uzreiz pēc grupas id (`getClubBase`). Dienas uzdevums un tā izpilde nāk vienā vaicājumā. Visu čata failu parakstītās saites dod viens `createSignedUrls` pieprasījums, agrāk tas bija viens pieprasījums katram failam. Sākumlapa ienākušajam lietotājam galamērķi "Uz grupām" rēķina paralēli pārējiem datiem.
+- Kešs. Uzlīmju katalogs un galvenās grupas adrese ir vienādi visiem lietotājiem. Tos lasa klients bez sesijas (`lib/supabase/public.ts`) un glabā `unstable_cache` kešā 5 minūtes un 1 stundu.
+- Pārlūka JavaScript. `zod` vairs nenonāk pārlūkā: joslas kārtības pārbaude ir pārcelta uz `lib/rail/schema.ts`. Supabase pārlūka bibliotēka ielādējas tikai pēc lapas (`lib/supabase/client.ts`, `loadBrowserClient`), klātbūtnei tikai tad, kad pārlūks ir brīvs. Sākumlapas JS samazinājās no 341 KB uz 242 KB, pārējās lapās par 25 līdz 30 KB.
+- Ielādes stāvoklis. `components/shell/NavProgress.tsx` rāda joslu pēc klikšķa uz `Link`. Kanāla saturs ir aiz `Suspense` lapā `app/(app)/g/[slug]/[kanals]/page.tsx`. `loading.tsx` te netiek lietots, jo tad neesoša tēma atgrieztu statusu 200, nevis 404.
+- Čats. Pēdējās 6 ziņas ielādē attēlus ar `loading="eager"` un `fetchPriority="high"`. Saknes izkārtojumā ir `preconnect` uz Supabase. Pēc Realtime abonēšanas čats ielasa ziņas, kas atnāca kopš servera renderēšanas (`catchUp`).
+- Indeksi. Migrācija v33 (`20261213140000_v33_perf_indexes_core.sql`) pievieno 5 indeksus ārējām atslēgām, pēc kurām lietotne filtrē: `club_members (user_id, joined_at)`, `comments (post_id, created_at)`, `events (club_id, starts_at)`, `xp_events (user_id)`, `registrations (user_id, created_at)`. `explain analyze` rāda, ka ar pašreizējiem 184 biedru ierakstiem secīga lasīšana aizņem 0,1 ms. Indeksi ir nākotnei, kad datu būs vairāk. Datubāze nebija lēnā vieta: `pg_stat_statements` lēnākais lasīšanas vaicājums aizņem zem 15 ms.
+- Mērīšana. `npm run perf` mēra katru galveno lapu produkcijas būvē: servera atbildi, HTML, FCP, LCP un JS apjomu. `scripts/lighthouse.sh` palaiž Lighthouse 390 un 1440 px platumā 3 reizes katrai lapai un ņem mediānu. Ar `VAIBO_PERF_LOG=1` serveris žurnālā raksta katru Supabase pieprasījumu un tā ilgumu, bez galvenēm un atslēgām.
+
+**Mērījumi** (produkcijas būve, `npm run perf`, dators bez tīkla ierobežojuma, ienācis demo kapteinis).
+
+| Lapa | TTFB bija, ms | TTFB tagad, ms | LCP bija, ms | LCP tagad, ms | JS bija, KB | JS tagad, KB | Supabase pieprasījumi bija | tagad |
+|---|---|---|---|---|---|---|---|---|
+| `/` | 1116 | 317 | 1564 | 332 | 341 | 242 | 10 | 7 |
+| `/atklat` | 712 | 173 | 1052 | 480 | 431 | 401 | | 6 |
+| `/g/vaibo/forums` | 1129 | 448 | 1040 | 860 | 425 | 396 | 20 | 17 |
+| `/g/vtdt-web/cats` | 1151 | 377 | 1456 | 1044 | 451 | 422 | 25 | 20 |
+| `/g/vtdt-web/pasakumi` | 929 | 406 | 908 | 400 | 425 | 396 | | 12 |
+| `/g/vtdt-web/projekti` | 900 | 373 | 1068 | 672 | 425 | 396 | | |
+| `/balvas` | 490 | 170 | 876 | 500 | 431 | 402 | | 8 |
+| `/vaibo-plus` | 882 | 411 | 1084 | 412 | 447 | 418 | 10 | 5 |
+| `/compilo` | 755 | 240 | 780 | 316 | 438 | 409 | 8 | 4 |
+| `/draugi` | 533 | 204 | 632 | 236 | 431 | 401 | | |
+| `/mani-pasakumi` | 406 | 119 | 412 | 224 | 430 | 401 | | |
+| `/u/css_cirka` | 845 | 570 | 996 | 520 | 438 | 409 | 16 | 12 |
+
+Lighthouse Performance tagad (mediāna no 3). Pirms izmaiņām tika izmērītas 2 lapas: čats 56 telefonā un 97 datorā, sākumlapa 94 un 100.
+
+| Lapa | 390 px | 1440 px |
+|---|---|---|
+| `/` | 95 | 100 |
+| `/atklat` | 90 | 99 |
+| `/g/vaibo/forums` | 86 | 97 |
+| `/g/vtdt-web/cats` | 79 | 98 |
+| `/g/vtdt-web/pasakumi` | 86 | 99 |
+| `/balvas` | 83 | 99 |
+| `/vaibo-plus` | 87 | 99 |
+| `/compilo` | 90 | 100 |
+
+**Kas vēl nav izdarīts.** Telefonā čats (79) un balvas (83) vēl nesasniedz 85. Čatā lielāko saturu veido demo attēls no Supabase krātuves oriģinālajā izmērā. Balvās teksts parādās pēc ielādes stāvokļa ar Vaibiņu. Čata LCP datorā ir 1044 ms, tas ir nedaudz virs 1 sekundes.
+
+**Kuru prasību tas izpilda.** Adriana piezīme 13.12.: lietotne liekas lēna (BACKLOG punkts 34).
+
+**Kādi testi to pārbauda.** `e2e/atrums.spec.ts` pārbauda 3 lietas: josla parādās pēc klikšķa un pazūd, kad lapa atvērta; klikšķis uz tās pašas lapas saites joslu neieslēdz; profila kartītes saite joslu neieslēdz. `supabase/test.sql` 221. tests pārbauda, ka ir visi 5 indeksi. `lib/rail/layout.test.ts` pārbauda joslas kārtību no jaunā `schema.ts`. Pilns `npm run test:e2e` pārbauda, ka viss pārējais strādā ar jauno sesijas pārbaudi.
+
+**Attēli.**
+- 174. attēls. Pāreja uz čatu: josla grupas krāsā lapas augšā, iepriekšējā lapa vēl redzama (`atteli/174-pareja-1440.png`).
+- 175. attēls. Čats pēc ielādes, pēdējo ziņu attēli ir redzami uzreiz (`atteli/175-cats-ieladets-1440.png`).
+- 176. attēls. Forums telefonā. Saite apakšējā joslā ir iepriekšielādēta, tāpēc pāreja ir tūlītēja (`atteli/176-forums-ieladets-390.png`).

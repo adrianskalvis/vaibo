@@ -4776,3 +4776,10 @@ where pronamespace = 'public'::regnamespace
   and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');
 select count(*) = 2 as ban_triggers_ok from pg_trigger
 where tgname in ('club_members_ban_guard', 'club_join_requests_ban_guard') and not tgisinternal;
+
+\echo '221. v33 ātruma indeksi: 5 indeksi ārējām atslēgām, ko lieto lietotnes vaicājumi'
+select count(*) = 5 as perf_indexes_ok,
+       coalesce(string_agg(indexname, ', '), '') as found
+from pg_indexes
+where schemaname = 'public'
+  and indexname in ('club_members_user_joined', 'comments_post_created', 'events_club_starts', 'xp_events_user', 'registrations_user_created');

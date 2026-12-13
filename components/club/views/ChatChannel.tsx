@@ -46,6 +46,7 @@ export async function ChatChannel({ club, channels, me }: { club: ClubView; chan
         clubSlug={club.slug}
         clubPrivate={club.visibility !== "public"}
         channelName={chat.name}
+        loadedAt={data.loadedAt}
         initialMessages={data.messages}
         initialExtras={data.extras}
         initialPins={data.pins}

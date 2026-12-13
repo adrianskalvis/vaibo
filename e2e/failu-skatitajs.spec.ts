@@ -75,6 +75,8 @@ async function signIn(page: Page): Promise<void> {
 
 // Kanālā jau var būt demo fails ar tādu pašu nosaukumu (README.md), tāpēc gaida, līdz parādās viens jauns.
 async function sendAndOpen(page: Page, file: { name: string; mimeType: string; buffer: Buffer }, label: string) {
+  // Čats straumējas aiz Suspense (punkts 34): skaita tikai tad, kad čata saraksts un lauks ir lapā.
+  await page.getByTestId("chat-file-input").waitFor({ state: "attached" });
   const buttons = page.locator("ol").first().getByRole("button", { name: label, exact: true });
   const before = await buttons.count();
   await page.getByTestId("chat-file-input").setInputFiles(file);

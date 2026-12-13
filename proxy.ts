@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { perfLogEnabled, timedFetch } from "@/lib/perf/timed-fetch";
 
 // Atjauno Supabase sesijas sīkdatnes katram pieprasījumam.
 export async function proxy(request: NextRequest) {
@@ -17,6 +18,7 @@ export async function proxy(request: NextRequest) {
   if (!url || !key) return response;
 
   const supabase = createServerClient(url, key, {
+    ...(perfLogEnabled ? { global: { fetch: timedFetch } } : {}),
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -28,7 +30,8 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  await supabase.auth.getUser();
+  // getClaims atjauno beigušos sesiju un pārbauda parakstu lokāli (ES256), bez /auth/v1/user katrā pieprasījumā.
+  await supabase.auth.getClaims();
   return response;
 }
 

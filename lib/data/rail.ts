@@ -1,7 +1,8 @@
 import "server-only";
 import { cache } from "react";
 import { getSession } from "@/lib/data/me";
-import { parseLayout, type RailLayout } from "@/lib/rail/layout";
+import type { RailLayout } from "@/lib/rail/layout";
+import { parseLayout } from "@/lib/rail/schema";
 
 // Saglabātā grupu joslas kārtība (migrācija v17). Nav rindas vai bojāta forma: null, josla rāda datubāzes secību.
 export const getRailLayout = cache(async (): Promise<RailLayout | null> => {

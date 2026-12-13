@@ -1,5 +1,7 @@
 import "server-only";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import { createPublicClient } from "@/lib/supabase/public";
 import { getMe, getSession } from "@/lib/data/me";
 import type { Channel, Club, ClubColor } from "@/lib/types";
 
@@ -41,13 +43,21 @@ export interface ClubView extends Club {
 
 // Grupa pēc sluga. Viesim un nebiedram privātai grupai redzams tikai nosaukums un biedru skaits.
 // Globālais administrators lasa arī privātās grupas (CLAUDE.md, can_read_club datubāzē).
-export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
-  const { sb, user } = await getSession();
-  const { data: pub } = await sb
+// Grupas publiskā rinda pēc sluga. Atsevišķi no getClub, lai kanālus un biedrus var sākt lasīt uzreiz pēc id (punkts 34).
+export const getClubBase = cache(async (slug: string): Promise<PublicClub | null> => {
+  const { sb } = await getSession();
+  const { data, error } = await sb
     .from("public_clubs")
     .select("id, slug, name, description, color, visibility, interests, member_count, is_main")
     .eq("slug", slug)
     .maybeSingle();
+  if (error) console.error("getClubBase", error.message);
+  return (data as PublicClub | null) ?? null;
+});
+
+export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
+  const { sb, user } = await getSession();
+  const pub = await getClubBase(slug);
   if (!pub) return null;
 
   let isMember = false;
@@ -58,27 +68,19 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
   let full: Club = { ...(pub as Omit<Club, "kind">), kind: "group" };
 
   if (user) {
-    const { data: member } = await sb
-      .from("club_members")
-      .select("role, joined_at")
-      .eq("club_id", pub.id)
-      .eq("user_id", user.id)
-      .maybeSingle();
+    // Četri neatkarīgi vaicājumi vienā vilnī (agrāk pa vienam pēc kārtas).
+    const [{ data: member }, me, { data: clubRow }, { data: req }] = await Promise.all([
+      sb.from("club_members").select("role, joined_at").eq("club_id", pub.id).eq("user_id", user.id).maybeSingle(),
+      getMe(),
+      sb.from("clubs").select(CLUB_COLUMNS).eq("id", pub.id).maybeSingle(),
+      sb.from("club_join_requests").select("status").eq("club_id", pub.id).eq("user_id", user.id).maybeSingle(),
+    ]);
     isMember = Boolean(member);
     isAdmin = member?.role === "admin";
     joinedAt = member?.joined_at ?? null;
-    isGlobalAdmin = Boolean((await getMe())?.profile.is_global_admin);
-    const { data: clubRow } = await sb.from("clubs").select(CLUB_COLUMNS).eq("id", pub.id).maybeSingle();
+    isGlobalAdmin = Boolean(me?.profile.is_global_admin);
     if (clubRow) full = clubRow as Club;
-    if (!isMember) {
-      const { data: req } = await sb
-        .from("club_join_requests")
-        .select("status")
-        .eq("club_id", pub.id)
-        .eq("user_id", user.id)
-        .maybeSingle();
-      hasRequested = req?.status === "pending";
-    }
+    hasRequested = !isMember && req?.status === "pending";
   }
 
   return {
@@ -95,13 +97,27 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
 
 export const MAIN_CLUB_FALLBACK = "vaibo";
 
-// Galvenā grupa (Vaibo). Tajā ir vienīgais forums (punkts 29).
-export const getMainClubSlug = cache(async (): Promise<string> => {
-  const { sb } = await getSession();
-  const { data, error } = await sb.from("public_clubs").select("slug").eq("is_main", true).maybeSingle();
-  if (error) console.error("getMainClubSlug", error.message);
-  return (data?.slug as string | undefined) ?? MAIN_CLUB_FALLBACK;
-});
+const MAIN_SLUG_CACHE_S = 3600;
+
+// Galvenā grupa (Vaibo). Tajā ir vienīgais forums (punkts 29). Vajag katrā lietotnes lapā, tāpēc kešā uz stundu.
+const cachedMainClubSlug = unstable_cache(
+  async (): Promise<string> => {
+    const { data, error } = await createPublicClient().from("public_clubs").select("slug").eq("is_main", true).maybeSingle();
+    if (error) throw new Error(`getMainClubSlug: ${error.message}`); // kļūdu nekešo
+    return (data?.slug as string | undefined) ?? MAIN_CLUB_FALLBACK;
+  },
+  ["main-club-slug"],
+  { revalidate: MAIN_SLUG_CACHE_S },
+);
+
+export async function getMainClubSlug(): Promise<string> {
+  try {
+    return await cachedMainClubSlug();
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    return MAIN_CLUB_FALLBACK;
+  }
+}
 
 export const getChannels = cache(async (clubId: string): Promise<Channel[]> => {
   const { sb, user } = await getSession();

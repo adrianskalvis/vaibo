@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { getSession } from "@/lib/data/me";
+import { getAuthUser } from "@/lib/data/me";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { hasExif, sniffMime } from "@/lib/files/inspect";
@@ -39,7 +39,8 @@ const BAD_TYPE = "Bildes formāts neder. Apgriez un saglabā to vēlreiz.";
 export async function POST(request: NextRequest) {
   // Tikai no pašas lapas. Pārlūks sūta Origin katram POST.
   if (request.headers.get("origin") !== request.nextUrl.origin) return fail("Nepareizs pieprasījums. Pārlādē lapu un pamēģini vēlreiz.", 403);
-  const { user } = await getSession();
+  // Servisa atslēgas ceļš: lietotāju pārbauda Auth serveris (getAuthUser), ne tikai JWT paraksts (punkts 34).
+  const user = await getAuthUser();
   if (!user) return fail("Vispirms ienāc.", 401);
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_AVATAR_BYTES) return fail("Bilde ir lielāka par 2 MB. Izvēlies mazāku.", 413);

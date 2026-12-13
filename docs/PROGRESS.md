@@ -521,6 +521,36 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Nākamajam K ciklam: 9 datubāzes kļūdu teksti ("bloķēt" uz "aizliegt ienākt"), aizliegums cilvēkam, kas nav biedrs, lomu gājiens Compilo lapai.
 - Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 1 (14:40 līdz 15:50): punkts 34, ātrums (daļēji)
+- Mērīts produkcijas būvē (`npm run build`, `PORT=3100 npm start`). Jauni rīki: `npm run perf` (TTFB, HTML, FCP, LCP, JS), `scripts/lighthouse.sh` (390 un 1440 px, 3 reizes, mediāna), `VAIBO_PERF_LOG=1` žurnāls ar katru Supabase pieprasījumu.
+- Cēlonis: Supabase atbildes no Frankfurtes nāk 100 līdz 200 ms, un lapas tās gaidīja 6 līdz 8 kārtās pēc kārtas. Datubāze ātra, lēnākais lasīšanas vaicājums zem 15 ms.
+- Labots: `getClaims` (ES256) `/auth/v1/user` vietā proxy un lapās, `getClub` 2 kārtās, kanāli un biedri uzreiz pēc grupas id, uzdevums vienā vaicājumā, `createSignedUrls`, kešs uzlīmēm (5 min) un galvenajai grupai (1 h), `zod` ārā no pārlūka, Supabase pārlūka bibliotēka pēc lapas, kanāla saturs aiz `Suspense`, josla `NavProgress`, pēdējo 6 ziņu attēli `eager` un `fetchPriority`, `preconnect`, migrācija v33 ar 5 indeksiem (uzlikta Supabase).
+
+| Lapa | TTFB bija, ms | TTFB tagad, ms | LCP bija, ms | LCP tagad, ms | JS bija, KB | JS tagad, KB |
+|---|---|---|---|---|---|---|
+| `/` | 1116 | 317 | 1564 | 332 | 341 | 242 |
+| `/atklat` | 712 | 173 | 1052 | 480 | 431 | 401 |
+| `/g/vaibo/forums` | 1129 | 448 | 1040 | 860 | 425 | 396 |
+| `/g/vtdt-web/cats` | 1151 | 377 | 1456 | 1044 | 451 | 422 |
+| `/g/vtdt-web/pasakumi` | 929 | 406 | 908 | 400 | 425 | 396 |
+| `/g/vtdt-web/projekti` | 900 | 373 | 1068 | 672 | 425 | 396 |
+| `/balvas` | 490 | 170 | 876 | 500 | 431 | 402 |
+| `/vaibo-plus` | 882 | 411 | 1084 | 412 | 447 | 418 |
+| `/compilo` | 755 | 240 | 780 | 316 | 438 | 409 |
+| `/draugi` | 533 | 204 | 632 | 236 | 431 | 401 |
+| `/mani-pasakumi` | 406 | 119 | 412 | 224 | 430 | 401 |
+| `/u/css_cirka` | 845 | 570 | 996 | 520 | 438 | 409 |
+
+- Lighthouse tagad 390 / 1440 px: `/` 95/100, `/atklat` 90/99, forums 86/97, čats 79/98, pasākumi 86/99, balvas 83/99, Vaibo+ 87/99, Compilo 90/100. Pirms: čats 56/97, `/` 94/100. Lighthouse simulācija starp palaidieniem svārstās līdz 8 punktiem, tāpēc mediāna no 3.
+- Neizdevās: telefonā čats 79 (LCP ir demo attēls oriģinālajā izmērā no Supabase krātuves) un balvas 83 (teksts parādās pēc `loading.tsx` ar Vaibiņu). Čata LCP 1044 ms. Nākamajam ciklam: attēlu sīktēli augšupielādē (Supabase attēlu pārveide prasa Pro), `loading.tsx` noņemt ātrajām lapām (balvas 170 ms TTFB), tad mērīt vēlreiz.
+- Lēmums: `loading.tsx` kanāliem nelieto, jo tas aptver arī tēmas lapu, un neesoša tēma deva 200, ne 404 (`moderesana.spec.ts`). Kanāla saturs ir aiz `Suspense` lapā.
+- Lēmums: `getClaims` nozīmē, ka izrakstīta vai dzēsta lietotāja JWT strādā līdz derīguma beigām (1 h). RLS ceļos tā bija arī agrāk. Servisa atslēgas ceļi (avatars, failu reģistrācija) un Classroom lieto `getAuthUser()` ar Auth servera pārbaudi.
+- `drosibas-audits` 0 kritisku, 0 augstu, 2 vidēji, 4 zemi, visi izlaboti: Lighthouse atskaitēs bija sesijas sīkdatne (tagad `umask 077`, sīkdatni izņem, sesiju izraksta), servisa atslēgas ceļi uzticējās `claims.sub`, `PERF_USER` tikai demo lietotājs, faila tiesības, `catchUp` ar `gte`. Koda pārskats 3 kļūdas un 3 sīkas, izlabotas: joslas taimeris otram klikšķim, 404 statuss aiz `loading.tsx`, neizdevusies bibliotēkas ielāde tika atcerēta, tukšā čatā `catchUp` nestrādāja. Pašam atrasts: josla neparādījās nekad, jo React sakne ir `document` un `Link` jau izsauc `preventDefault`. Klausītājs tagad ir uz `window`.
+- `tekstu-redaktors`: "Ielādē lapu" der. Izlaboti 2 veci teksti "Ielādēju emoji" un "Ielādēju GIF" uz "Ielādē". `dizaina-qa` 0 obligātu, pieņemts 1 ieteikums: gaišajā režīmā josla ir `--accent-ink` (saule uz balta bija 1,6:1).
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 163 no 163, `npm run db:test` 221 tests bez kļūdām. Pilns `npm run test:e2e` 69 no 75, 3 krita un 3 netika palaisti: `atrums.spec.ts` (nebija `<main>` lapā `/atklat`), `failu-skatitajs.spec.ts` (tests skaitīja pogas pirms straumētā čata), `moderesana.spec.ts` (404 aiz `loading.tsx`). Pēc labojumiem šie 3 faili un `faili`, `zinas-izvelne` 11 no 11. `db:attack` netika palaists, RLS nav mainīts.
+- Dokumentācija: `IZMAINAS.md` 31. nodaļa, attēli 174 līdz 176, skripts `scripts/docs/perf-screens.ts`.
+- Adrianam nekas jauns nav jādara. Nākamais: punkts 34 vēlreiz (telefona Lighthouse čatam un balvām).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

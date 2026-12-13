@@ -15,6 +15,8 @@ export interface ContentParts {
   gifId: string | null;
   attachment?: Attachment;
   attachmentId: string | null;
+  // Pēdējās ziņas ir redzamas uzreiz (čats atveras apakšā), tāpēc to attēli lādējas bez "lazy" (punkts 34).
+  eager?: boolean;
 }
 
 // Ziņa tikai no 1 līdz 6 emoji tiek rādīta lielāka, kā Discord.
@@ -29,7 +31,7 @@ function isJumbo(body: string): boolean {
 }
 
 export function MessageContent({ parts, body, edited }: { parts: ContentParts; body: string | null; edited: boolean }) {
-  const { sticker, gif, gifId, attachment, attachmentId } = parts;
+  const { sticker, gif, gifId, attachment, attachmentId, eager } = parts;
   return (
     <>
       {body && <RichText text={body} className={cx(isJumbo(body) && "text-4xl leading-tight")} />}
@@ -38,9 +40,9 @@ export function MessageContent({ parts, body, edited }: { parts: ContentParts; b
         // eslint-disable-next-line @next/next/no-img-element
         <img src={sticker.image_path} alt={sticker.name} width={96} height={96} className="sticker-shadow mt-1 size-24" />
       )}
-      {gif && <GifImage gif={gif} />}
+      {gif && <GifImage gif={gif} eager={eager} />}
       {gifId && !gif && <p className="text-sm text-muted">GIF</p>}
-      {attachment && <AttachmentView attachment={attachment} />}
+      {attachment && <AttachmentView attachment={attachment} eager={eager} />}
       {attachmentId && !attachment && <p className="text-sm text-muted">Fails</p>}
     </>
   );

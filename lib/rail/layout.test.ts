@@ -5,13 +5,13 @@ import {
   move,
   newFolderId,
   normalize,
-  parseLayout,
   step,
   takeOut,
   ungroup,
   updateFolder,
   type RailLayout,
 } from "./layout";
+import { parseLayout } from "./schema";
 
 const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";

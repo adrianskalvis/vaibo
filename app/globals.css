@@ -216,3 +216,20 @@ h1, h2, h3, .font-display {
 .markdown-body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.9375rem; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--line); padding: 0.375rem 0.75rem; text-align: left; }
 .markdown-body th { background: var(--raised); font-weight: 600; }
+
+/* Pārejas josla (components/shell/NavProgress.tsx): ātri līdz 70%, tad lēni, kamēr lapa ielādējas. */
+.nav-progress {
+  width: 100%;
+  transform-origin: left;
+  animation: nav-progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+@keyframes nav-progress {
+  from { transform: scaleX(0.05); }
+  10% { transform: scaleX(0.7); }
+  to { transform: scaleX(0.95); }
+}
+/* Gaišajā režīmā saule uz balta ir 1,6:1, tāpēc josla ir tumšākajā grupas tonī (vismaz 3:1). */
+.light .nav-progress { background-color: var(--accent-ink); }
+@media (prefers-reduced-motion: reduce) {
+  .nav-progress { animation: none; transform: none; }
+}

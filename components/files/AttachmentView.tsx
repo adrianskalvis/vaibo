@@ -34,10 +34,12 @@ export function AttachmentView({
   attachment: a,
   compact = false,
   viewable = true,
+  eager = false,
 }: {
   attachment: Attachment;
   compact?: boolean;
   viewable?: boolean;
+  eager?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const live = useFreshUrl(a);
@@ -71,7 +73,8 @@ export function AttachmentView({
         alt={a.file_name}
         width={box.width}
         height={box.height}
-        loading="lazy"
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : "auto"}
         referrerPolicy="no-referrer"
         // Attēls lejā čatā sāk lādēties tikai pēc ritināšanas, kad saite jau var būt novecojusi. Pārparaksta vienreiz.
         onError={() => {

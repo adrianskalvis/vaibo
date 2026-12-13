@@ -67,8 +67,10 @@ async function getTopics(): Promise<Topic[]> {
 
 // Sākumlapa pēc DIZAINS.md B varianta. Visi saraksti un skaitļi nāk no datubāzes.
 export default async function Home() {
-  const [me, events, prizes, topics, clubs, stickers] = await Promise.all([
+  // Ienākušam lietotājam galamērķis "Uz grupām" tiek aprēķināts paralēli pārējiem datiem (punkts 34).
+  const [me, landing, events, prizes, topics, clubs, stickers] = await Promise.all([
     getMe(),
+    getSession().then(({ sb, user }) => (user ? landingPath(sb) : null)),
     getUpcomingPublicEvents(12),
     getPrizes(),
     getTopics(),
@@ -90,12 +92,7 @@ export default async function Home() {
     .slice(0, 3)
     .map((s, i) => ({ sticker_id: s.id, ...defaultPlacement(s, i) }));
   const holo = stickers.find((s) => s.rarity === "holo");
-  const primary = me
-    ? {
-        href: await landingPath((await getSession()).sb),
-        label: "Uz grupām",
-      }
-    : { href: "/ienakt", label: "Ienākt" };
+  const primary = me && landing ? { href: landing, label: "Uz grupām" } : { href: "/ienakt", label: "Ienākt" };
 
   return (
     <div className="bg-bg">

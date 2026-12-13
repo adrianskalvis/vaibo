@@ -1,15 +1,37 @@
 "use client";
-import { createBrowserClient } from "@supabase/ssr";
+import { useEffect, useState } from "react";
+import type { createBrowserClient } from "@supabase/ssr";
 
-let browserClient: ReturnType<typeof createBrowserClient> | null = null;
+export type BrowserClient = ReturnType<typeof createBrowserClient>;
+
+let pending: Promise<BrowserClient> | null = null;
 
 // Pārlūka klients: Realtime čatam un lasīšanai. Raksta tikai caur RLS vai rpc_*.
-export function getBrowserClient() {
-  if (!browserClient) {
-    browserClient = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    );
-  }
-  return browserClient;
+// Bibliotēka (~60 KB saspiesta) ielādējas tikai pēc pirmā pieprasījuma, ne ar lapas JS (punkts 34).
+export function loadBrowserClient(): Promise<BrowserClient> {
+  pending ??= import("@supabase/ssr")
+    .then(({ createBrowserClient: create }) => create(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!))
+    .catch((error: unknown) => {
+      // Neizdevusies ielāde (vājš tīkls, jauna versija serverī) netiek atcerēta: nākamais izsaukums mēģina vēlreiz.
+      pending = null;
+      throw error;
+    });
+  return pending;
+}
+
+// Klients komponentei: null, kamēr bibliotēka ielādējas.
+export function useBrowserClient(): BrowserClient | null {
+  const [client, setClient] = useState<BrowserClient | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadBrowserClient()
+      .then((sb) => {
+        if (live) setClient(sb);
+      })
+      .catch((error: unknown) => console.error("loadBrowserClient", error));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return client;
 }

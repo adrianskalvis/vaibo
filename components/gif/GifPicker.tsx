@@ -139,7 +139,7 @@ export function GifPicker({ onPick }: { onPick: (gif: Gif) => void }) {
           </p>
         ) : loading && gifs.length === 0 ? (
           <p className="p-4 text-sm text-muted" role="status">
-            Ielādēju GIF
+            Ielādē GIF
           </p>
         ) : status === "ready" && gifs.length === 0 ? (
           <p className="p-4 text-sm text-muted">Nekā neatradu. GIPHY saprot angliski, pamēģini &quot;cat&quot;.</p>

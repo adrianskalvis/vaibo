@@ -14,7 +14,7 @@ import { ATTACHMENT_COLUMNS, signAttachments, type Attachment } from "@/lib/file
 import { toggleEmojiReaction } from "@/lib/actions/reactions";
 import { DEFAULT_QUICK } from "@/lib/emoji";
 import { rememberEmoji, useRecentEmoji } from "@/lib/emoji/recent";
-import { getBrowserClient } from "@/lib/supabase/client";
+import { useBrowserClient } from "@/lib/supabase/client";
 import { deleteMessage, toggleReaction } from "@/lib/actions/chat";
 import { editMessage, forwardMessages, setPinned, toggleSaved } from "@/lib/actions/messages";
 import { copyText, messageLink, toggleSelection } from "@/lib/messages/menu";
@@ -29,6 +29,8 @@ interface ChatViewProps {
   clubSlug: string;
   clubPrivate: boolean;
   channelName: string;
+  // Servera laiks pirms ziņu ielādes. Tukšā kanālā no tā ielasa ziņas, kas atnāca, kamēr lapa ielādējās.
+  loadedAt: string;
   initialMessages: ChatMessage[];
   // Pārsūtīto ziņu oriģināli un piespraustās ziņas ārpus pēdējām 60.
   initialExtras: Record<string, ChatMessage>;
@@ -45,6 +47,10 @@ interface ChatViewProps {
   canWrite: boolean;
 }
 
+// Tik pēdējo ziņu attēli lādējas uzreiz: čats atveras apakšā, un tās ir pirmajā ekrānā (punkts 34).
+const EAGER_TAIL = 6;
+// Cik ziņu ielasa pēc abonēšanas, ja tās atnāca, kamēr lapa ielādējās.
+const CATCH_UP_LIMIT = 50;
 const GROUP_GAP_MS = 5 * 60 * 1000;
 const NEAR_BOTTOM_PX = 200;
 const NOTICE_MS = 3000;
@@ -56,7 +62,7 @@ const sameEmoji = (a: Pick<ChatEmojiReaction, "message_id" | "user_id" | "emoji"
   a.message_id === b.message_id && a.user_id === b.user_id && a.emoji === b.emoji;
 
 export function ChatView(props: ChatViewProps) {
-  const { channelId, clubId, clubSlug, clubPrivate, channelName, stickers, myStickerIds, me, canWrite } = props;
+  const { channelId, clubId, clubSlug, clubPrivate, channelName, stickers, myStickerIds, me, canWrite, loadedAt } = props;
   const [messages, setMessages] = useState(props.initialMessages);
   const [authors, setAuthors] = useState(props.initialAuthors);
   const [reactions, setReactions] = useState(props.initialReactions);
@@ -84,9 +90,11 @@ export function ChatView(props: ChatViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const authorsRef = useRef(authors);
   const messageIdsRef = useRef(new Set<string>());
+  const lastCreatedRef = useRef<string>(loadedAt);
   useEffect(() => {
     messageIdsRef.current = new Set(messages.map((m) => m.id));
-  }, [messages]);
+    lastCreatedRef.current = messages.at(-1)?.created_at ?? loadedAt;
+  }, [messages, loadedAt]);
   useEffect(() => {
     authorsRef.current = authors;
   }, [authors]);
@@ -113,9 +121,10 @@ export function ChatView(props: ChatViewProps) {
 
   useEffect(scrollToEnd, [scrollToEnd]);
 
-  // Realtime: jaunas ziņas, labojumi, reakcijas.
+  // Realtime: jaunas ziņas, labojumi, reakcijas. Klients ielādējas pēc lapas (lib/supabase/client.ts).
+  const sb = useBrowserClient();
   useEffect(() => {
-    const sb = getBrowserClient();
+    if (!sb) return;
     const ensureAuthor = async (authorId: string) => {
       if (authorsRef.current[authorId]) return;
       const { data } = await sb.from("profiles").select("username, avatar_url, plus_until").eq("id", authorId).maybeSingle();
@@ -154,17 +163,32 @@ export function ChatView(props: ChatViewProps) {
       void ensureGif(original.gif_id);
       void ensureAttachment(original.attachment_id);
     };
+    const addMessage = (msg: ChatMessage) => {
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      void ensureAuthor(msg.author_id);
+      void ensureGif(msg.gif_id);
+      void ensureAttachment(msg.attachment_id);
+      void ensureOriginal(msg.forwarded_from);
+      const list = listRef.current;
+      if (list && list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX) scrollToEnd();
+    };
+    // Ziņas, kas atnāca starp servera renderēšanu un abonēšanu: tās Realtime vairs neatsūtīs.
+    const catchUp = async () => {
+      // gte: ziņa ar tieši tādu pašu laiku netiek izlaista. Jau zināmās addMessage atmet pēc id.
+      const since = lastCreatedRef.current;
+      const { data } = await sb
+        .from("messages")
+        .select(MESSAGE_COLUMNS)
+        .eq("channel_id", channelId)
+        .gte("created_at", since)
+        .order("created_at")
+        .limit(CATCH_UP_LIMIT);
+      for (const row of (data ?? []) as ChatMessage[]) addMessage(row);
+    };
     const channel = sb
       .channel(`chat:${channelId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `channel_id=eq.${channelId}` }, (payload: { new: unknown; old: unknown }) => {
-        const msg = payload.new as ChatMessage;
-        setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
-        void ensureAuthor(msg.author_id);
-        void ensureGif(msg.gif_id);
-        void ensureAttachment(msg.attachment_id);
-        void ensureOriginal(msg.forwarded_from);
-        const list = listRef.current;
-        if (list && list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX) scrollToEnd();
+        addMessage(payload.new as ChatMessage);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `channel_id=eq.${channelId}` }, (payload: { new: unknown; old: unknown }) => {
         const msg = payload.new as ChatMessage;
@@ -193,11 +217,13 @@ export function ChatView(props: ChatViewProps) {
         const id = (payload.old as Partial<ChatEmojiReaction>).id;
         if (id) setEmojiReactions((prev) => prev.filter((x) => x.id !== id));
       })
-      .subscribe();
+      .subscribe((status: string) => {
+        if (status === "SUBSCRIBED") void catchUp();
+      });
     return () => {
       sb.removeChannel(channel);
     };
-  }, [channelId, scrollToEnd]);
+  }, [sb, channelId, scrollToEnd]);
 
   const onReact = (messageId: string, stickerId: string) => {
     if (!me) return;
@@ -395,7 +421,7 @@ export function ChatView(props: ChatViewProps) {
                     <MessageRow
                       message={m}
                       author={authors[m.author_id]}
-                      content={partsOf(m)}
+                      content={i >= messages.length - EAGER_TAIL ? { ...partsOf(m), eager: true } : partsOf(m)}
                       forwarded={m.forwarded_from ? forwardedOf(m) : undefined}
                       replied={replied}
                       repliedAuthor={replied ? authors[replied.author_id] : undefined}

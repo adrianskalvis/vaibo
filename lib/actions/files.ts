@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { getSession } from "@/lib/data/me";
+import { getSession, getAuthUser } from "@/lib/data/me";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { signAttachments, type Attachment } from "@/lib/files/attachment";
@@ -55,7 +55,8 @@ async function rejectUpload(path: string, error: string): Promise<ActionResult<A
 export async function registerAttachment(input: z.input<typeof registerSchema>): Promise<ActionResult<Attachment>> {
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Nepareizi dati." };
-  const { sb, user } = await getSession();
+  // Servisa atslēgas ceļš: lietotāju pārbauda Auth serveris (getAuthUser), ne tikai JWT paraksts (punkts 34).
+  const [{ sb }, user] = await Promise.all([getSession(), getAuthUser()]);
   if (!user) return { ok: false, error: "Vispirms ienāc." };
   const where = parseAttachmentPath(parsed.data.path);
   if (!where || where.userId !== user.id) return { ok: false, error: "Nepareizi dati." };

@@ -5,16 +5,24 @@ import { MembersBar } from "@/components/club/MembersBar";
 import { ProfileClubScope } from "@/components/profile/ProfileCardProvider";
 import { JoinButton } from "@/components/club/JoinButton";
 import { BodyAccent } from "@/components/club/BodyAccent";
-import { getChannels, getClub, getMembers } from "@/lib/data/clubs";
+import { getChannels, getClub, getClubBase, getMembers } from "@/lib/data/clubs";
 import { getMe } from "@/lib/data/me";
 import { getForumHref } from "@/lib/data/forum";
 
 // Grupa: kanālu josla, saturs, biedru josla. Grupas krāsa iekrāso aktīvās vietas.
 export default async function ClubLayout({ children, params }: LayoutProps<"/g/[slug]">) {
   const { slug } = await params;
-  const club = await getClub(slug);
+  const base = await getClubBase(slug);
+  if (!base) notFound();
+  // Kanāli, biedri un tiesības vienā vilnī: visiem vajag tikai grupas id.
+  const [club, channels, members, me, forumHref] = await Promise.all([
+    getClub(slug),
+    getChannels(base.id),
+    getMembers(base.id),
+    getMe(),
+    getForumHref(base),
+  ]);
   if (!club) notFound();
-  const [channels, members, me, forumHref] = await Promise.all([getChannels(club.id), getMembers(club.id), getMe(), getForumHref(club)]);
 
   return (
     <ProfileClubScope clubId={club.id}>

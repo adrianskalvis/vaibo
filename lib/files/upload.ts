@@ -1,7 +1,7 @@
 "use client";
 // Augšupielāde pārlūkā (BACKLOG punkts 5): pārbauda izmēru un tipu, attēlus pārkodē bez EXIF,
 // augšupielādē tieši Supabase Storage un tad lūdz serveri failu pārbaudīt un ierakstīt.
-import { getBrowserClient } from "@/lib/supabase/client";
+import { loadBrowserClient } from "@/lib/supabase/client";
 import { newAttachmentPath, registerAttachment } from "@/lib/actions/files";
 import type { Attachment } from "@/lib/files/attachment";
 import {
@@ -113,7 +113,7 @@ export async function uploadAttachment(file: File, clubId: string): Promise<Uplo
   if (!pathRes.ok || !pathRes.data) return { ok: false, error: pathRes.error ?? "Fails neaugšupielādējās. Pamēģini vēlreiz." };
   const path = pathRes.data.path;
 
-  const { error } = await getBrowserClient()
+  const { error } = await (await loadBrowserClient())
     .storage.from(ATTACHMENT_BUCKET)
     .upload(path, prepared.blob, { contentType: prepared.mime, upsert: false, cacheControl: "3600" });
   if (error) {

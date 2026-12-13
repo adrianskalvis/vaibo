@@ -23,16 +23,14 @@ export async function signAttachments(
   sb: SupabaseClient,
   rows: ReadonlyArray<Omit<Attachment, "url">>,
 ): Promise<Record<string, Attachment>> {
-  const entries = await Promise.all(
-    rows.map(async (row) => {
-      const { data, error } = await sb.storage
-        .from(ATTACHMENT_BUCKET)
-        .createSignedUrl(row.path, SIGNED_TTL_S);
-      if (error) console.error("signAttachments", error.message);
-      return [row.id, { ...row, url: data?.signedUrl ?? null }] as const;
-    }),
-  );
-  return Object.fromEntries(entries);
+  if (!rows.length) return {};
+  // Viens Storage pieprasījums visām saitēm (agrāk viens pieprasījums katram failam).
+  const { data, error } = await sb.storage
+    .from(ATTACHMENT_BUCKET)
+    .createSignedUrls(rows.map((row) => row.path), SIGNED_TTL_S);
+  if (error) console.error("signAttachments", error.message);
+  const urlByPath = new Map((data ?? []).filter((d) => !d.error && d.path).map((d) => [d.path as string, d.signedUrl]));
+  return Object.fromEntries(rows.map((row) => [row.id, { ...row, url: urlByPath.get(row.path) ?? null }]));
 }
 
 export async function attachmentsById(

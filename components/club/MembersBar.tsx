@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChalkboardTeacher, Crown } from "@phosphor-icons/react";
 import { Avatar } from "@/components/ui/Avatar";
 import { UserLink } from "@/components/profile/UserLink";
-import { getBrowserClient } from "@/lib/supabase/client";
+import { useBrowserClient } from "@/lib/supabase/client";
 import { cx } from "@/lib/cx";
 
 export interface MemberItem {
@@ -21,9 +21,9 @@ export interface MemberItem {
 export function MembersBar({ clubId, members, meId, isClass = false }: { clubId: string; members: MemberItem[]; meId: string | null; isClass?: boolean }) {
   const [online, setOnline] = useState<Set<string>>(new Set());
 
+  const sb = useBrowserClient();
   useEffect(() => {
-    if (!meId) return;
-    const sb = getBrowserClient();
+    if (!meId || !sb) return;
     const channel = sb.channel(`presence:club:${clubId}`, { config: { presence: { key: meId } } });
     channel
       .on("presence", { event: "sync" }, () => setOnline(new Set(Object.keys(channel.presenceState()))))
@@ -33,7 +33,7 @@ export function MembersBar({ clubId, members, meId, isClass = false }: { clubId:
     return () => {
       sb.removeChannel(channel);
     };
-  }, [clubId, meId]);
+  }, [sb, clubId, meId]);
 
   const groups = useMemo(() => {
     const captains = members.filter((m) => m.role === "admin");
