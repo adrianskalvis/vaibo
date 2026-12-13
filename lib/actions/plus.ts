@@ -16,10 +16,21 @@ const checkoutSchema = z.discriminatedUnion("kind", [
 export async function startCheckout(input: z.input<typeof checkoutSchema>): Promise<ActionResult<{ url: string }>> {
   const parsed = checkoutSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Nepareiza izvēle." };
-  const { user } = await getSession();
+  const { sb, user } = await getSession();
   if (!user) return { ok: false, error: "Vispirms ienāc." };
   const stripe = getStripe();
   if (!stripe) return { ok: false, error: "Maksājumi vēl nav ieslēgti." };
+  // K cikls 10: otrs abonements, kamēr pirmais darbojas, nozīmētu dubultu maksu, un record_payment (v37)
+  // agrāka perioda rēķinu neņem vērā. Poga to slēpj, serveris to aizliedz.
+  if (parsed.data.kind === "plus") {
+    const { data: sub } = await sb
+      .from("subscriptions")
+      .select("status, current_period_end")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const running = sub?.status === "active" && sub.current_period_end && new Date(sub.current_period_end as string) > new Date();
+    if (running) return { ok: false, error: "Tev Vaibo+ jau ir ieslēgts. Abonementu pārvaldi ar pogu \"Pārvaldīt abonementu\"." };
+  }
 
   const site = serverEnv.siteUrl;
   const base = { ...CHECKOUT_LOOK, client_reference_id: user.id, cancel_url: `${site}/vaibo-plus#plans` };

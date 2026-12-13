@@ -1291,3 +1291,15 @@ Otrā daļa ir datubāzes migrācija v35 (`20261213190000_v35_payment_customer_c
 **Attēli.**
 - 206. un 207. attēls. ER shēma telefonā un datorā (`atteli/206-compilo-sql-shema-390.png`, `atteli/207-compilo-sql-shema-1440.png`).
 - 208. un 209. attēls. Vēsture un pogas "Eksportēt .sql" un "Importēt .sql" (`atteli/208-compilo-sql-vesture-390.png`, `atteli/209-compilo-sql-vesture-1440.png`).
+
+## 40. Kļūdu un drošības cikls: Compilo SQL un C, vecs Stripe rēķins
+
+**Ko tas dod lietotājam.** Lietotājs nevar ar sava koda palīdzību kaitēt Vaibo lapai vai citiem. Ja tabulas, kolonnas vai funkcijas nosaukumā ir HTML vai skripts, Compilo to rāda kā parastu tekstu sarakstā, ER shēmā, rezultātu tabulā un vēsturē. SQL datubāze pārlūkā nevar palaist programmas un lasīt datora failus. C programma nevar atvērt failus. Vaibo+ abonements vairs nevar "atiet atpakaļ", ja Stripe vēlu atkārtoti atsūta vecu rēķinu.
+
+**Kā tas uzbūvēts.** Migrācija v37 (`supabase/migrations/20261213203000_v37_payment_replay_core.sql`) maina funkciju `record_payment`. Ja tas pats Stripe maksājums atnāk otrreiz, funkcija neko nemaina. Ja rēķina perioda beigas ir agrākas par jau saglabātajām, maksājums tiek ierakstīts tabulā `payments`, bet abonementa klients, abonementa ID, statuss un `plus_until` paliek kā bija. Abonementa rinda tiek bloķēta ar `FOR UPDATE`, lai divi vienlaicīgi webhook neiejauktos viens otrā. Funkcijas parakstu nemainīja, tāpēc `lib/stripe-sync.ts` strādā kā iepriekš. Compilo kods nav mainīts, jo jaunie testi kļūdas neatrada.
+
+**Kuru prasību tas izpilda.** BACKLOG sadaļa K: ļauni ievaddati, smilškaste un maksājumu drošība. Klienta kartītes TL-E0EBB431 prasība par maksas abonementu. Atvērtais audita punkts no 37. nodaļas par vecu rēķinu.
+
+**Kādi testi to pārbauda.** Jaunais `e2e/compilo-launi.spec.ts` (4 testi): HTML un emoji tabulu, kolonnu un funkciju nosaukumos un vērtībās parādās kā teksts un `window.__xss` netiek iestatīts; `COPY FROM PROGRAM`, `pg_read_file` un `create extension dblink` neko neatklāj, un neizdevusies palaišana neko nesaglabā; JavaScript ar viltotu `sql` ziņu nemaina SQL datubāzi; C programmai `fopen("/etc/passwd")` atgriež `NULL`, un HTML izvadē ir teksts. DB tests 231 pārbauda, ka vecs rēķins pēc jaunāka nemaina klientu, abonementu, statusu un `plus_until`, bet jaunāks rēķins pēc tam pagarina. DB tests 232 pārbauda, ka tas pats Stripe ID otrreiz neko nemaina.
+
+**Attēli.** Saskarne nav mainīta, jaunu attēlu nav.

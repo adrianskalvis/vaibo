@@ -5055,3 +5055,44 @@ select (select state from r230 where label = 'a_sql') = '1'
    and (select state from r230 where label = 'b_ruby') like '%23514%'
    and (select state from r230 where label = 'c_cpp') = '1' as language_check_ok;
 rollback;
+
+\echo '231. v37 record_payment: vecs rēķins pēc jaunāka ierakstās maksājumos, bet plus_until, klients, abonements un statuss paliek; jaunāks pagarina'
+begin;
+insert into profiles (id, username) values ('37000000-0000-0000-0000-000000000001', 'v37_buyer');
+create temp table r231 (label text, customer text, sub text, status text, period_end timestamptz, plus_until timestamptz, payments bigint);
+create function pg_temp.v37_snap(p_label text) returns void language sql as $$
+  insert into r231
+  select p_label, s.stripe_customer_id, s.stripe_subscription_id, s.status, s.current_period_end,
+         (select plus_until from profiles where id = '37000000-0000-0000-0000-000000000001'),
+         (select count(*) from payments where user_id = '37000000-0000-0000-0000-000000000001')
+  from subscriptions s where s.user_id = '37000000-0000-0000-0000-000000000001'
+$$;
+select record_payment('37000000-0000-0000-0000-000000000001', 'in_v37_old', 399, 'cus_v37_OLD', 'sub_v37_old', '2030-01-01');
+select record_payment('37000000-0000-0000-0000-000000000001', 'in_v37_new', 399, 'cus_v37_NEW', 'sub_v37_new', '2030-03-01');
+update subscriptions set status = 'past_due' where user_id = '37000000-0000-0000-0000-000000000001';
+select pg_temp.v37_snap('a_after_new');
+select record_payment('37000000-0000-0000-0000-000000000001', 'in_v37_replay', 399, 'cus_v37_OLD', 'sub_v37_old', '2030-02-01');
+select pg_temp.v37_snap('b_old_replay');
+select record_payment('37000000-0000-0000-0000-000000000001', 'in_v37_next', 399, null, 'sub_v37_new', '2030-04-01');
+select pg_temp.v37_snap('c_newer');
+select string_agg(label || '=' || customer || '/' || sub || '/' || status || '/' || period_end::date || '/' || plus_until::date || '/' || payments, ' | ' order by label) as states from r231;
+select (select row(customer, sub, status, period_end, plus_until) from r231 where label = 'a_after_new')
+         = (select row(customer, sub, status, period_end, plus_until) from r231 where label = 'b_old_replay') as old_replay_unchanged_ok,
+       (select payments from r231 where label = 'b_old_replay') = 3 as old_replay_payment_logged_ok,
+       (select row(customer, sub, status, period_end, plus_until) from r231 where label = 'c_newer')
+         = row('cus_v37_NEW'::text, 'sub_v37_new'::text, 'active'::text, '2030-04-01'::timestamptz, '2030-04-01'::timestamptz) as newer_extends_ok;
+rollback;
+
+\echo '232. v37 record_payment: tas pats stripe_id ar citu klientu un vēlāku periodu neko nemaina (idempotents)'
+begin;
+insert into profiles (id, username) values ('37000000-0000-0000-0000-000000000002', 'v37_dup');
+select record_payment('37000000-0000-0000-0000-000000000002', 'in_v37_dup', 399, 'cus_v37_A', 'sub_v37_dup', '2030-01-01');
+create temp table r232 as
+  select s.stripe_customer_id, s.current_period_end, p.plus_until
+  from subscriptions s join profiles p on p.id = s.user_id where s.user_id = '37000000-0000-0000-0000-000000000002';
+select record_payment('37000000-0000-0000-0000-000000000002', 'in_v37_dup', 399, 'cus_v37_B', 'sub_v37_dup', '2031-01-01');
+select (select row(s.stripe_customer_id, s.current_period_end, p.plus_until)
+          from subscriptions s join profiles p on p.id = s.user_id where s.user_id = '37000000-0000-0000-0000-000000000002')
+         = (select row(stripe_customer_id, current_period_end, plus_until) from r232)
+   and (select count(*) from payments where stripe_id = 'in_v37_dup') = 1 as duplicate_stripe_id_noop_ok;
+rollback;

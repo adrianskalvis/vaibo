@@ -249,11 +249,24 @@ create or replace function record_payment(
   p_user uuid, p_stripe_payment text, p_amount integer,
   p_customer text, p_subscription text, p_period_end timestamptz
 ) returns void
-language plpgsql as $$
+language plpgsql set search_path = public, pg_temp as $$
+declare
+  v_period_end timestamptz;
 begin
   insert into payments (user_id, stripe_id, amount_cents, status)
   values (p_user, p_stripe_payment, p_amount, 'paid')
-  on conflict (stripe_id) do nothing;          -- dubults webhook neko nemaina
+  on conflict (stripe_id) do nothing;
+  if not found then
+    return;                                     -- v37: dubults webhook neko nemaina
+  end if;
+
+  -- v37: vecs rēķins (agrāks periods) ieraksta maksājumu, bet abonementu neatgriež.
+  select s.current_period_end into v_period_end
+    from subscriptions s where s.user_id = p_user
+     for update;
+  if v_period_end is not null and p_period_end < v_period_end then
+    return;
+  end if;
 
   insert into subscriptions (user_id, stripe_customer_id, stripe_subscription_id, status, current_period_end)
   values (p_user,

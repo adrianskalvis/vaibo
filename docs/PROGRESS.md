@@ -677,6 +677,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 39. nodaļa, attēli 206 līdz 209 (`npx tsx scripts/docs/compilo-sql-screens.ts`).
 - Adrianam nekas jauns nav jādara.
 
+#### Nakts 4, cikls 10 (20:08 līdz 20:35): K cikls, Compilo SQL un C, vecs Stripe rēķins
+- Jauns `e2e/compilo-launi.spec.ts`, 4 testi. HTML un emoji SQL tabulu, kolonnu un funkciju nosaukumos ir teksts sarakstā, ER shēmā, rezultātos un vēsturē. `COPY FROM PROGRAM`, `pg_read_file` un `dblink` neko neatklāj. Viltota `sql` ziņa no JavaScript nemaina IndexedDB datubāzi (pārbaudīts pēc pārlādes). C `fopen` dod `NULL`. Kļūdu Compilo kodā nav.
+- Atrasts: `COPY FROM PROGRAM` PGlite iestrēgst līdz 10 s limitam, palaišana netiek saglabāta. Atstāts (zems).
+- Migrācija v37 (`db-sargs`, uzlikta mākonī): `record_payment` ar to pašu Stripe ID neko nemaina. Rēķins ar agrākām perioda beigām ieraksta maksājumu, bet klients, abonements, statuss un `plus_until` paliek. DB testi 231 un 232.
+- `drosibas-audits` 1 augsts: jauns abonements ar agrākām perioda beigām tiktu ignorēts. Izlabots ar `startCheckout`: serveris aizliedz otru abonementu, kamēr pirmais darbojas (agrāk to slēpa tikai poga, un bija iespējama dubulta maksa). Ar vienu mēneša cenu cita ceļa uz agrāku periodu nav.
+- Lēmums: vienādas perioda beigas ar jaunu rēķinu atkal uzliek `active`. Tā ir pareiza uzvedība, kad samaksā `past_due` rēķinu. Atstāti zemi: divi vienlaicīgi pirmie rēķini (abonementa ID no pēdējā), NULL periods (`stripe-sync.ts` to jau aptur).
+- Testu labojumi pēc audita: pārlāde pēc viltotās ziņas, `COPY` jārāda "Apturēts" vai "Kļūda", skriptu pārbaude pēc `textContent`.
+- `npm audit` 0, atslēgu paraugi git vēsturē 0, repozitorijā tikai `.env.example`.
+- Pārbaudes: `npm run build` bez kļūdām, `tsc` 0, `npm run db:test` 0 krītošu, `npm run lint` 0, pilns `npm run test:e2e` 89 no 89 (15,3 min), pēc labojumiem `compilo-launi`, `stripe-pirkums`, `flow` 6 no 6.
+- Dokumentācija: `IZMAINAS.md` 40. nodaļa. Saskarne nav mainīta, tāpēc `dizaina-qa` un attēlu nav. Jauns kļūdas teksts `startCheckout` (redzams tikai, apejot pogu).
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).
