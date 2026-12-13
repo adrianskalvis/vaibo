@@ -147,7 +147,7 @@ interface Visit {
 }
 
 function visits(): Visit[] {
-  const pages: Visit[] = ["/", "/atklat", "/ienakt", "/balvas", "/mani-pasakumi", "/vaibo-plus", "/admin", "/jauna-grupa", `/u/${NAMES.captain}`].map(
+  const pages: Visit[] = ["/", "/atklat", "/ienakt", "/balvas", "/mani-pasakumi", "/vaibo-plus", "/compilo", "/admin", "/jauna-grupa", `/u/${NAMES.captain}`].map(
     (path) => ({ path }),
   );
   for (const key of ["public", "private", "own"] as const) {
@@ -256,6 +256,12 @@ async function checkNewFeatures(page: Page, role: Role, v: Visit, label: string)
   // Profila bildi maina tikai profila īpašnieks.
   if (v.path === `/u/${NAMES.captain}`) {
     await expect.soft(page.getByRole("button", { name: "Mainīt profila bildi" }), `${label}: profila bildes poga`).toHaveCount(role === "captain" ? 1 : 0);
+  }
+  // Compilo: viesis palaiž kodu, saglabā tikai ienācis lietotājs (punkts 31).
+  if (v.path === "/compilo") {
+    await expect.soft(page.getByRole("button", { name: "Palaist" }), `${label}: "Palaist"`).toHaveCount(1);
+    await expect.soft(page.getByRole("button", { name: "Saglabāt" }), `${label}: "Saglabāt"`).toHaveCount(role === "guest" ? 0 : 1);
+    await expect.soft(page.getByRole("link", { name: "Ienāc, lai saglabātu" }), `${label}: ienākšanas saite`).toHaveCount(role === "guest" ? 1 : 0);
   }
   // Grupu secību kārto tikai ienācis lietotājs (rail_layouts ir lietotāja rinda).
   if (v.path === "/atklat") {

@@ -580,6 +580,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - `dizaina-qa` 0 obligātu no šīm izmaiņām. Atrasta vecāka kļūda: balvu kartītē poga "Paņemt balvu" ir tajā pašā krāsā kā kartīte un izskatās pēc teksta (`RedeemButton.tsx`). Labot nākamajā K ciklā ar variantu `onRaised`. Vietturis telefonā nogriezts, to noteica Adrians, nemainīts.
 - Adrianam nekas jauns nav jādara. Nākamais: cikls 3 ir K (sākt ar balvu pogu, 9 datubāzes kļūdu teksti). Punkts 34 paliek atvērts čatam telefonā.
 
+#### Nakts 4, cikls 3 (16:52 līdz 17:45): K cikls
+- Balvu poga: "Paņemt balvu" bija tajā pašā krāsā kā kartīte. Jauns `Button` variants `onColor` (balts, #0e1020, 18,9:1). Neaktīvā poga abos režīmos tumša #2a2e55 ar slēdzeni (gaišajā režīmā bija 1,22:1 pret aktīvo).
+- Migrācija v34 (uzlikta Supabase, `db-sargs`): 9 teksti "bloķēt" uz "aizliegt ienākt", klasē "skolotājs", aizliegtajam "Šajā grupā tev ir aizliegts ienākt.", tiesības pirms "Grupa nav atrasta.", `rpc_club_ban(p_club, p_user)` cilvēkam, kas nav biedrs (izdzēš pieteikumu, 30 minūtē), "Sevi izņemt nevar.", `moderate_report` teksti ar punktu un "Nezināma darbība.". DB testi 222 līdz 228, mainīti 104, 119, 166, 194, 215 līdz 219.
+- Saskarne: pieteikumu rindā "Aizliegt ienākt" ar apstiprinājuma logu (`MemberManager.tsx`, `banApplicant`).
+- Lomu gājiens tagad ietver `/compilo` 390 un 1440 px. Jauns tests ļaunam Compilo koda gabala nosaukumam (HTML, emoji, 81 zīme).
+- `drosibas-audits` 0 kritisku, 0 augstu, 4 zemi: 3 izlaboti (klases atklāšana svešiniekam, "izņēmis" pieteicējam, aizliegums bez apstiprinājuma), atstāts "Lietotājs nav atrasts." (uuid nevar uzminēt). `tekstu-redaktors` 1 poga un 4 SQL teksti izlaboti. `dizaina-qa` 1 obligāts (gaišā režīma neaktīvā poga) izlabots, pieņemts ieteikums par slēdzeni. Atlikti ieteikumi: tumša poga uz saules kartītes (balta 1,51:1 pret kartīti), XP zīmes rādiuss.
+- Neizdevās pirmajā reizē: ekrānuzņēmumu skripta `cleanupTestUsers` skrēja vienlaikus ar `db:attack` un izdzēsa tā fikstūras (4 Storage uzbrukumi "fikstūras objekts nav atrasts"). Atsevišķi palaists `db:attack` 2 reizes 480 no 480. Pašu palaists `npm run dev` bez `CLASSROOM_MOCK=1`, Playwright to izmantoja, un krita `klase.spec.ts`. Pēc servera apturēšanas 10 no 10.
+- `npm audit` 0, atslēgu paraugi git vēsturē 0, repozitorijā tikai `.env.example`.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 163 no 163, `npm run db:test` 228 testi bez kļūdām, `npm run db:attack` 480 no 480, pilns `npm run test:e2e` 77 no 77 (13,8 min).
+- Dokumentācija: `IZMAINAS.md` 33. nodaļa, attēli 181 līdz 185, skripts `scripts/docs/k3-screens.ts`.
+- Adrianam nekas jauns nav jādara. Nākamais: punkts 34 (čats telefonā zem 85) vai 21 (Stripe, gaida atslēgu).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sheet } from "@/components/ui/Sheet";
+import { Lock } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
 import { redeemPrize } from "@/lib/actions/prizes";
 
@@ -37,7 +38,15 @@ export function RedeemButton({ prizeId, title, cost, myXp, soldOut, plusOnly, is
 
   return (
     <>
-      <Button size="sm" variant={disabled ? "secondary" : "primary"} disabled={disabled} onClick={() => setOpen(true)}>
+      {/* Uz krāsainas kartītes neaktīvā poga abos režīmos ir tumša: gaišajā režīmā bg-raised bija gandrīz balta kā aktīvā (1,22:1). */}
+      <Button
+        size="sm"
+        variant={disabled ? "secondary" : "onColor"}
+        className="disabled:bg-[#2a2e55]! disabled:text-[#a9afcf]!"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        {disabled && <Lock weight="fill" size={16} aria-hidden />}
         {label}
       </Button>
       <Sheet open={open} onClose={() => setOpen(false)} title={title}>

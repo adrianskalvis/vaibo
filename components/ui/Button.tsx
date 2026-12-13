@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerSoft" | "onRaised";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerSoft" | "onRaised" | "onColor";
 type Size = "sm" | "md" | "lg" | "xl";
 
 const base =
@@ -19,6 +19,8 @@ const variants: Record<Variant, string> = {
   dangerSoft: "bg-surface text-[var(--kirsis-ink)] hover:bg-line",
   // Sekundāra poga rindā, kuras fons jau ir bg-raised (grupas iestatījumu biedru saraksts).
   onRaised: "bg-surface text-text hover:bg-line",
+  // Galvenā poga uz krāsainas kartītes (bg-accent): balta kā XP zīme, citādi poga saplūst ar kartīti.
+  onColor: "bg-white text-[#0e1020] hover:brightness-95",
 };
 
 const sizes: Record<Size, string> = {

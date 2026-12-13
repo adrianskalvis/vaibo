@@ -68,6 +68,18 @@ export async function unbanMember(input: z.input<typeof unbanSchema>): Promise<A
   return { ok: true };
 }
 
+// Aizliegums cilvēkam, kas nav biedrs, piemēram, pēc pieteikuma (rpc_club_ban, v34). Pieteikumu datubāze izdzēš.
+export async function banApplicant(input: z.input<typeof unbanSchema>): Promise<ActionResult> {
+  const parsed = unbanSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Nepareizi dati." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { error } = await sb.rpc("rpc_club_ban", { p_club: parsed.data.clubId, p_user: parsed.data.userId });
+  if (error) return { ok: false, error: dbError("banApplicant", error.message) };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 // Jauns ielūguma kods. Vecais pārstāj derēt (rpc_rotate_club_invite, migrācija v30).
 export async function rotateInvite(clubId: string): Promise<ActionResult<{ code: string }>> {
   if (!z.uuid().safeParse(clubId).success) return { ok: false, error: "Nepareiza grupa." };

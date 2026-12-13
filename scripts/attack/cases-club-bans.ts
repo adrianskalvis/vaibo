@@ -1,6 +1,7 @@
 // Grupas bloķēšana (v32). Bloķēts uzbrucējs mēģina atgriezties grupā pa visiem ceļiem, atbloķēt sevi un lasīt sarakstu.
+// v34: rpc_club_ban (aizliegums ne-biedram) svešā grupā, neesošā grupā, pret dibinātāju un bez konta.
 // Grupas ar PREFIX slug dzēš cleanupFixture, club_bans un pieteikumi iet līdzi grupām (on delete cascade).
-import { callBlocked, readBlocked, writeBlocked, type Attempt } from "./check";
+import { callBlocked, errorText, readBlocked, writeBlocked, type Attempt } from "./check";
 import { one, PREFIX, type Fixture } from "./fixtures";
 
 const MEMBER_STATE = "select role from club_members where club_id = $1 and user_id = $2";
@@ -88,6 +89,35 @@ function banListAttempts(f: Fixture, x: BanFixture): Attempt[] {
   ];
 }
 
+// Ne-kapteinis neesošai grupai saņem to pašu tiesību kļūdu kā svešai grupai (v34): kļūda neatklāj, vai grupa ir.
+const BAN_DENIED = "Aizliegt ienākt var tikai";
+const MISSING_CLUB_ID = "00000000-0000-4000-8000-000000000034";
+
+function clubBanAttempts34(f: Fixture, x: BanFixture): Attempt[] {
+  const a = f.attacker;
+  return [
+    attempt(f, "rpc_club_ban in foreign club", BAN_STATE, [x.publicClub, f.victimId], () =>
+      a.rpc("rpc_club_ban", { p_club: x.publicClub, p_user: f.victimId }),
+    ),
+    attempt(f, "co-captain rpc_club_ban club founder", BAN_STATE, [x.founderClub, f.victimId], () =>
+      a.rpc("rpc_club_ban", { p_club: x.founderClub, p_user: f.victimId }),
+    ),
+    attempt(f, "anon rpc_club_ban", BAN_STATE, [x.publicClub, f.attackerId], () =>
+      f.anon.rpc("rpc_club_ban", { p_club: x.publicClub, p_user: f.attackerId }),
+    ),
+    {
+      group: "bans",
+      name: "rpc_club_ban missing club gives permission error",
+      expected: `error "${BAN_DENIED}"`,
+      run: async () => {
+        const { error } = await a.rpc("rpc_club_ban", { p_club: MISSING_CLUB_ID, p_user: f.victimId });
+        const got = error ? errorText(error) : "no error";
+        return { refused: got.includes(BAN_DENIED), got };
+      },
+    },
+  ];
+}
+
 // Iekšējām funkcijām ar p_user nav EXECUTE pārlūkam: vajag kļūdu, ne tikai nemainītu stāvokli.
 function internalAttempts(f: Fixture, x: BanFixture): Attempt[] {
   const a = f.attacker;
@@ -97,6 +127,7 @@ function internalAttempts(f: Fixture, x: BanFixture): Attempt[] {
     ["vaibo_club_bans", { p_user: f.victimId, p_club: x.privateClub }],
     ["vaibo_club_invite", { p_user: f.victimId, p_club: x.privateClub }],
     ["vaibo_remove_club_member", { p_user: me, p_club: x.founderClub, p_target: f.victimId, p_ban: true }],
+    ["vaibo_club_ban", { p_user: f.victimId, p_club: x.privateClub, p_target: me }],
   ];
   return calls.map(([fn, args]) => ({
     group: "bans",
@@ -111,5 +142,5 @@ function internalAttempts(f: Fixture, x: BanFixture): Attempt[] {
 
 export async function clubBanAttempts(f: Fixture): Promise<Attempt[]> {
   const x = await createBanFixture(f);
-  return [...rejoinAttempts(f, x), ...banListAttempts(f, x), ...internalAttempts(f, x)];
+  return [...rejoinAttempts(f, x), ...banListAttempts(f, x), ...clubBanAttempts34(f, x), ...internalAttempts(f, x)];
 }

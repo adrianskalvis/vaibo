@@ -9,7 +9,7 @@ import { cleanupTestUsers } from "../scripts/test-cleanup";
 test.describe.configure({ mode: "serial" });
 
 const RUN = Date.now().toString(36);
-const NAMES = { captain: `e2e-ic${RUN}`, member: `e2e-im${RUN}`, asker: `e2e-ip${RUN}`, admin: `e2e-ia${RUN}` } as const;
+const NAMES = { captain: `e2e-ic${RUN}`, member: `e2e-im${RUN}`, asker: `e2e-ip${RUN}`, stranger: `e2e-is${RUN}`, admin: `e2e-ia${RUN}` } as const;
 const CLUB_NAME = `e2e grupa ic${RUN.slice(-6)}`;
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
@@ -168,7 +168,7 @@ test("kapteinis pārvalda grupu", async ({ browser }) => {
   const inviteField = asker.page.getByLabel("Ielūguma kods");
   await inviteField.fill((await code.textContent())?.trim() ?? "");
   await inviteField.press("Enter");
-  await expect(asker.page.getByRole("alert").filter({ hasText: /izņēm/ })).toBeVisible();
+  await expect(asker.page.getByRole("alert").filter({ hasText: /aizliegts ienākt/ })).toBeVisible();
   await asker.close();
   await banned.getByRole("button", { name: "Atļaut ienākt" }).click();
   await expect(page.getByRole("region", { name: /^Aizliegts ienākt/ })).toHaveCount(0);
@@ -183,6 +183,28 @@ test("kapteinis pārvalda grupu", async ({ browser }) => {
   await page.goto("/g/vaibo/iestatijumi");
   await expect(page.getByText(DENIED)).toBeVisible();
   await close();
+});
+
+// K cikls (nakts 4 cikls 3, v34): aizliegums cilvēkam, kas nav biedrs. Pieteikums pazūd, jaunu iesniegt nevar.
+test("kapteinis aizliedz ienākt pieteicējam", async ({ browser }) => {
+  const club = (await query<{ id: string }>("select id from clubs where slug = $1", [slug]))[0].id;
+  const stranger = (await query<{ id: string }>("select id from profiles where username = $1", [NAMES.stranger]))[0].id;
+  await query("insert into club_join_requests (club_id, user_id) values ($1, $2)", [club, stranger]);
+  const { page, close } = await open(browser, "captain");
+  await page.goto(settingsUrl());
+  const requests = page.getByRole("region", { name: /^Pieteikumi/ });
+  const row = requests.getByRole("listitem").filter({ hasText: NAMES.stranger });
+  await row.getByRole("button", { name: "Aizliegt ienākt" }).click();
+  const confirm = page.getByRole("dialog", { name: `Aizliegt ${NAMES.stranger} ienākt?` });
+  await confirm.waitFor();
+  await page.screenshot({ path: `${SHOTS}/aizliegt-pieteicejam-1440.png` });
+  await confirm.getByRole("button", { name: "Aizliegt ienākt" }).click();
+  const bans = page.getByRole("region", { name: /^Aizliegts ienākt/ });
+  await expect(bans.getByText(NAMES.stranger)).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Pieteikumi/ }).getByText(NAMES.stranger)).toHaveCount(0);
+  await close();
+
+  await expect(query("insert into club_join_requests (club_id, user_id) values ($1, $2)", [club, stranger])).rejects.toThrow(/aizliegts ienākt/i);
 });
 
 test("kapteinis telefonā atver iestatījumus no kanālu saraksta", async ({ browser }) => {

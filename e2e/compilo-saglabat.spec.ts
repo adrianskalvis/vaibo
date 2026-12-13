@@ -91,3 +91,30 @@ test("svešs HTML no kopīgotas saites netiek palaists bez klikšķa", async ({ 
   await expect(guest.getByTestId("compilo-output")).toContainText("palaists pats");
   await guest.close();
 });
+
+// K cikls (nakts 4 cikls 3): ļauns koda gabala nosaukums. Saskarne to rāda kā tekstu, skripts neizpildās nevienā logā.
+test("koda gabala nosaukums ar HTML un emoji paliek teksts", async ({ page, browser, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await signIn(page, `${username}x`);
+  const title = `<img src=x onerror="window.__xss=1">🦊 ${"ā".repeat(20)}`;
+  await page.goto("/compilo?valoda=javascript");
+  page.once("dialog", (d) => d.accept(title));
+  await page.getByRole("button", { name: "Saglabāt" }).click();
+  await expect(page).toHaveURL(/\/compilo\?k=[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Dalīties" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saite nokopēta. To var atvērt arī bez konta.");
+  const link = page.url();
+
+  // Par garu nosaukumu atraida serveris (līdz 80 zīmēm).
+  await page.goto("/compilo?valoda=python");
+  page.once("dialog", (d) => d.accept("x".repeat(81)));
+  await page.getByRole("button", { name: "Saglabāt" }).click();
+  await expect(page.getByRole("status")).toHaveText("Nosaukums ir par garu. Līdz 80 zīmēm.");
+
+  const guest = await browser.newPage();
+  await guest.goto(link);
+  await expect(guest.getByText(title, { exact: true })).toBeVisible();
+  await expect(guest.locator('img[src="x"]')).toHaveCount(0);
+  expect(await guest.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+  await guest.close();
+});

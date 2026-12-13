@@ -7,7 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
 import { handleJoinRequest, setClubAdmin } from "@/lib/actions/clubs";
-import { removeMember, unbanMember } from "@/lib/actions/club-settings";
+import { banApplicant, removeMember, unbanMember } from "@/lib/actions/club-settings";
 import type { ActionResult } from "@/lib/types";
 
 // Grupā ne vairāk kā 5 administratori (check_club_admins datubāzē).
@@ -40,6 +40,8 @@ export function MemberManager({ clubId, meId, isClass, isMain, members, memberTo
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Person | null>(null);
+  // Pieteicējs, kuram kapteinis grasās aizliegt ienākt. Aizliegums izdzēš pieteikumu, tāpēc vispirms apstiprina.
+  const [banning, setBanning] = useState<Person | null>(null);
   const [ban, setBan] = useState(false);
   const [pending, start] = useTransition();
   const adminWord = isClass ? "skolotāj" : "kapteiņ";
@@ -59,7 +61,7 @@ export function MemberManager({ clubId, meId, isClass, isMain, members, memberTo
 
   return (
     <div className="space-y-6">
-      {error && !removing && (
+      {error && !removing && !banning && (
         <p role="alert" className="rounded-[12px] bg-raised p-3 text-sm text-[var(--kirsis-ink)]">
           {error}
         </p>
@@ -80,6 +82,12 @@ export function MemberManager({ clubId, meId, isClass, isMain, members, memberTo
                 </Button>
                 <Button size="sm" variant="onRaised" disabled={pending} onClick={() => run(`no-${r.user_id}`, () => handleJoinRequest(clubId, r.user_id, false))}>
                   Noraidīt
+                </Button>
+                <Button size="sm" variant="dangerSoft" disabled={pending} onClick={() => {
+                    setError(null);
+                    setBanning(r);
+                  }}>
+                  Aizliegt ienākt
                 </Button>
               </li>
             ))}
@@ -181,6 +189,28 @@ export function MemberManager({ clubId, meId, isClass, isMain, members, memberTo
               {pending ? "Izņemu" : "Izņemt"}
             </Button>
             <Button variant="secondary" onClick={() => setRemoving(null)}>
+              Atcelt
+            </Button>
+          </div>
+        </div>
+      </Sheet>
+      <Sheet open={banning !== null} onClose={() => setBanning(null)} title={`Aizliegt ${banning?.username ?? ""} ienākt?`}>
+        <div className="space-y-3 pb-4">
+          {error && (
+            <p role="alert" className="text-sm text-[var(--kirsis-ink)]">
+              {error}
+            </p>
+          )}
+          <p>{'Pieteikums pazudīs. Ne ar pieteikumu, ne ar ielūguma kodu šajā grupā viņš vairs netiks. To var atcelt sarakstā "Aizliegts ienākt".'}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="danger"
+              disabled={pending}
+              onClick={() => banning && run(`ban-${banning.user_id}`, () => banApplicant({ clubId, userId: banning.user_id }), () => setBanning(null))}
+            >
+              {pending ? "Aizliedzu" : "Aizliegt ienākt"}
+            </Button>
+            <Button variant="secondary" onClick={() => setBanning(null)}>
               Atcelt
             </Button>
           </div>

@@ -1462,11 +1462,11 @@ insert into reports (id, reporter_id, target_type, target_id, reason) values
   ('18000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000007', 'ship',    '18000000-0000-0000-0000-0000000000b1', 'Ziņojums 6'),
   ('18000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', 'profile', '00000000-0000-0000-0000-000000000006', 'Ziņojums 7');
 select pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'remove')$$)
-       = 'P0001 Ziņojumus izskata tikai globālais administrators' as captain_rejected_ok,
+       = 'P0001 Ziņojumus izskata tikai globālais administrators.' as captain_rejected_ok,
        pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'ban')$$)
-       = 'P0001 Darbība ir remove vai dismiss' as bad_action_ok,
+       = 'P0001 Nezināma darbība.' as bad_action_ok,
        pg_temp.try_msg($$select moderate_report(gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'remove')$$)
-       = 'P0001 Ziņojums nav atrasts' as missing_report_ok;
+       = 'P0001 Ziņojums nav atrasts.' as missing_report_ok;
 create temp table r116 as select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'remove') as res;
 select res = jsonb_build_object('report_id', '18000000-0000-0000-0000-000000000001', 'action', 'remove', 'status', 'resolved',
          'target_type', 'post', 'target_id', '18000000-0000-0000-0000-0000000000f3',
@@ -1478,7 +1478,7 @@ select (select deleted_at is not null and deleted_by = '00000000-0000-0000-0000-
 select moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'remove')->>'target_removed' = 'false'
    and moderate_report('18000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'remove')->>'reports_closed' = '0' as repeat_remove_noop_ok;
 select pg_temp.try_msg($$select moderate_report('18000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'dismiss')$$)
-       = 'P0001 Ziņojums jau ir atrisināts, saturs noņemts' as dismiss_resolved_rejected_ok;
+       = 'P0001 Ziņojums jau ir atrisināts, saturs noņemts.' as dismiss_resolved_rejected_ok;
 select moderate_report('18000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'dismiss')->>'status' = 'dismissed' as dismiss_ok;
 select (select status = 'dismissed' and handled_by = '00000000-0000-0000-0000-000000000001' from reports where id = '18000000-0000-0000-0000-000000000003') as dismiss_marked_ok,
        (select deleted_at is null from posts where id = '18000000-0000-0000-0000-0000000000f1') as dismiss_keeps_post_ok;
@@ -1658,7 +1658,7 @@ reset role;
 select bool_and(state = '42501') and count(*) = 7 as denied_42501_ok
 from r119 where label in ('delete_own_post', 'delete_own_comment', 'set_deleted_at', 'core_direct', 'undelete', 'anon_rpc_delete', 'anon_rpc_moderate');
 select (select state from r119 where label = 'rpc_delete_foreign') = 'P0001 Tēmu dzēš autors vai grupas administrators' as foreign_rpc_ok,
-       (select state from r119 where label = 'rpc_moderate_user') = 'P0001 Ziņojumus izskata tikai globālais administrators' as user_moderate_ok;
+       (select state from r119 where label = 'rpc_moderate_user') = 'P0001 Ziņojumus izskata tikai globālais administrators.' as user_moderate_ok;
 select (select count(*) from posts where id = '18000000-0000-0000-0000-0000000000f1') = 1
    and (select count(*) from comments where id = '18000000-0000-0000-0000-0000000000e1') = 1 as rows_kept_ok,
        (select deleted_by from posts where id = '18000000-0000-0000-0000-0000000000f3') = '00000000-0000-0000-0000-000000000001' as moderated_post_deleted_ok;
@@ -2851,7 +2851,7 @@ select pg_temp.v22b_report('s1') = 'ok' as submitter_ok,
          pg_temp.u('s1'), 'submission', gen_random_uuid(), 'Neesošs')) = 'P0001 Iesniegums nav atrasts.' as missing_refused_ok;
 select pg_temp.try_msg(format('select moderate_report(%L, %L, %L)',
          (select id from reports where target_type = 'submission' limit 1), pg_temp.u('admin'), 'remove'))
-       = 'P0001 Iesniegumu šeit noņemt nevar. Noraidi ziņojumu vai bloķē lietotāju.' as remove_refused_ok,
+       = 'P0001 Iesniegumu šeit noņemt nevar. Noraidi ziņojumu vai aizliedz lietotājam ienākt.' as remove_refused_ok,
        (moderate_report((select id from reports where target_type = 'submission' limit 1), pg_temp.u('admin'), 'dismiss')->>'status') = 'dismissed' as dismiss_ok;
 select exists (select 1 from assignment_submissions where id = (select id from t166)) as submission_kept_ok;
 rollback;
@@ -3974,9 +3974,9 @@ insert into r194 values ('i_club_admin', pg_temp.try_msg(format('select vaibo_re
 insert into r194 values ('j_global_admin', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28('P'), pg_temp.v30('m2'))));
 select string_agg(label || '=' || state, ' | ' order by label) as states from r194;
 select (select array_agg(state order by label) from r194)
-       = array['P0001 Vispirms ienāc.', 'P0001 Grupa nav atrasta.',
+       = array['P0001 Vispirms ienāc.', 'P0001 Biedrus var izņemt tikai grupas kapteinis.',
                'P0001 Biedrus var izņemt tikai grupas kapteinis.', 'P0001 Biedrus var izņemt tikai grupas kapteinis.',
-               'P0001 No galvenās grupas biedrus izņemt nevar.', 'P0001 Sevi izņemt nevar. Izmanto "Iziet no grupas".',
+               'P0001 No galvenās grupas biedrus izņemt nevar.', 'P0001 Sevi izņemt nevar.',
                'P0001 Vispirms noņem kapteiņa lomu.', 'P0001 Lietotājs nav grupas biedrs.', 'ok', 'ok'] as states_ok,
        (select array_agg(user_id order by user_id) from club_members where club_id = pg_temp.v28('P'))
          = array[pg_temp.v28('ad'), pg_temp.v30('a2')] as only_admins_left_ok,
@@ -4536,7 +4536,7 @@ insert into r215 values ('h_plain_remove', pg_temp.try_msg(format('select vaibo_
 select string_agg(label || '=' || state, ' | ' order by label) as states from r215;
 select (select array_agg(state order by label) from r215)
        = array['P0001 Biedrus var izņemt tikai grupas kapteinis.', 'P0001 Biedrus var izņemt tikai grupas kapteinis.',
-               'P0001 Grupas dibinātāju bloķēt nevar.', 'P0001 Globālo administratoru bloķēt nevar.', 'ok',
+               'P0001 Grupas dibinātājam aizliegt ienākt nevar.', 'P0001 Globālajam administratoram aizliegt ienākt nevar.', 'ok',
                'P0001 Lietotājs nav grupas biedrs.', 'ok', 'ok'] as states_ok,
        (select array_agg(user_id::text || ':' || banned_by::text order by user_id) from club_bans where club_id = pg_temp.v28('P'))
          = array[pg_temp.v28('au') || ':' || pg_temp.v28('ad'), pg_temp.v30('m2') || ':' || pg_temp.v28('ga')] as bans_ok,
@@ -4645,10 +4645,10 @@ insert into r216 values ('i_invite_after_unban', pg_temp.try_msg(format('select 
 select set_config('request.jwt.claim.sub', '', true);
 select string_agg(label || '=' || state, ' | ' order by label) as states from r216;
 select (select array_agg(state order by label) from r216)
-       = array['P0001 Tevi no šīs grupas ir izņēmis kapteinis.', 'P0001 Tevi no šīs grupas ir izņēmis kapteinis.',
-               'P0001 Tevi no šīs grupas ir izņēmis kapteinis.', 'P0001 Tevi no šīs grupas ir izņēmis kapteinis.',
-               'P0001 Tevi no šīs grupas ir izņēmis kapteinis.', 'P0001 Tevi no šīs grupas ir izņēmis kapteinis.',
-               'P0001 Lietotājs šajā grupā ir bloķēts. Vispirms atbloķē.', 'ok', 'ok'] as states_ok,
+       = array['P0001 Šajā grupā tev ir aizliegts ienākt.', 'P0001 Šajā grupā tev ir aizliegts ienākt.',
+               'P0001 Šajā grupā tev ir aizliegts ienākt.', 'P0001 Šajā grupā tev ir aizliegts ienākt.',
+               'P0001 Šajā grupā tev ir aizliegts ienākt.', 'P0001 Šajā grupā tev ir aizliegts ienākt.',
+               'P0001 Šim lietotājam šajā grupā ir aizliegts ienākt. Vispirms atļauj ienākt.', 'ok', 'ok'] as states_ok,
        not exists (select 1 from club_members where club_id = pg_temp.v28('Q') and user_id = pg_temp.v30('m2')) as public_blocked_ok,
        not exists (select 1 from club_members where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('out')) as approve_blocked_ok,
        (select status from club_join_requests where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('out')) = 'pending' as request_unchanged_ok,
@@ -4670,9 +4670,9 @@ insert into r217 values ('g_captain_unban', pg_temp.try_msg(format('select vaibo
 insert into r217 values ('h_unban_again', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('au'))));
 select string_agg(label || '=' || state, ' | ' order by label) as states from r217;
 select (select array_agg(state order by label) from r217)
-       = array['P0001 Bloķētos redz tikai grupas kapteinis.', 'P0001 Bloķētos redz tikai grupas kapteinis.',
-               'P0001 Atbloķēt var tikai grupas kapteinis.', 'P0001 Atbloķēt var tikai grupas kapteinis.',
-               'v28_autors@true', '1', 'ok', 'P0001 Lietotājs šajā grupā nav bloķēts.'] as states_ok,
+       = array['P0001 Aizliegumu sarakstu redz tikai grupas kapteinis.', 'P0001 Aizliegumu sarakstu redz tikai grupas kapteinis.',
+               'P0001 Atļaut ienākt var tikai grupas kapteinis.', 'P0001 Atļaut ienākt var tikai grupas kapteinis.',
+               'v28_autors@true', '1', 'ok', 'P0001 Šim lietotājam šajā grupā ienākt nav aizliegts.'] as states_ok,
        not exists (select 1 from club_bans) as no_bans_left_ok;
 rollback;
 
@@ -4721,8 +4721,8 @@ reset role;
 select set_config('request.jwt.claim.sub', '', true);
 select string_agg(label || '=' || state, ' | ' order by label) as states from r218;
 select (select array_agg(state order by label) from r218)
-       = array['P0001 Ielūguma kodu redz tikai grupas kapteinis.', '42501', 'P0001 Bloķētos redz tikai grupas kapteinis.', '42501',
-               'ok', 'ok', '1', 'v28_autors', '0', 'P0001 Atbloķēt var tikai grupas kapteinis.', 'ok', '42501', '42501'] as states_ok,
+       = array['P0001 Ielūguma kodu redz tikai grupas kapteinis.', '42501', 'P0001 Aizliegumu sarakstu redz tikai grupas kapteinis.', '42501',
+               'ok', 'ok', '1', 'v28_autors', '0', 'P0001 Atļaut ienākt var tikai grupas kapteinis.', 'ok', '42501', '42501'] as states_ok,
        (:'v32_code_match')::boolean as captain_code_ok,
        (select relrowsecurity from pg_class where oid = 'public.club_bans'::regclass) as rls_enabled_ok,
        not exists (select 1 from club_bans where user_id = pg_temp.v30('m2')) as two_args_no_ban_ok,
@@ -4751,7 +4751,7 @@ insert into r219 values ('d_not_global', pg_temp.try_msg(format('select moderate
 select string_agg(label || '=' || state, ' | ' order by label) as states from r219;
 select (select array_agg(state order by label) from r219)
        = array['true/resolved', 'P0001 Šī ir grupas vienīgā birka, to dzēst nevar. Pārdēvē to vai noraidi ziņojumu.', 'true/2',
-               'P0001 Ziņojumus izskata tikai globālais administrators'] as states_ok,
+               'P0001 Ziņojumus izskata tikai globālais administrators.'] as states_ok,
        not exists (select 1 from club_tags where id = :'v32_tag2') as tag_deleted_ok,
        exists (select 1 from club_tags where id = :'v32_tag1') as last_tag_kept_ok,
        (select status from reports where id = '32000000-0000-0000-0000-0000000000b2') = 'open' as last_tag_report_open_ok,
@@ -4783,3 +4783,223 @@ select count(*) = 5 as perf_indexes_ok,
 from pg_indexes
 where schemaname = 'public'
   and indexname in ('club_members_user_joined', 'comments_post_created', 'events_club_starts', 'xp_events_user', 'registrations_user_created');
+
+-- ============================================================
+-- v34: aizlieguma teksti, klases skolotājs, tiesības pirms esamības, aizliegums ne-biedram
+-- (supabase/migrations/20261213160000_v34_club_ban_texts_core.sql un _rls.sql)
+-- ============================================================
+-- v30 fikstūra: P privātā (dibinātājs ad, otrs kapteinis a2, biedri au un m2), Q publiskā (out). ga ir globālais.
+-- K: klase, skolotājs out (dibinātājs), skolēni au un m2.
+create or replace function pg_temp.v34_class() returns uuid
+language sql as $$
+  insert into clubs (id, slug, name, kind, created_by)
+  values ('34000000-0000-0000-0000-0000000000c1', 'v34-klase', 'V34 klase', 'class', pg_temp.v28('out'));
+  insert into club_members (club_id, user_id, role) values
+    ('34000000-0000-0000-0000-0000000000c1', pg_temp.v28('au'), 'member'),
+    ('34000000-0000-0000-0000-0000000000c1', pg_temp.v30('m2'), 'member');
+  select '34000000-0000-0000-0000-0000000000c1'::uuid
+$$;
+
+\echo '222. v34 teksti grupā: biedrs izņemt, atļaut ienākt, sarakstu, kodu, aizliegt P0001 ar "grupas kapteinis"; dibinātājs, globālais, kapteinis, ne-aizliegtais; cits ievieto aizliegto; aizliegtais pats bez lomas vārda'
+begin;
+select pg_temp.v30_fixture();
+select vaibo_remove_club_member(pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('m2'), true);
+create temp table r222 (label text, state text);
+insert into r222 values ('a_member_remove', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, true)', pg_temp.v28('au'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r222 values ('b_member_unban', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('au'), pg_temp.v28('P'), pg_temp.v30('m2'))));
+insert into r222 values ('c_member_list', pg_temp.try_msg(format('select vaibo_club_bans(%L, %L)', pg_temp.v28('au'), pg_temp.v28('P'))));
+insert into r222 values ('d_member_invite', pg_temp.try_msg(format('select vaibo_club_invite(%L, %L)', pg_temp.v28('au'), pg_temp.v28('P'))));
+insert into r222 values ('e_member_ban', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('au'), pg_temp.v28('P'), pg_temp.v28('out'))));
+insert into r222 values ('f_founder', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, true)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r222 values ('g_global', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('ga'))));
+insert into r222 values ('h_captain_target', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('a2'))));
+insert into r222 values ('i_unban_not_banned', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r222 values ('j_other_inserts_banned', pg_temp.try_msg(format('insert into club_members (club_id, user_id) values (%L, %L)', pg_temp.v28('P'), pg_temp.v30('m2'))));
+select pg_temp.v30_as('m2');
+insert into r222 values ('k_banned_self', pg_temp.try_msg(format('insert into club_join_requests (club_id, user_id) values (%L, %L)', pg_temp.v28('P'), pg_temp.v30('m2'))));
+select set_config('request.jwt.claim.sub', '', true);
+select string_agg(label || '=' || state, ' | ' order by label) as states from r222;
+select (select array_agg(state order by label) from r222)
+       = array['P0001 Biedrus var izņemt tikai grupas kapteinis.', 'P0001 Atļaut ienākt var tikai grupas kapteinis.',
+               'P0001 Aizliegumu sarakstu redz tikai grupas kapteinis.', 'P0001 Ielūguma kodu redz tikai grupas kapteinis.',
+               'P0001 Aizliegt ienākt var tikai grupas kapteinis.', 'P0001 Grupas dibinātājam aizliegt ienākt nevar.',
+               'P0001 Globālajam administratoram aizliegt ienākt nevar.', 'P0001 Vispirms noņem kapteiņa lomu.',
+               'P0001 Šim lietotājam šajā grupā ienākt nav aizliegts.',
+               'P0001 Šim lietotājam šajā grupā ir aizliegts ienākt. Vispirms atļauj ienākt.',
+               'P0001 Šajā grupā tev ir aizliegts ienākt.'] as states_ok,
+       not exists (select 1 from club_bans where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('out')) as member_ban_refused_ok;
+rollback;
+
+\echo '223. v34 klase: skolēns saņem "tikai skolotājs" visās 5 funkcijās; otrs skolotājs "noņem skolotāja lomu"; aizliegtais skolēns bez lomas vārda; svešais un aizliegts svešinieks nesaņem "skolotājs"'
+begin;
+select pg_temp.v30_fixture();
+select pg_temp.v34_class() as v34_k \gset
+insert into club_members (club_id, user_id, role) values (:'v34_k', pg_temp.v30('a2'), 'admin');
+select vaibo_club_ban(pg_temp.v28('out'), :'v34_k', pg_temp.v30('m2'));
+-- Aizliegts svešinieks: ad nekad nav bijis klases biedrs.
+select vaibo_club_ban(pg_temp.v28('out'), :'v34_k', pg_temp.v28('ad'));
+create temp table r223 (label text, state text);
+insert into r223 values ('a_student_remove', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, false)', pg_temp.v28('au'), :'v34_k', pg_temp.v30('a2'))));
+insert into r223 values ('b_student_unban', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('au'), :'v34_k', pg_temp.v30('m2'))));
+insert into r223 values ('c_student_list', pg_temp.try_msg(format('select vaibo_club_bans(%L, %L)', pg_temp.v28('au'), :'v34_k')));
+insert into r223 values ('d_student_invite', pg_temp.try_msg(format('select vaibo_club_invite(%L, %L)', pg_temp.v28('au'), :'v34_k')));
+insert into r223 values ('e_student_ban', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('au'), :'v34_k', pg_temp.v28('ad'))));
+insert into r223 values ('f_teacher_target', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('out'), :'v34_k', pg_temp.v30('a2'))));
+insert into r223 values ('g_teacher_target_remove', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, true)', pg_temp.v28('out'), :'v34_k', pg_temp.v30('a2'))));
+insert into r223 values ('h_stranger', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), :'v34_k', pg_temp.v28('au'))));
+select pg_temp.v30_as('m2');
+insert into r223 values ('i_banned_student_self', pg_temp.try_msg(format('insert into club_members (club_id, user_id) values (%L, %L)', :'v34_k', pg_temp.v30('m2'))));
+select pg_temp.v30_as('ad');
+insert into r223 values ('j_banned_stranger_request', pg_temp.try_msg(format('insert into club_join_requests (club_id, user_id) values (%L, %L)', :'v34_k', pg_temp.v28('ad'))));
+select set_config('request.jwt.claim.sub', '', true);
+insert into r223 values ('k_banned_stranger_unban', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('ad'), :'v34_k', pg_temp.v28('ad'))));
+insert into r223 values ('l_banned_stranger_list', pg_temp.try_msg(format('select vaibo_club_bans(%L, %L)', pg_temp.v28('ad'), :'v34_k')));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r223;
+select (select array_agg(state order by label) from r223)
+       = array['P0001 Biedrus var izņemt tikai skolotājs.', 'P0001 Atļaut ienākt var tikai skolotājs.',
+               'P0001 Aizliegumu sarakstu redz tikai skolotājs.', 'P0001 Ielūguma kodu redz tikai skolotājs.',
+               'P0001 Aizliegt ienākt var tikai skolotājs.', 'P0001 Vispirms noņem skolotāja lomu.',
+               'P0001 Vispirms noņem skolotāja lomu.', 'P0001 Aizliegt ienākt var tikai grupas kapteinis.',
+               'P0001 Šajā grupā tev ir aizliegts ienākt.', 'P0001 Šajā grupā tev ir aizliegts ienākt.',
+               'P0001 Atļaut ienākt var tikai grupas kapteinis.', 'P0001 Aizliegumu sarakstu redz tikai grupas kapteinis.'] as states_ok,
+       not exists (select 1 from r223 where label in ('h_stranger', 'j_banned_stranger_request', 'k_banned_stranger_unban', 'l_banned_stranger_list')
+                     and state like '%skolotāj%') as stranger_no_teacher_word_ok,
+       not exists (select 1 from club_members where club_id = :'v34_k' and user_id = pg_temp.v30('m2')) as student_removed_ok;
+rollback;
+
+\echo '224. v34 neesoša grupa: ne-kapteinis saņem tiesību kļūdu 5 funkcijās (kā esošai svešai grupai); globālais "Grupa nav atrasta."; bez lietotāja "Vispirms ienāc."'
+begin;
+select pg_temp.v30_fixture();
+select gen_random_uuid() as v34_none \gset
+create temp table r224 (label text, state text);
+insert into r224 values ('a_remove', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, true)', pg_temp.v28('ad'), :'v34_none', pg_temp.v28('au'))));
+insert into r224 values ('b_unban', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('ad'), :'v34_none', pg_temp.v28('au'))));
+insert into r224 values ('c_list', pg_temp.try_msg(format('select vaibo_club_bans(%L, %L)', pg_temp.v28('ad'), :'v34_none')));
+insert into r224 values ('d_invite', pg_temp.try_msg(format('select vaibo_club_invite(%L, %L)', pg_temp.v28('ad'), :'v34_none')));
+insert into r224 values ('e_ban', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), :'v34_none', pg_temp.v28('au'))));
+insert into r224 values ('f_existing_foreign_ban', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('Q'), pg_temp.v28('au'))));
+insert into r224 values ('g_global_remove', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, true)', pg_temp.v28('ga'), :'v34_none', pg_temp.v28('au'))));
+insert into r224 values ('h_global_unban', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('ga'), :'v34_none', pg_temp.v28('au'))));
+insert into r224 values ('i_global_list', pg_temp.try_msg(format('select vaibo_club_bans(%L, %L)', pg_temp.v28('ga'), :'v34_none')));
+insert into r224 values ('j_global_invite', pg_temp.try_msg(format('select vaibo_club_invite(%L, %L)', pg_temp.v28('ga'), :'v34_none')));
+insert into r224 values ('k_global_ban', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ga'), :'v34_none', pg_temp.v28('au'))));
+insert into r224 values ('l_no_user_ban', pg_temp.try_msg(format('select vaibo_club_ban(null, %L, %L)', pg_temp.v28('P'), pg_temp.v28('au'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r224;
+select (select array_agg(state order by label) from r224)
+       = array['P0001 Biedrus var izņemt tikai grupas kapteinis.', 'P0001 Atļaut ienākt var tikai grupas kapteinis.',
+               'P0001 Aizliegumu sarakstu redz tikai grupas kapteinis.', 'P0001 Ielūguma kodu redz tikai grupas kapteinis.',
+               'P0001 Aizliegt ienākt var tikai grupas kapteinis.', 'P0001 Aizliegt ienākt var tikai grupas kapteinis.',
+               'P0001 Grupa nav atrasta.', 'P0001 Grupa nav atrasta.', 'P0001 Grupa nav atrasta.', 'P0001 Grupa nav atrasta.',
+               'P0001 Grupa nav atrasta.', 'P0001 Vispirms ienāc.'] as states_ok;
+rollback;
+
+\echo '225. v34 aizliegums ne-biedram: pieteikums izdzēsts, rinda ar banned_by; atkārtoti der; vairs nevar pieteikties un pievienoties; galvenā grupa, neesošs profils P0001; atļauj ienākt, tad var pieteikties'
+begin;
+select pg_temp.v30_fixture();
+select pg_temp.v30_as('out');
+insert into club_join_requests (club_id, user_id) values (pg_temp.v28('P'), pg_temp.v28('out'));
+select set_config('request.jwt.claim.sub', '', true);
+create temp table r225 (label text, state text);
+insert into r225 values ('a_ban_non_member', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('out'))));
+insert into r225 values ('b_ban_again', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('out'))));
+insert into r225 values ('c_request_gone', (select count(*)::text from club_join_requests where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('out')));
+insert into r225 values ('d_ban_row', (select (banned_by = pg_temp.v28('ad'))::text from club_bans where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('out')));
+select pg_temp.v30_as('out');
+insert into r225 values ('e_new_request', pg_temp.try_msg(format('insert into club_join_requests (club_id, user_id) values (%L, %L)', pg_temp.v28('P'), pg_temp.v28('out'))));
+insert into r225 values ('f_direct_join', pg_temp.try_msg(format('insert into club_members (club_id, user_id) values (%L, %L)', pg_temp.v28('P'), pg_temp.v28('out'))));
+select set_config('request.jwt.claim.sub', '', true);
+insert into r225 values ('g_main_club', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28_main(), pg_temp.v28('out'))));
+insert into r225 values ('h_unknown_profile', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, gen_random_uuid())', pg_temp.v28('ad'), pg_temp.v28('P'))));
+insert into r225 values ('i_unban', pg_temp.try_msg(format('select vaibo_club_unban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('out'))));
+select pg_temp.v30_as('out');
+insert into r225 values ('j_request_after_unban', pg_temp.try_msg(format('insert into club_join_requests (club_id, user_id) values (%L, %L)', pg_temp.v28('P'), pg_temp.v28('out'))));
+select set_config('request.jwt.claim.sub', '', true);
+select string_agg(label || '=' || state, ' | ' order by label) as states from r225;
+select (select array_agg(state order by label) from r225)
+       = array['ok', 'ok', '0', 'true', 'P0001 Šajā grupā tev ir aizliegts ienākt.', 'P0001 Šajā grupā tev ir aizliegts ienākt.',
+               'P0001 Galvenajā grupā aizliegt ienākt nevar.', 'P0001 Lietotājs nav atrasts.', 'ok', 'ok'] as states_ok;
+rollback;
+
+\echo '226. v34 aizliegums: sevi, dibinātāju, globālo P0001; citas grupas kapteinis P0001; biedrs tiek izņemts, privātās grupas kods nomainīts; globālais aizliedz ne-biedram'
+begin;
+select pg_temp.v30_fixture();
+select invite_code as v34_code_before from clubs where id = pg_temp.v28('P') \gset
+create temp table r226 (label text, state text);
+insert into r226 values ('a_self', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r226 values ('b_founder', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('ad'))));
+insert into r226 values ('c_global_target', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('ga'))));
+insert into r226 values ('d_other_captain', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r226 values ('e_global_self', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28('P'), pg_temp.v28('ga'))));
+insert into r226 values ('f_ban_member', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v30('a2'), pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r226 values ('g_global_bans_outsider', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28('Q'), pg_temp.v30('m2'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r226;
+select (select array_agg(state order by label) from r226)
+       = array['P0001 Sev aizliegt ienākt nevar.', 'P0001 Grupas dibinātājam aizliegt ienākt nevar.',
+               'P0001 Globālajam administratoram aizliegt ienākt nevar.', 'P0001 Aizliegt ienākt var tikai grupas kapteinis.',
+               'P0001 Sev aizliegt ienākt nevar.', 'ok', 'ok'] as states_ok,
+       not exists (select 1 from club_members where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('au')) as member_removed_ok,
+       exists (select 1 from club_bans where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('au') and banned_by = pg_temp.v30('a2')) as member_banned_ok,
+       (select invite_code <> :'v34_code_before' from clubs where id = pg_temp.v28('P')) as code_rotated_ok,
+       exists (select 1 from club_bans where club_id = pg_temp.v28('Q') and user_id = pg_temp.v30('m2')) as global_ban_ok,
+       exists (select 1 from club_members where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('ad')) as founder_kept_ok;
+rollback;
+
+\echo '227. v34 limits: 30 aizliegumi minūtē der, 31. P0001 (arī pēc atļaušanas ienākt un ar izņemšanu); cits kapteinis nav ierobežots'
+begin;
+select pg_temp.v30_fixture();
+insert into profiles (id, username)
+select ('34000000-0000-0000-0000-' || lpad(g::text, 12, '0'))::uuid, 'v34_n' || g from generate_series(1, 31) g;
+create temp table r227 (label text, state text);
+insert into r227
+select 'a_first_30', string_agg(distinct pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'),
+         ('34000000-0000-0000-0000-' || lpad(g::text, 12, '0'))::uuid)), ',')
+from generate_series(1, 30) g;
+select vaibo_club_unban(pg_temp.v28('ad'), pg_temp.v28('P'), '34000000-0000-0000-0000-000000000001');
+insert into r227 values ('b_31st', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), '34000000-0000-0000-0000-000000000031')));
+insert into r227 values ('c_reban_after_unban', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), '34000000-0000-0000-0000-000000000001')));
+insert into r227 values ('d_remove_with_ban', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, true)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v28('au'))));
+insert into r227 values ('e_plain_remove', pg_temp.try_msg(format('select vaibo_remove_club_member(%L, %L, %L, false)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('m2'))));
+insert into r227 values ('f_other_captain', pg_temp.try_msg(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v30('a2'), pg_temp.v28('P'), '34000000-0000-0000-0000-000000000031')));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r227;
+select (select array_agg(state order by label) from r227)
+       = array['ok', 'P0001 Pārāk ātri. Pagaidi minūti.', 'P0001 Pārāk ātri. Pagaidi minūti.', 'P0001 Pārāk ātri. Pagaidi minūti.', 'ok', 'ok'] as states_ok,
+       (select count(*) from menu_action_log where user_id = pg_temp.v28('ad') and kind = 'club_ban') = 30 as log_counts_ok,
+       exists (select 1 from club_members where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('au')) as limited_member_kept_ok;
+rollback;
+
+\echo '228. v34 rls: kapteinis rpc_club_ban der; biedrs P0001; vaibo_club_ban un vaibo_club_leader_word authenticated 42501; viesis rpc_club_ban 42501; jaunajām funkcijām search_path ar pg_temp'
+begin;
+select pg_temp.v30_fixture();
+select pg_temp.v30_supabase();
+\ir migrations/20261213100100_v32_club_bans_rls.sql
+\ir migrations/20261213160100_v34_club_ban_texts_rls.sql
+create temp table r228 (label text, state text);
+grant insert, select on r228 to anon, authenticated;
+select pg_temp.v30_as('ad');
+set local role authenticated;
+insert into r228 values ('a_captain_rpc', pg_temp.try_msg(format('select rpc_club_ban(%L, %L)', pg_temp.v28('P'), pg_temp.v28('out'))));
+insert into r228 values ('b_core_fn', pg_temp.try_sql(format('select vaibo_club_ban(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), pg_temp.v30('m2'))));
+insert into r228 values ('c_word_fn', pg_temp.try_sql(format('select vaibo_club_leader_word(%L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), 'only')));
+reset role;
+select pg_temp.v30_as('au');
+set local role authenticated;
+insert into r228 values ('d_member_rpc', pg_temp.try_msg(format('select rpc_club_ban(%L, %L)', pg_temp.v28('P'), pg_temp.v30('m2'))));
+insert into r228 values ('e_member_unknown_club', pg_temp.try_msg(format('select rpc_club_ban(gen_random_uuid(), %L)', pg_temp.v30('m2'))));
+reset role;
+select set_config('request.jwt.claim.sub', '', true);
+set local role anon;
+insert into r228 values ('f_anon_rpc', pg_temp.try_sql(format('select rpc_club_ban(%L, %L)', pg_temp.v28('P'), pg_temp.v30('m2'))));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r228;
+select (select array_agg(state order by label) from r228)
+       = array['ok', '42501', '42501', 'P0001 Aizliegt ienākt var tikai grupas kapteinis.',
+               'P0001 Aizliegt ienākt var tikai grupas kapteinis.', '42501'] as states_ok,
+       exists (select 1 from club_bans where club_id = pg_temp.v28('P') and user_id = pg_temp.v28('out')) as rpc_ban_ok,
+       not exists (select 1 from club_bans where user_id = pg_temp.v30('m2')) as m2_not_banned_ok;
+rollback;
+select count(*) = 0 as search_path_pg_temp_ok,
+       coalesce(string_agg(proname, ', '), '') as missing
+from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('vaibo_club_leader_word', 'vaibo_club_ban_rate_check', 'vaibo_club_ban')
+  and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');
