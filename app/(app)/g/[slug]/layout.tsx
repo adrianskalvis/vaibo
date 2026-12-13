@@ -7,13 +7,14 @@ import { JoinButton } from "@/components/club/JoinButton";
 import { BodyAccent } from "@/components/club/BodyAccent";
 import { getChannels, getClub, getMembers } from "@/lib/data/clubs";
 import { getMe } from "@/lib/data/me";
+import { getForumHref } from "@/lib/data/forum";
 
 // Grupa: kanālu josla, saturs, biedru josla. Grupas krāsa iekrāso aktīvās vietas.
 export default async function ClubLayout({ children, params }: LayoutProps<"/g/[slug]">) {
   const { slug } = await params;
   const club = await getClub(slug);
   if (!club) notFound();
-  const [channels, members, me] = await Promise.all([getChannels(club.id), getMembers(club.id), getMe()]);
+  const [channels, members, me, forumHref] = await Promise.all([getChannels(club.id), getMembers(club.id), getMe(), getForumHref(club)]);
 
   return (
     <ProfileClubScope clubId={club.id}>
@@ -31,7 +32,7 @@ export default async function ClubLayout({ children, params }: LayoutProps<"/g/[
           </p>
         </div>
         <nav aria-label="Kanāli" className="flex-1 overflow-y-auto p-2 thin-scroll">
-          {club.canRead && <ChannelList clubSlug={club.slug} channels={channels} />}
+          {club.canRead && <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} />}
         </nav>
         {me && !club.isMember && club.canRead && (
           <div className="border-t border-line/50 p-3">

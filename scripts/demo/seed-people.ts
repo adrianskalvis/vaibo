@@ -75,15 +75,19 @@ async function insertMembers(ctx: Ctx, clubId: string, handles: readonly string[
   }
 }
 
-async function channelsOf(db: Client, clubId: string): Promise<{ chatId: string; forumId: string }> {
-  const res = await db.query<{ kind: string; id: string }>(
-    "select kind, id from channels where club_id = $1 order by position, created_at",
+// v28: grupai nav foruma kanāla, ir grupas birka (trigeris create_club_defaults). Galvenajai grupai birkas nav.
+async function channelsOf(db: Client, clubId: string): Promise<{ chatId: string; tagId: string | null }> {
+  const res = await db.query<{ id: string }>(
+    "select id from channels where club_id = $1 and kind = 'chat' order by position, created_at limit 1",
     [clubId],
   );
-  const chat = res.rows.find((r) => r.kind === "chat");
-  const forum = res.rows.find((r) => r.kind === "forum");
-  if (!chat || !forum) throw new Error("Grupai nav čata vai foruma kanāla");
-  return { chatId: chat.id, forumId: forum.id };
+  const chat = res.rows[0];
+  if (!chat) throw new Error("Grupai nav čata kanāla");
+  const tag = await db.query<{ id: string }>(
+    "select id from club_tags where club_id = $1 order by created_at, slug limit 1",
+    [clubId],
+  );
+  return { chatId: chat.id, tagId: tag.rows[0]?.id ?? null };
 }
 
 export async function setupClubs(ctx: Ctx): Promise<void> {

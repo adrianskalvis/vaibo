@@ -60,19 +60,19 @@ async function createMenuFixture(f: Fixture, created: Created): Promise<MenuFixt
   const post = await one<{ id: string }>(
     f.db,
     "insert into posts (club_id, author_id, title, body, tags) values ($1, $2, $3, 'e2e-attack menu post body', '{pārējais}') returning id",
-    [club.id, m.id, `${PREFIX} menu post`],
+    [f.mainClubId, m.id, `${PREFIX} menu post`],
   );
   const foreignInOwn = await one<{ id: string }>(
     f.db,
     "insert into messages (channel_id, author_id, body) values ($1, $2, $3) returning id",
     [f.ownClub.chatId, m.id, `${PREFIX} menu foreign message`],
   );
-  // m tēma uzbrucēja grupā: grupas administrators to nedrīkst pārrakstīt ar tiešu PATCH (v25d).
+  // m tēma (v28: galvenajā forumā, tēmas grupās vairs nav): uzbrucējs to nedrīkst pārrakstīt ar tiešu PATCH (v25d).
   await f.db.query("insert into club_members (club_id, user_id, role) values ($1, $2, 'member') on conflict do nothing", [f.ownClub.id, m.id]);
   const foreignPost = await one<{ id: string }>(
     f.db,
     "insert into posts (club_id, author_id, title, body, tags) values ($1, $2, $3, 'e2e-attack menu foreign post body', '{pārējais}') returning id",
-    [f.ownClub.id, m.id, `${PREFIX} menu foreign post`],
+    [f.mainClubId, m.id, `${PREFIX} menu foreign post`],
   );
   await f.db.query("insert into channel_pins (message_id, channel_id) values ($1, $2)", [message.id, chat.id]);
   await f.db.query("insert into saved_items (user_id, message_id) values ($1, $2)", [f.victimId, f.privateClub.messageId]);
@@ -159,7 +159,7 @@ export async function menuAttempts(f: Fixture, created: Created): Promise<Attemp
     },
     {
       group: g,
-      name: "club admin attacker PATCH foreign post body",
+      name: "attacker PATCH foreign main forum post body",
       expected: "unchanged",
       run: () =>
         writeBlocked(f.db, POST_STATE, [x.foreignPostInOwnId], () =>

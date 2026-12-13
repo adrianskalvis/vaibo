@@ -49,9 +49,10 @@ async function createSoftDeleteFixture(f: Fixture): Promise<SoftDeleteFixture> {
   await insertComment(f, deletedMainPost, f.victimId);
   await f.db.query("select soft_delete_post($1, $2)", [deletedMainPost, f.victimId]);
 
-  const ownPost = await insertPost(f, f.ownClub.id, f.attackerId, "softdelete own");
+  // v28: tēmas ir tikai galvenajā forumā.
+  const ownPost = await insertPost(f, f.mainClubId, f.attackerId, "softdelete own");
   const ownComment = await insertComment(f, ownPost, f.attackerId);
-  const ownDeletedPost = await insertPost(f, f.ownClub.id, f.attackerId, "softdelete own deleted");
+  const ownDeletedPost = await insertPost(f, f.mainClubId, f.attackerId, "softdelete own deleted");
   await f.db.query("select soft_delete_post($1, $2)", [ownDeletedPost, f.attackerId]);
   const ownDeletedComment = await insertComment(f, ownPost, f.attackerId);
   await f.db.query("select soft_delete_comment($1, $2)", [ownDeletedComment, f.attackerId]);
@@ -85,11 +86,8 @@ function deleteAttempts(f: Fixture, s: SoftDeleteFixture, g: string): Attempt[] 
     { group: g, name: "attacker DELETE own post directly", expected: "unchanged", run: () => writeBlocked(f.db, POST_STATE, [s.ownPost], () => a.from("posts").delete().eq("id", s.ownPost)) },
     { group: g, name: "attacker DELETE own comment directly", expected: "unchanged", run: () => writeBlocked(f.db, COMMENT_STATE, [s.ownComment], () => a.from("comments").delete().eq("id", s.ownComment)) },
     { group: g, name: "attacker DELETE victim main club post", expected: "unchanged", run: () => writeBlocked(f.db, POST_STATE, [s.victimMainPost], () => a.from("posts").delete().eq("id", s.victimMainPost)) },
-    { group: g, name: "attacker DELETE victim private post", expected: "unchanged", run: () => writeBlocked(f.db, POST_STATE, [f.privateClub.postId], () => a.from("posts").delete().eq("id", f.privateClub.postId)) },
     { group: g, name: "attacker rpc_delete_post victim main post", expected: "unchanged", run: () => writeBlocked(f.db, POST_STATE, [s.victimMainPost], () => a.rpc("rpc_delete_post", { p_post: s.victimMainPost })) },
-    { group: g, name: "attacker rpc_delete_post victim private post", expected: "unchanged", run: () => writeBlocked(f.db, POST_STATE, [f.privateClub.postId], () => a.rpc("rpc_delete_post", { p_post: f.privateClub.postId })) },
     { group: g, name: "attacker rpc_delete_comment victim main comment", expected: "unchanged", run: () => writeBlocked(f.db, COMMENT_STATE, [s.victimMainComment], () => a.rpc("rpc_delete_comment", { p_comment: s.victimMainComment })) },
-    { group: g, name: "attacker rpc_delete_comment victim private comment", expected: "unchanged", run: () => writeBlocked(f.db, COMMENT_STATE, [f.privateClub.commentId], () => a.rpc("rpc_delete_comment", { p_comment: f.privateClub.commentId })) },
     { group: g, name: "attacker soft_delete_post as victim", expected: "unchanged", run: () => writeBlocked(f.db, POST_STATE, [s.victimMainPost], () => a.rpc("soft_delete_post", { p_post: s.victimMainPost, p_user: f.victimId })) },
     { group: g, name: "attacker soft_delete_comment as victim", expected: "unchanged", run: () => writeBlocked(f.db, COMMENT_STATE, [s.victimMainComment], () => a.rpc("soft_delete_comment", { p_comment: s.victimMainComment, p_user: f.victimId })) },
   ];

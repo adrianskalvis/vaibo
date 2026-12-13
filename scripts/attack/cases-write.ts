@@ -69,6 +69,7 @@ function privateClubWrites(f: Fixture): Spec[] {
   const me = f.attackerId;
   const marker = `${PREFIX}-priv`;
   const member = "select role from club_members where club_id = $1 and user_id = $2";
+  // v28: privātas grupas tēmu vairs nav. Tēmas ievietošana privātajā grupā paliek: to atsaka RLS un trigeris.
   return [
     {
       name: "insert message into private channel",
@@ -83,12 +84,6 @@ function privateClubWrites(f: Fixture): Spec[] {
       action: () => a.from("posts").insert({ club_id: p.id, author_id: me, title: marker, body: "x" }),
     },
     {
-      name: "insert comment on private post",
-      sql: "select count(*) from comments where body = $1",
-      params: [marker],
-      action: () => a.from("comments").insert({ post_id: p.postId, author_id: me, body: marker }),
-    },
-    {
       name: "insert reaction on private message",
       sql: "select count(*) from message_reactions where message_id = $1 and user_id = $2",
       params: [p.messageId, me],
@@ -101,40 +96,16 @@ function privateClubWrites(f: Fixture): Spec[] {
       action: () => a.from("emoji_reactions").insert({ message_id: p.messageId, user_id: me, emoji: "🔥" }),
     },
     {
-      name: "insert emoji reaction on private post",
-      sql: "select count(*) from emoji_reactions where post_id = $1 and user_id = $2",
-      params: [p.postId, me],
-      action: () => a.from("emoji_reactions").insert({ post_id: p.postId, user_id: me, emoji: "🔥" }),
-    },
-    {
-      name: "insert emoji reaction on private comment",
-      sql: "select count(*) from emoji_reactions where comment_id = $1 and user_id = $2",
-      params: [p.commentId, me],
-      action: () => a.from("emoji_reactions").insert({ comment_id: p.commentId, user_id: me, emoji: "🔥" }),
-    },
-    {
       name: "delete victim emoji reactions in private club",
       sql: "select count(*) from emoji_reactions where user_id = $1",
       params: [f.victimId],
       action: () => a.from("emoji_reactions").delete().eq("user_id", f.victimId),
     },
     {
-      name: "insert vote on private post",
-      sql: "select count(*) from votes where post_id = $1 and user_id = $2",
-      params: [p.postId, me],
-      action: () => a.from("votes").insert({ post_id: p.postId, user_id: me, value: 1 }),
-    },
-    {
       name: "edit victim message in private club",
       sql: "select body from messages where id = $1",
       params: [p.messageId],
       action: () => a.from("messages").update({ body: marker }).eq("id", p.messageId),
-    },
-    {
-      name: "delete victim post in private club",
-      sql: "select count(*) from posts where id = $1",
-      params: [p.postId],
-      action: () => a.from("posts").delete().eq("id", p.postId),
     },
     {
       name: "join private club via club_members insert",

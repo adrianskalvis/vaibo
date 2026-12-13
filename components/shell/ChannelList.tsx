@@ -13,23 +13,41 @@ export const VIRTUAL_CHANNELS = [
 
 const icons = { chat: Hash, forum: ChatsCircle, assignments: ClipboardText, event: CalendarDots, ship: RocketLaunch };
 
-export function channelItems(channels: Channel[]) {
-  return [...channels.map((c) => ({ slug: c.slug, name: c.name, icon: c.kind as string })), ...VIRTUAL_CHANNELS];
+interface ChannelItem {
+  slug: string;
+  name: string;
+  icon: string;
+  href?: string;
 }
 
-// Grupas kanāli: #čats, #forums, pasākumi, projekti. Aktīvais ir grupas krāsā.
-export function ChannelList({ clubSlug, channels, onNavigate }: { clubSlug: string; channels: Channel[]; onNavigate?: () => void }) {
+// Forums ir tikai galvenajā grupā (punkts 29). Pārējām grupām "forums" ved uz galveno forumu ar grupas birku.
+export function channelItems(channels: Channel[], forumHref?: string): ChannelItem[] {
+  const own: ChannelItem[] = channels.map((c) => ({ slug: c.slug, name: c.name, icon: c.kind as string }));
+  const hasForum = channels.some((c) => c.kind === "forum");
+  const forum: ChannelItem[] = !hasForum && forumHref ? [{ slug: "forums", name: "forums", icon: "forum", href: forumHref }] : [];
+  return [...own.slice(0, 1), ...forum, ...own.slice(1), ...VIRTUAL_CHANNELS];
+}
+
+interface ChannelListProps {
+  clubSlug: string;
+  channels: Channel[];
+  forumHref?: string;
+  onNavigate?: () => void;
+}
+
+// Grupas kanāli: #čats, forums, pasākumi, projekti. Aktīvais ir grupas krāsā.
+export function ChannelList({ clubSlug, channels, forumHref, onNavigate }: ChannelListProps) {
   const pathname = usePathname();
   const active = pathname.split("/")[3];
   return (
     <ul className="space-y-0.5">
-      {channelItems(channels).map((item) => {
+      {channelItems(channels, forumHref).map((item) => {
         const Icon = icons[item.icon as keyof typeof icons];
-        const isActive = item.slug === active;
+        const isActive = !item.href && item.slug === active;
         return (
           <li key={item.slug}>
             <Link
-              href={`/g/${clubSlug}/${item.slug}`}
+              href={item.href ?? `/g/${clubSlug}/${item.slug}`}
               onClick={onNavigate}
               aria-current={isActive ? "page" : undefined}
               className={cx(

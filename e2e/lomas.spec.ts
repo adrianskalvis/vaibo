@@ -19,13 +19,18 @@ const LOCKED_TEXT = "Saturu redz tikai biedri.";
 const NEW_EVENT = "Jauns pasākums";
 
 type Role = "guest" | "member" | "captain" | "admin";
-type ClubKey = "public" | "private" | "own";
+type ClubKey = "public" | "private" | "own" | "main";
 interface ClubFixture {
   slug: string;
-  postId: string;
-  postTitle: string;
   eventId: string;
 }
+// Forums kopš punkta 29 ir tikai galvenajā grupā. Kapteiņa tēma ar viņa grupas birku.
+interface TopicFixture {
+  postId: string;
+  postTitle: string;
+}
+let topic: TopicFixture = { postId: "", postTitle: "" };
+const MAIN_FORUM = "/g/vaibo/forums";
 
 const states: Partial<Record<Exclude<Role, "guest">, Awaited<ReturnType<BrowserContext["storageState"]>>>> = {};
 const clubs: Partial<Record<ClubKey, ClubFixture>> = {};
@@ -46,19 +51,15 @@ async function signIn(page: Page, username: string): Promise<void> {
 async function demoClub(slug: string): Promise<ClubFixture> {
   const db = await connectDb();
   try {
-    const post = await db.query(
-      "select p.id, p.title from posts p join clubs c on c.id = p.club_id where c.slug = $1 order by p.created_at limit 1",
-      [slug],
-    );
     const event = await db.query("select e.id from events e join clubs c on c.id = e.club_id where c.slug = $1 limit 1", [slug]);
-    if (!post.rows[0] || !event.rows[0]) throw new Error(`${slug}: demo datos nav tēmas vai pasākuma`);
-    return { slug, postId: post.rows[0].id, postTitle: post.rows[0].title, eventId: event.rows[0].id };
+    if (!event.rows[0]) throw new Error(`${slug}: demo datos nav pasākuma`);
+    return { slug, eventId: event.rows[0].id };
   } finally {
     await db.end();
   }
 }
 
-// Kapteiņa grupai tēmu un pasākumu ieliek tieši datubāzē, lai detaļu lapām ir ko rādīt.
+// Kapteiņa grupai pasākumu un galvenajā forumā tēmu ar grupas birku ieliek tieši datubāzē, lai detaļu lapām ir ko rādīt.
 async function seedOwnClub(slug: string, captain: string): Promise<ClubFixture> {
   const db = await connectDb();
   try {
@@ -67,14 +68,20 @@ async function seedOwnClub(slug: string, captain: string): Promise<ClubFixture> 
     const postTitle = `Tēma ${slug}`;
     // v13: tēmai vismaz 10 zīmes tekstā un 1 līdz 3 birkas (posts_body_text, posts_tags_allowed).
     const post = await db.query(
-      "insert into posts (club_id, author_id, title, body, tags) values ($1, $2, $3, 'Tēmas teksts testam', '{pārējais}') returning id",
-      [id, author, postTitle],
+      "insert into posts (club_id, author_id, title, body, tags) select c.id, $1, $2, 'Tēmas teksts testam', '{pārējais}' from clubs c where c.is_main returning id",
+      [author, postTitle],
     );
+    await db.query("insert into post_club_tags (post_id, tag_id, created_by) select $1, t.id, $2 from club_tags t where t.club_id = $3 limit 1", [
+      post.rows[0].id,
+      author,
+      id,
+    ]);
+    topic = { postId: post.rows[0].id, postTitle };
     const event = await db.query(
       "insert into events (club_id, title, location, starts_at, seats, created_by) values ($1, 'Pasākums', 'Rīga', now() + interval '7 days', 5, $2) returning id",
       [id, author],
     );
-    return { slug, postId: post.rows[0].id, postTitle, eventId: event.rows[0].id };
+    return { slug, eventId: event.rows[0].id };
   } finally {
     await db.end();
   }
@@ -136,7 +143,7 @@ test("lomas: lietotāji, kapteiņa grupa un globālais administrators", async ({
 interface Visit {
   path: string;
   club?: ClubKey;
-  kind?: "chat" | "forum" | "topic" | "events" | "event";
+  kind?: "chat" | "forum" | "oldForum" | "topic" | "events" | "event";
 }
 
 function visits(): Visit[] {
@@ -147,12 +154,13 @@ function visits(): Visit[] {
     const c = clubs[key]!;
     pages.push(
       { path: `/g/${c.slug}/cats`, club: key, kind: "chat" },
-      { path: `/g/${c.slug}/forums`, club: key, kind: "forum" },
-      { path: `/g/${c.slug}/forums/${c.postId}`, club: key, kind: "topic" },
+      // Vecā grupas foruma adrese ved uz galveno forumu (pārbauda checkRole).
+      { path: `/g/${c.slug}/forums`, club: key, kind: "oldForum" },
       { path: `/g/${c.slug}/pasakumi`, club: key, kind: "events" },
       { path: `/g/${c.slug}/pasakumi/${c.eventId}`, club: key, kind: "event" },
     );
   }
+  pages.push({ path: MAIN_FORUM, club: "main", kind: "forum" }, { path: `${MAIN_FORUM}/${topic.postId}`, club: "main", kind: "topic" });
   return pages;
 }
 
@@ -199,13 +207,17 @@ async function checkRole(page: Page, role: Role, v: Visit, status: number, label
     await expect.soft(page.getByRole("link", { name: "Ienākt" }).first(), `${label}: viesim nav ienākšanas saites`).toBeVisible();
   }
   if (!v.club) return;
+  if (v.kind === "oldForum") {
+    expect.soft(new URL(page.url()).pathname, `${label}: vecais forums ved uz galveno`).toBe(MAIN_FORUM);
+    return;
+  }
 
   const readable = canReadClub(role, v.club);
   const locked = page.getByText(LOCKED_TEXT);
   if (readable) await expect.soft(locked, `${label}: grupa slēgta, lai gan drīkst lasīt`).toHaveCount(0);
   else await expect.soft(locked, `${label}: privātās grupas saturs nav paslēpts`).toBeVisible();
   if (v.kind === "topic") {
-    const title = page.getByRole("heading", { name: clubs[v.club]!.postTitle });
+    const title = page.getByRole("heading", { name: topic.postTitle });
     await expect.soft(title, `${label}: tēmas virsraksts`).toHaveCount(readable ? 1 : 0);
   }
   if (v.kind === "events" && readable) {
@@ -221,9 +233,9 @@ async function checkRole(page: Page, role: Role, v: Visit, status: number, label
       await expect.soft(page.getByRole("button", { name, exact: true }), `${label}: poga "${name}"`).toHaveCount(writes ? 1 : 0);
     }
   }
-  // Dzēst tēmu var autors, kapteinis savā grupā un globālais administrators. Demo tēmas autors nav neviens no testa lietotājiem.
+  // Galvenā foruma tēmu dzēš autors (kapteinis) un globālais administrators (punkts 29). Grupas kapteiņa tiesību forumā nav.
   if (v.kind === "topic" && readable) {
-    const canDelete = role === "admin" || (role === "captain" && v.club === "own");
+    const canDelete = role === "admin" || role === "captain";
     // Dzēšana ir tēmas izvēlnē ar trim punktiem (punkts 26). Viesim izvēlnes nav.
     const menuButton = page.getByRole("button", { name: "Tēmas darbības" });
     let deleteItems = 0;

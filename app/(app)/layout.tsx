@@ -7,7 +7,7 @@ import { OnlinePresence } from "@/components/presence/OnlinePresence";
 import { SearchPalette } from "@/components/search/SearchPalette";
 import { ProfileCardProvider } from "@/components/profile/ProfileCardProvider";
 import type { RailClub } from "@/components/shell/rail/types";
-import { getMyClubs } from "@/lib/data/clubs";
+import { getMainClubSlug, getMyClubs } from "@/lib/data/clubs";
 import { getMe } from "@/lib/data/me";
 import { getRailLayout } from "@/lib/data/rail";
 import { normalize } from "@/lib/rail/layout";
@@ -15,7 +15,8 @@ import { normalize } from "@/lib/rail/layout";
 // Lietotnes rāmis kā Discord: grupu josla pa kreisi, saturs vidū.
 // /ienakt lapas ir ārpus šīs grupas, tāpēc pāradresācija uz plūsmu neveido cilpu.
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const [me, clubs, savedRail] = await Promise.all([getMe(), getMyClubs(), getRailLayout()]);
+  const [me, clubs, savedRail, mainSlug] = await Promise.all([getMe(), getMyClubs(), getRailLayout(), getMainClubSlug()]);
+  const forumHref = `/g/${mainSlug}/forums`;
 
   if (me && !me.profile.onboarded_at) redirect("/ienakt/sakums");
 
@@ -57,10 +58,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <ProfileCardProvider>
         <div className="flex h-dvh overflow-hidden">
         <div className="hidden shrink-0 md:block">
-          <ServerRail clubs={railClubs} layout={railLayout} guest={!me} username={me?.profile.username} isAdmin={me?.profile.is_global_admin} />
+          <ServerRail clubs={railClubs} layout={railLayout} guest={!me} username={me?.profile.username} isAdmin={me?.profile.is_global_admin} forumHref={forumHref} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
-        <MobileBar profileHref={me ? `/u/${me.profile.username}` : "/ienakt"} groupsPanel={groupsPanel} />
+        <MobileBar forumHref={forumHref} profileHref={me ? `/u/${me.profile.username}` : "/ienakt"} groupsPanel={groupsPanel} />
       </div>
         <SearchPalette />
       </ProfileCardProvider>

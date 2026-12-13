@@ -29,7 +29,7 @@ export function VoteButtons({ postId, score, myVote, canVote, vertical = true }:
     });
   };
 
-  const btn = "grid size-9 place-items-center rounded-[8px] transition-colors disabled:opacity-40";
+  const btn = "grid size-11 md:size-9 place-items-center rounded-[8px] transition-colors disabled:opacity-40";
   return (
     <div className={cx("flex items-center gap-0.5", vertical ? "flex-col" : "flex-row")}>
       <button

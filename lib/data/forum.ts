@@ -1,88 +1,141 @@
 import "server-only";
+import { cache } from "react";
+import { getMainClubSlug } from "@/lib/data/clubs";
 import { getSession } from "@/lib/data/me";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ReactionCount } from "@/components/emoji/EmojiReactions";
 import { gifsById } from "@/lib/giphy";
 import { attachmentsById } from "@/lib/files/attachment";
+import type { ForumFilter } from "@/lib/forum-filter";
+import type { ClubColor } from "@/lib/types";
 
-export type ForumSort = "aktivas" | "jaunas" | "balsis";
+export interface ClubTag {
+  slug: string;
+  name: string;
+  color: ClubColor;
+}
 
 export interface TopicRow {
   id: string;
-  club_id: string;
   title: string;
   body: string;
   tags: string[];
+  club_tags: ClubTag[];
   score: number;
   author: string;
-  author_id: string | null;
   reply_count: number;
   created_at: string;
-  last_activity: string;
   my_vote: number;
 }
 
-interface CommentShape {
-  created_at: string;
-  deleted_at: string | null;
+const FEED_LIMIT = 60;
+const TOPIC_COLUMNS = "id, title, body, tags, club_tags, score, author, reply_count, created_at";
+
+// Galvenais forums ir publisks (punkts 29, migrācija v28), tāpēc viesis un ienācis lasa vienu skatu public_posts.
+// Skats nerāda izdzēstās tēmas. Ienācis papildus saņem savas balsis.
+export async function getForumFeed(filter: ForumFilter): Promise<TopicRow[]> {
+  const { sb, user } = await getSession();
+  let q = sb.from("public_posts").select(TOPIC_COLUMNS).limit(FEED_LIMIT);
+  // Vairākas birkas: tēmai jābūt visām izvēlētajām (contains ir "satur visas").
+  if (filter.tags.length) q = q.contains("tags", filter.tags);
+  if (filter.groups.length) q = q.contains("club_tag_slugs", filter.groups);
+  if (filter.sort === "neatbildetas") q = q.eq("reply_count", 0);
+  if (filter.sort === "popularakas") q = q.order("score", { ascending: false });
+  const { data, error } = await q.order("created_at", { ascending: false });
+  if (error) console.error("getForumFeed", error.message);
+  const rows = ((data ?? []) as unknown as Array<Omit<TopicRow, "my_vote">>).map((p) => ({
+    ...p,
+    tags: p.tags ?? [],
+    club_tags: p.club_tags ?? [],
+    my_vote: 0,
+  }));
+  if (!user || rows.length === 0) return rows;
+  const { data: votes } = await sb.from("votes").select("post_id, value").eq("user_id", user.id).in("post_id", rows.map((r) => r.id));
+  const mine = new Map((votes ?? []).map((v) => [v.post_id as string, v.value as number]));
+  return rows.map((r) => ({ ...r, my_vote: mine.get(r.id) ?? 0 }));
 }
 
-// Globālais administrators caur RLS redz arī izdzēstās tēmas un atbildes (v18, ziņojumiem).
-// Forumā tās nerāda nevienam, tāpēc katrs ienākuša lietotāja vaicājums filtrē deleted_at.
+export interface GroupTagStat extends ClubTag {
+  club_slug: string;
+  club_name: string;
+  post_count: number;
+}
 
-// Tēmas grupā. Viesis lasa caur skatu public_posts, ienācis caur RLS.
-// posts un profiles saista divi ceļi: posts.author_id un tabula votes. Bez nosaukta ceļa PostgREST atbild 300 (PGRST201).
-export async function getTopics(clubId: string, sort: ForumSort, tag?: string): Promise<TopicRow[]> {
+export interface ForumSidebarData {
+  popular: Array<Pick<TopicRow, "id" | "title" | "score" | "reply_count">>;
+  groupTags: GroupTagStat[];
+}
+
+const POPULAR_DAYS = 30;
+const DAY_MS = 24 * 3600 * 1000;
+
+// Labā josla: 5 populārākās pēdējo 30 dienu tēmas un grupu birkas pēc tēmu skaita.
+export async function getForumSidebar(): Promise<ForumSidebarData> {
+  const { sb } = await getSession();
+  const since = new Date(Date.now() - POPULAR_DAYS * DAY_MS).toISOString();
+  const [popular, tags] = await Promise.all([
+    sb.from("public_posts").select("id, title, score, reply_count").gte("created_at", since).order("score", { ascending: false }).order("reply_count", { ascending: false }).limit(5),
+    sb.from("public_club_tags").select("slug, name, color, club_slug, club_name, post_count").order("post_count", { ascending: false }).order("slug").limit(40),
+  ]);
+  if (popular.error) console.error("getForumSidebar popular", popular.error.message);
+  if (tags.error) console.error("getForumSidebar tags", tags.error.message);
+  return { popular: popular.data ?? [], groupTags: (tags.data ?? []) as GroupTagStat[] };
+}
+
+export interface MyGroupTag extends ClubTag {
+  id: string;
+  club_name: string;
+  is_private: boolean;
+}
+
+// Birkas, ko lietotājs drīkst pielikt savai tēmai: to grupu birkas, kurās viņš ir biedrs (rpc_set_post_club_tags pārbauda to pašu).
+export async function getMyGroupTags(): Promise<MyGroupTag[]> {
   const { sb, user } = await getSession();
-  let rows: TopicRow[] = [];
+  if (!user) return [];
+  const { data: memberships } = await sb.from("club_members").select("club_id").eq("user_id", user.id);
+  const clubIds = (memberships ?? []).map((m) => m.club_id as string);
+  if (clubIds.length === 0) return [];
+  const { data, error } = await sb.from("club_tags").select("id, slug, name, clubs(name, color, visibility)").in("club_id", clubIds).order("slug");
+  if (error) console.error("getMyGroupTags", error.message);
+  return (data ?? []).map((t) => {
+    const club = t.clubs as unknown as { name: string; color: ClubColor; visibility: string };
+    return { id: t.id, slug: t.slug, name: t.name, color: club.color, club_name: club.name, is_private: club.visibility !== "public" };
+  });
+}
 
-  if (user) {
-    let q = sb
-      .from("posts")
-      .select("id, club_id, title, body, tags, score, created_at, author_id, profiles!posts_author_id_fkey(username), comments(created_at, deleted_at)")
-      .eq("club_id", clubId)
-      .is("deleted_at", null)
-      .limit(80);
-    if (tag) q = q.contains("tags", [tag]);
-    const { data, error } = await q.order("created_at", { ascending: false });
-    if (error) console.error("getTopics", error.message);
-    rows = (data ?? []).map((p) => {
-      const comments = ((p.comments as unknown as CommentShape[]) ?? []).filter((c) => !c.deleted_at);
-      const last = comments.reduce((acc, c) => (c.created_at > acc ? c.created_at : acc), p.created_at);
-      return {
-        id: p.id,
-        club_id: p.club_id,
-        title: p.title,
-        body: p.body,
-        tags: p.tags ?? [],
-        score: p.score,
-        author: (p.profiles as unknown as { username: string } | null)?.username ?? "kāds",
-        author_id: p.author_id,
-        reply_count: comments.length,
-        created_at: p.created_at,
-        last_activity: last,
-        my_vote: 0,
-      };
-    });
-    if (rows.length) {
-      const { data: votes } = await sb.from("votes").select("post_id, value").eq("user_id", user.id).in("post_id", rows.map((r) => r.id));
-      const mine = new Map((votes ?? []).map((v) => [v.post_id as string, v.value as number]));
-      rows = rows.map((r) => ({ ...r, my_vote: mine.get(r.id) ?? 0 }));
-    }
-  } else {
-    let q = sb.from("public_posts").select("id, club_id, title, body, tags, score, author, reply_count, created_at").eq("club_id", clubId).limit(80);
-    if (tag) q = q.contains("tags", [tag]);
-    const { data, error } = await q.order("created_at", { ascending: false });
-    if (error) console.error("getTopics guest", error.message);
-    rows = (data ?? []).map((p) => ({ ...p, tags: p.tags ?? [], author_id: null, last_activity: p.created_at, my_vote: 0 }));
-  }
+// Grupas, kurās lietotājs ir administrators un var izveidot jaunu birku (rpc_create_club_tag).
+export async function getAdminClubsForTags(): Promise<Array<{ id: string; name: string }>> {
+  const { sb, user } = await getSession();
+  if (!user) return [];
+  const { data } = await sb.from("club_members").select("clubs(id, name, is_main)").eq("user_id", user.id).eq("role", "admin");
+  return (data ?? [])
+    .map((r) => r.clubs as unknown as { id: string; name: string; is_main: boolean } | null)
+    .filter((c): c is { id: string; name: string; is_main: boolean } => Boolean(c && !c.is_main))
+    .map((c) => ({ id: c.id, name: c.name }));
+}
 
-  const sorters: Record<ForumSort, (a: TopicRow, b: TopicRow) => number> = {
-    aktivas: (a, b) => b.last_activity.localeCompare(a.last_activity),
-    jaunas: (a, b) => b.created_at.localeCompare(a.created_at),
-    balsis: (a, b) => b.score - a.score || b.created_at.localeCompare(a.created_at),
-  };
-  return [...rows].sort(sorters[sort]);
+// Tēmas grupu birkas tēmas lapai (skats public_posts).
+export async function getTopicClubTags(postId: string): Promise<ClubTag[]> {
+  const { sb } = await getSession();
+  const { data } = await sb.from("public_posts").select("club_tags").eq("id", postId).maybeSingle();
+  return ((data?.club_tags as ClubTag[] | null) ?? []);
+}
+
+// Grupas pirmā birka. Ienācis lasa tabulu club_tags (RLS), viesis skatu public_club_tags.
+export const getClubTagSlug = cache(async (clubId: string, clubSlug: string): Promise<string | null> => {
+  const { sb, user } = await getSession();
+  const { data } = user
+    ? await sb.from("club_tags").select("slug").eq("club_id", clubId).order("created_at").limit(1).maybeSingle()
+    : await sb.from("public_club_tags").select("slug").eq("club_slug", clubSlug).order("slug").limit(1).maybeSingle();
+  return (data?.slug as string | undefined) ?? null;
+});
+
+// Grupas "forums" saite: galvenais forums ar šīs grupas birku. Galvenajai grupai tas ir tās pašas forums.
+export async function getForumHref(club: { id: string; slug: string; is_main: boolean }): Promise<string | undefined> {
+  if (club.is_main) return undefined;
+  const [main, tag] = await Promise.all([getMainClubSlug(), getClubTagSlug(club.id, club.slug)]);
+  const base = `/g/${main}/forums`;
+  return tag ? `${base}?grupa=${encodeURIComponent(tag)}` : base;
 }
 
 export interface CommentRow {

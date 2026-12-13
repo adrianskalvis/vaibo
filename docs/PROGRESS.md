@@ -432,6 +432,23 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Adrianam: demo projektiem ir izdomātas GitHub adreses, tāpēc cilne "Kods" tiem rāda "nav atrasts". Ja gribi dzīvu piemēru, ieliec demo projektam īstu publisku repozitoriju. Nav obligāti: `GITHUB_API_TOKEN` (fine-grained, bez piekļuves repozitorijiem) `.env.local` un Vercel paceļ GitHub limitu no 60 līdz 5000 stundā.
 - Nākamais: cikls 8, punkts 29 (viens galvenais forums).
 
+#### Cikls 8 (no 05:02 līdz 05:50): punkts 29, viens galvenais forums
+- Forums tagad ir tikai galvenajā grupā (`/g/vaibo/forums`). Migrācija v28 pārcēla 60 tēmas ar savas grupas birku un izdzēsa 8 grupu foruma kanālus. Jaunai grupai foruma kanāla nav, toties ir grupas birka.
+- Vecās adreses: `/g/<grupa>/forums` ved uz `/g/vaibo/forums?grupa=<birka>`, `/g/<grupa>/forums/<id>` uz to pašu tēmu. Grupas kanālu sarakstā "forums" ved uz galveno forumu ar grupas birku.
+- Plūsma ar balsīm un atbilžu skaitu, kārtošana "Jaunākās", "Populārākās", "Neatbildētās", vairāku birku filtrs adresē (tēmai jābūt visām), labajā pusē 5 mēneša populārākās tēmas un grupu birkas. "Forums" kreisajā joslā un telefona apakšējā joslā (tagad 6 vietas), saite ar `prefetch`.
+- Jaunas tēmas formā līdz 3 savu grupu birkām un piezīme, ka tēma būs publiska, arī ar privātas grupas birku. Grupas administrators labajā joslā veido jaunu birku (līdz 3 grupai).
+- Migrācijas v28 un v28b uzliktas Supabase. `db-sargs` pārrakstīja 40 vecos DB testus un uzbrukumu fikstūras galvenajam forumam. Mainījās testu jēga: 110, 111, 113 (grupas administrators svešu tēmu vairs nedzēš, globālais dzēš), 63 un 64 (privāta tēma aizstāta ar čata ziņu un izdzēstu tēmu), 112 un 173 (privātas tēmas pārbaudes izņemtas, tās sedz 99 un 173 ar privātām ziņām un failiem). Uzbrukumi no 425 uz 418: 16 privāto tēmu mēģinājumi izņemti, 13 foruma mēģinājumi pievienoti.
+- E2e pārrakstīti: `moderesana.spec.ts` (kapteinis galvenajā forumā svešu tēmu un atbildi dzēst nevar, globālais administrators dzēš atbildi), `lomas.spec.ts` (vecā foruma adrese, galvenā foruma tēma), `emoji`, `gif`, `profila-kartite`, `launi-ievaddati` (demo tēmas galvenajā forumā).
+- `drosibas-audits` 0 kritisku, 0 augstu, 2 vidēji, 5 zemi. 1 vidējs un 2 zemi izlaboti (v28b, Discord paziņojums), pārējie `drosiba.md`. `tekstu-redaktors` 8 teksti. `dizaina-qa` 9 obligāti: 8 izlaboti (44 px pieskārieni telefonā, kontrasts uz `bg-raised`, 8 px stūris, gaišie un tīri ekrānuzņēmumi, DIZAINS.md plūmes krāsa), 1 (ekrāni neatbilst kodam) atrisināts ar jaunu uzņemšanu.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 158 no 158, `npm run db:test` 0 kļūdu (191 tests), `npm run db:attack` 418 no 418, pilns `npm run test:e2e` 51 no 54 (14,8 min). 3 kritumi bija testa lietotāju tīrīšanā (`payments_user_id_fkey`), kamēr vienlaikus darbojās `db:attack`. Pēc tam šie 3 un `galvenais-forums.spec.ts` izturēja 14 no 14 ar dizaina labojumiem.
+- Neizdevās pirmajā reizē: `lib/data/forum.ts` rediģējot nejauši izdzēsu `getTopic` (tsc to atrada, atjaunots no git). Jaunais tests atrada 2 pogas "Iekšā". `db:attack` pirmajā reizē 2 Storage dzēšanas mēģinājumi uzrādīja kļūdu, otrajā visi atteikti; iespējams, pārejoša Storage kļūda, nākamajā K ciklā pārbaudīt dzēšanu caur `storage.objects`.
+- Lēmums: privāto demo grupu 11 tēmas ir publiskas galvenajā forumā (prasība "tēma vienmēr publiska", demo lietotāji izdomāti). Īsta privātas grupas tēma pārcelšanā tiktu paslēpta, tādu bija 0.
+- Lēmums: vairākas birkas filtrā nozīmē "visas", lai filtrs sašaurina. Grupas birkas adresē ir `grupa`, tēmu birkas `birka`, lai tās nesajaucas.
+- Lēmums: veco kārtošanu "Aktīvās" un "Balsis" aizstāj "Jaunākās" un "Populārākās". Vecā adrese `?sort=aktivas` atver jaunākās.
+- Lēmums: tēmu ar pielikumu no privātas grupas pārcelšanas funkcija atsaka, jo Storage failu SQL nevar pārvietot. Tādu bija 0. Jauni pielikumi forumā iet galvenās grupas mapē.
+- Dokumentācija: `IZMAINAS.md` 26. nodaļa, attēli 143 līdz 152 (arī gaišais režīms), `drosiba.md` sadaļa "cikls 8". Skripts `scripts/docs/forum-screens.ts`.
+- Adrianam nekas jauns nav jādara. Nākamais: cikls 9 ir K (sākt ar Storage dzēšanas pārbaudi `db:attack` un birku dzēšanu), pēc tam punkts 30.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

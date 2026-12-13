@@ -101,9 +101,9 @@ test("profila kartīte: kartīte, vidējais logs, pilnā lapa un labošana", asy
   });
 
   await test.step("forumā autora vārds atver kartīti", async () => {
-    // Publiskā grupa ar demo tēmām, tāpat kā emoji.spec.ts.
-    await page.goto("/g/vtdt-web/forums");
-    await page.locator('a[href^="/g/vtdt-web/forums/"]').first().click();
+    // Galvenais forums ar demo tēmām (punkts 29), tāpat kā emoji.spec.ts.
+    await page.goto("/g/vaibo/forums");
+    await page.locator('a[href^="/g/vaibo/forums/"]').first().click();
     await page.waitForURL(/\/forums\/[0-9a-f-]{36}$/);
     const author = page.locator("article [data-user-link]").filter({ hasText: /\S/ }).first();
     const authorName = (await author.getAttribute("data-user-link")) ?? "";

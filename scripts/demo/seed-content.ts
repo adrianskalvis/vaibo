@@ -15,15 +15,20 @@ type Counts = { posts: number; comments: number; votes: number };
 
 async function insertTopic(ctx: Ctx, t: DemoTopic, counts: Counts): Promise<void> {
   const info = club(ctx, t.club);
+  const main = club(ctx, "vaibo");
   await ensureMember(ctx, t.club, t.author);
   const postedAt = pastTime(ctx.now, t.daysAgo, t.daysAgo === 0 ? 8 : 14);
+  // v28: visas tēmas galvenajā forumā, grupu norāda grupas birka.
   const post = await ctx.db.query<{ id: string }>(
     `insert into posts (club_id, author_id, title, body, tags, is_demo, created_at)
      values ($1, $2, $3, $4, $5::text[], true, $6) returning id`,
-    [info.id, userId(ctx, t.author), t.title, t.body, t.tags, postedAt],
+    [main.id, userId(ctx, t.author), t.title, t.body, t.tags, postedAt],
   );
   const postId = post.rows[0].id;
   counts.posts += 1;
+  if (info.tagId) {
+    await ctx.db.query("insert into post_club_tags (post_id, tag_id) values ($1, $2)", [postId, info.tagId]);
+  }
 
   const answerIds: string[] = [];
   let at = postedAt;

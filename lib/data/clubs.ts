@@ -90,6 +90,16 @@ export const getClub = cache(async (slug: string): Promise<ClubView | null> => {
   };
 });
 
+export const MAIN_CLUB_FALLBACK = "vaibo";
+
+// Galvenā grupa (Vaibo). Tajā ir vienīgais forums (punkts 29).
+export const getMainClubSlug = cache(async (): Promise<string> => {
+  const { sb } = await getSession();
+  const { data, error } = await sb.from("public_clubs").select("slug").eq("is_main", true).maybeSingle();
+  if (error) console.error("getMainClubSlug", error.message);
+  return (data?.slug as string | undefined) ?? MAIN_CLUB_FALLBACK;
+});
+
 export const getChannels = cache(async (clubId: string): Promise<Channel[]> => {
   const { sb, user } = await getSession();
   // Viesis lasa skatu public_channels (tikai publiskas grupas). Biedrs lasa tabulu caur RLS.

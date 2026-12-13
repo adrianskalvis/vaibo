@@ -14,17 +14,30 @@ import { insertAt } from "@/lib/emoji";
 import { GifPicker } from "@/components/gif/GifPicker";
 import { createTopic } from "@/lib/actions/forum";
 import { FORUM_TAGS, type ForumTag } from "@/lib/forum-tags";
+import type { MyGroupTag } from "@/lib/data/forum";
 import type { Gif } from "@/lib/gif";
 import { cx } from "@/lib/cx";
 
 const field = "w-full rounded-[12px] bg-raised px-3 outline-none focus:ring-2 focus:ring-accent";
 
-export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug: string }) {
+interface NewTopicButtonProps {
+  clubId: string;
+  clubSlug: string;
+  // Savu grupu birkas. Filtrā izvēlētās grupas birka ir atzīmēta jau sākumā.
+  groupTags: MyGroupTag[];
+  preselect: string[];
+}
+
+const MAX_GROUP_TAGS = 3;
+
+export function NewTopicButton({ clubId, clubSlug, groupTags, preselect }: NewTopicButtonProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [tags, setTags] = useState<ForumTag[]>(["jautājums"]);
+  const [groupIds, setGroupIds] = useState<string[]>(() => groupTags.filter((t) => preselect.includes(t.slug)).slice(0, MAX_GROUP_TAGS).map((t) => t.id));
+  const privateChosen = groupTags.filter((t) => t.is_private && groupIds.includes(t.id));
   const [error, setError] = useState<string | null>(null);
   const [gif, setGif] = useState<Gif | null>(null);
   // GIF izvēlne atveras tajā pašā logā, jo otrs logs virs šī aizsegtu formu.
@@ -47,6 +60,8 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
 
   const toggle = (t: ForumTag) =>
     setTags((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : prev.length >= 3 ? prev : [...prev, t]));
+  const toggleGroup = (id: string) =>
+    setGroupIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= MAX_GROUP_TAGS ? prev : [...prev, id]));
 
   return (
     <>
@@ -74,7 +89,7 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
           onSubmit={(e) => {
             e.preventDefault();
             start(async () => {
-              const res = await createTopic({ clubId, clubSlug, title, body: await emoji.finalize(body), tags, gifId: gif?.id, attachmentId: files.attachment?.id });
+              const res = await createTopic({ clubId, clubSlug, title, body: await emoji.finalize(body), tags, gifId: gif?.id, attachmentId: files.attachment?.id, groupTagIds: groupIds });
               if (!res.ok || !res.data) return setError(res.error ?? "Neizdevās.");
               setOpen(false);
               router.push(`/g/${clubSlug}/forums/${res.data.id}`);
@@ -146,13 +161,41 @@ export function NewTopicButton({ clubId, clubSlug }: { clubId: string; clubSlug:
                   key={t}
                   onClick={() => toggle(t)}
                   aria-pressed={tags.includes(t)}
-                  className={cx("min-h-9 rounded-[8px] px-3 text-sm font-medium", tags.includes(t) ? "bg-accent text-on-color" : "bg-raised text-muted")}
+                  className={cx("min-h-11 rounded-[8px] px-3 text-sm font-medium md:min-h-9", tags.includes(t) ? "bg-accent text-on-color" : "bg-raised text-muted")}
                 >
                   {t}
                 </button>
               ))}
             </div>
           </fieldset>
+          {groupTags.length > 0 && (
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium">Grupas birka (0 līdz 3)</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {groupTags.map((t) => {
+                  const on = groupIds.includes(t.id);
+                  return (
+                    <button
+                      type="button"
+                      key={t.id}
+                      data-color={t.color}
+                      onClick={() => toggleGroup(t.id)}
+                      aria-pressed={on}
+                      title={t.club_name}
+                      className={cx("min-h-11 rounded-[8px] px-3 text-sm font-semibold md:min-h-9", on ? "bg-accent text-on-color" : "bg-bg text-accent-ink")}
+                    >
+                      #{t.slug}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+          <p className="rounded-[12px] bg-raised px-3 py-2 text-sm text-muted" data-testid="topic-public-note">
+            {privateChosen.length > 0
+              ? `${privateChosen.map((t) => t.club_name).join(", ")} ${privateChosen.length > 1 ? "ir privātas grupas" : "ir privāta grupa"}, bet tēma forumā būs publiska. To var lasīt arī bez konta.`
+              : "Tēma forumā būs publiska. To var lasīt arī bez konta."}
+          </p>
           {error && (
             <p className="text-sm text-[var(--kirsis-ink)]" role="alert">
               {error}

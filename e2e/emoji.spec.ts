@@ -82,8 +82,8 @@ test("emoji čatā un forumā: izvēlne, pabeigšana, reakcijas", async ({ page 
   });
 
   await test.step("foruma tēmai reakcija ar emoji, paliek pēc pārlādes", async () => {
-    // Galvenajā grupā tēmu nav. Demo grupa ar tēmām, tai pievienojas.
-    const forumClub = "/g/vtdt-web";
+    // Forums ir tikai galvenajā grupā (punkts 29), demo tēmas ir tur.
+    const forumClub = "/g/vaibo";
     await page.goto(`${forumClub}/forums`);
     const join = page.getByRole("button", { name: "Iekšā", exact: true }).first();
     if (await join.isVisible()) {

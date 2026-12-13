@@ -4,7 +4,8 @@ import type { Client } from "pg";
 export type ClubInfo = {
   id: string;
   chatId: string;
-  forumId: string;
+  // v28: forums ir tikai galvenajā grupā. Grupas tēma iet tur ar šo birku (galvenajai grupai null).
+  tagId: string | null;
   visibility: "public" | "private";
   admins: readonly string[];
   members: Set<string>;

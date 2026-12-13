@@ -1,4 +1,4 @@
-import { BookmarkSimple, Compass, Gift, MagnifyingGlass, Plus, ShieldCheck, SignIn, Sparkle, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr";
+import { BookmarkSimple, ChatsCircle, Compass, Gift, MagnifyingGlass, Plus, ShieldCheck, SignIn, Sparkle, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr";
 import { SearchButton } from "@/components/search/SearchButton";
 import { RailLink } from "@/components/shell/RailLink";
 import { ClubRail } from "@/components/shell/rail/ClubRail";
@@ -11,12 +11,13 @@ interface ServerRailProps {
   guest: boolean;
   username?: string | null;
   isAdmin?: boolean;
+  forumHref: string;
 }
 
 const roundTile = "grid size-12 place-items-center rounded-[20px] bg-surface transition-[border-radius,background-color,color] duration-200";
 
-// Grupu josla kreisajā malā: tavas grupas (velkamas, ar mapēm), meklēšana, "+". Apakšā draugi, balvas, Vaibo+ un profils.
-export function ServerRail({ clubs, layout, guest, username, isAdmin }: ServerRailProps) {
+// Grupu josla kreisajā malā: tavas grupas (velkamas, ar mapēm), meklēšana, forums, "+". Apakšā draugi, balvas, Vaibo+ un profils.
+export function ServerRail({ clubs, layout, guest, username, isAdmin, forumHref }: ServerRailProps) {
   return (
     <nav aria-label="Grupas" className="flex h-full w-[72px] flex-col items-center overflow-y-auto bg-bg py-3 thin-scroll">
       {clubs.length > 0 && <ClubRail key={clubs.map((c) => c.id).join()} clubs={clubs} initial={layout} />}
@@ -27,6 +28,11 @@ export function ServerRail({ clubs, layout, guest, username, isAdmin }: ServerRa
             <MagnifyingGlass weight="bold" size={22} />
           </SearchButton>
         </li>
+        <RailLink href={forumHref} match={forumHref} label="Forums" prefetch>
+          <span className={`${roundTile} text-[var(--debess-ink)] hover:bg-debess hover:text-on-color`}>
+            <ChatsCircle weight="fill" size={24} />
+          </span>
+        </RailLink>
         <RailLink href="/atklat" match="/atklat" label="Atrast grupas">
           <span className={`${roundTile} text-[var(--zale-ink)] hover:bg-zale hover:text-on-color`}>
             <Compass weight="fill" size={24} />

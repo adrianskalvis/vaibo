@@ -16,7 +16,7 @@ Neko nekopējam: ne logotipus, ne ilustrācijas, ne maskotus, ne tekstus.
 Tumšais režīms ir noklusējums. Fons nav melns, tas ir tumši zili violets.
 - nakts #15172B (fons), virsma #1F2240, pacelta virsma #2A2E55, teksts #F4F5FB, kluss teksts #A9AFCF
 - gaišajā režīmā: fons #FFFFFF, virsma #F2F3F8, teksts #0E1020
-- krāsu komplekts kartītēm un grupām: zāle #3FBF7F, ķirsis #FF5A7A, saule #FFCB3D, debess #4D8DF7, plūme #7B5CFA
+- krāsu komplekts kartītēm un grupām: zāle #3FBF7F, ķirsis #FF5A7A, saule #FFCB3D, debess #4D8DF7, plūme #8D72FB (kodā kopš 07.12.: #7B5CFA ar tumšu tekstu deva 4,27:1, zem 4,5:1)
 Noteikumi:
 - Krāsa ir vesela kartītes virsma ar tumšu tekstu uz tās. Nekādu pāreju (gradient) un spīdumu.
 - Lietotnes rāmis (joslas, navigācija) ir kluss. Krāsu ienes grupas krāsa, uzlīmes un kartītes.

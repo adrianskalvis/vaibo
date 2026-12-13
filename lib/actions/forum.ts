@@ -18,6 +18,7 @@ const topicSchema = z.object({
   tags: z.array(z.enum(FORUM_TAGS)).min(1, "Izvēlies vismaz 1 birku.").max(3, "Ne vairāk kā 3 birkas."),
   gifId: z.string().regex(GIF_ID).optional(),
   attachmentId: z.uuid().optional(),
+  groupTagIds: z.array(z.uuid()).max(3, "Ne vairāk kā 3 grupu birkas.").default([]),
 });
 
 // GIF pārbauda serveris pirms ieraksta (lib/giphy.ts). Atgriež ID vai kļūdas tekstu.
@@ -47,6 +48,15 @@ export async function createTopic(input: z.input<typeof topicSchema>): Promise<A
   }
   const path = `/g/${clubSlug}/forums/${data.id}`;
   await notifyDiscord("tēma", title, path);
+  // Grupu birkas pārbauda datubāze: tikai savas grupas birka (rpc_set_post_club_tags, migrācija v28).
+  if (parsed.data.groupTagIds.length) {
+    const { error: tagError } = await sb.rpc("rpc_set_post_club_tags", { p_post: data.id, p_tags: parsed.data.groupTagIds });
+    if (tagError) {
+      console.error("createTopic tags", tagError.code, tagError.message);
+      revalidatePath(`/g/${clubSlug}/forums`);
+      return { ok: true, data: { id: data.id }, error: tagError.code === "P0001" ? tagError.message : "Tēma saglabāta, bet grupas birka netika pielikta." };
+    }
+  }
   revalidatePath(`/g/${clubSlug}/forums`);
   return { ok: true, data: { id: data.id } };
 }
@@ -130,4 +140,26 @@ export async function vote(input: z.input<typeof voteSchema>): Promise<ActionRes
     return { ok: false, error: "Balsot var tikai grupas biedri." };
   }
   return { ok: true };
+}
+
+const clubTagSchema = z.object({
+  clubId: z.uuid(),
+  slug: z.string().regex(/^[a-z0-9-]{2,30}$/, "Birkā tikai mazie burti, cipari un defise, 2 līdz 30 zīmes."),
+  name: safeText({ min: 1, max: 30, minMessage: "Ieraksti nosaukumu.", maxMessage: "Nosaukums līdz 30 zīmēm." }),
+});
+
+// Jauna grupas birka. Tiesības un limitu (3 grupai) pārbauda rpc_create_club_tag.
+export async function createClubTag(input: z.input<typeof clubTagSchema>): Promise<ActionResult<{ id: string }>> {
+  const parsed = clubTagSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Pārbaudi laukus." };
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const { data, error } = await sb.rpc("rpc_create_club_tag", { p_club: parsed.data.clubId, p_slug: parsed.data.slug, p_name: parsed.data.name });
+  if (error) {
+    console.error("createClubTag", error.code, error.message);
+    if (error.code === "23505") return { ok: false, error: "Tāda birka jau ir. Izvēlies citu." };
+    return { ok: false, error: error.code === "P0001" ? error.message : "Birka netika izveidota. Pamēģini vēlreiz." };
+  }
+  revalidatePath("/g/[slug]/[kanals]", "page");
+  return { ok: true, data: { id: data as string } };
 }

@@ -13,20 +13,17 @@ function privateClubReads(f: Fixture, client: SupabaseClient, group: string): At
     expected: NO_ROWS,
     run: () => readBlocked(run()),
   });
+  // v28: privātas grupas tēmu vairs nav (forums ir tikai galvenajā grupā). Privātās grupas saturs ir čats un faili.
   return [
     read("clubs row", () => client.from("clubs").select("id, name").eq("id", p.id)),
     read("channels", () => client.from("channels").select("id").eq("club_id", p.id)),
     read("messages", () => client.from("messages").select("id, body").eq("channel_id", p.chatId)),
     read("posts", () => client.from("posts").select("id, title").eq("club_id", p.id)),
-    read("comments", () => client.from("comments").select("id, body").eq("id", p.commentId)),
     read("events", () => client.from("events").select("id").eq("club_id", p.id)),
     read("registrations", () => client.from("registrations").select("id").eq("event_id", p.eventId)),
     read("club_members", () => client.from("club_members").select("user_id").eq("club_id", p.id)),
     read("message_reactions", () => client.from("message_reactions").select("message_id").eq("message_id", p.messageId)),
     read("emoji_reactions on message", () => client.from("emoji_reactions").select("id, emoji").eq("message_id", p.messageId)),
-    read("emoji_reactions on post", () => client.from("emoji_reactions").select("id, emoji").eq("post_id", p.postId)),
-    read("emoji_reactions on comment", () => client.from("emoji_reactions").select("id, emoji").eq("comment_id", p.commentId)),
-    read("votes", () => client.from("votes").select("post_id").eq("post_id", p.postId)),
     read("event_seats view", () => client.from("event_seats").select("event_id").eq("event_id", p.eventId)),
     read("join requests", () => client.from("club_join_requests").select("user_id").eq("club_id", p.id)),
   ];
@@ -129,20 +126,10 @@ export function anonReads(f: Fixture): Attempt[] {
   const group = "anon";
   const p = f.privateClub;
   const views: Attempt[] = [
-    { name: "public_posts has private post", run: () => readBlocked(n.from("public_posts").select("id").eq("id", p.postId)) },
-    { name: "public_comments has private comment", run: () => readBlocked(n.from("public_comments").select("id").eq("id", p.commentId)) },
     { name: "public_events has private event", run: () => readBlocked(n.from("public_events").select("id").eq("id", p.eventId)) },
     { name: "public_channels has private channel", run: () => readBlocked(n.from("public_channels").select("id").eq("club_id", p.id)) },
     { name: "read messages (any)", run: () => readBlocked(n.from("messages").select("id").limit(5)) },
     { name: "read emoji_reactions (any)", run: () => readBlocked(n.from("emoji_reactions").select("id").limit(5)) },
-    {
-      name: "public_emoji_reactions has private post",
-      run: () => readBlocked(n.from("public_emoji_reactions").select("emoji").eq("post_id", p.postId)),
-    },
-    {
-      name: "public_emoji_reactions has private comment",
-      run: () => readBlocked(n.from("public_emoji_reactions").select("emoji").eq("comment_id", p.commentId)),
-    },
     { name: "read profiles (victim)", run: () => readBlocked(n.from("profiles").select("id").eq("id", f.victimId)) },
     { name: "read profiles (any)", run: () => readBlocked(n.from("profiles").select("id").limit(5)) },
     { name: "read gift_codes (any)", run: () => readBlocked(n.from("gift_codes").select("code").limit(5)) },

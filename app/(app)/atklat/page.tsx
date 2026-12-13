@@ -7,6 +7,7 @@ import { InviteForm } from "@/components/club/InviteForm";
 import { ButtonLink } from "@/components/ui/Button";
 import { getMyClubs, getPublicClubs } from "@/lib/data/clubs";
 import { getMe, getSession } from "@/lib/data/me";
+import { withGroupTag } from "@/lib/forum-group-tag";
 import { INTERESTS, type ClubColor } from "@/lib/types";
 import { timeAgo } from "@/lib/format";
 
@@ -27,11 +28,11 @@ async function getFreshTopics(): Promise<FreshTopic[]> {
   const { sb } = await getSession();
   const { data, error } = await sb
     .from("public_posts")
-    .select("id, title, club_slug, club_name, club_color, author, reply_count, created_at")
+    .select("id, title, club_slug, club_name, club_color, club_tags, author, reply_count, created_at")
     .order("created_at", { ascending: false })
     .limit(8);
   if (error) console.error("getFreshTopics", error.message);
-  return (data ?? []) as FreshTopic[];
+  return (data ?? []).map(withGroupTag) as FreshTopic[];
 }
 
 const interestLabel = (slug: string) => INTERESTS.find((i) => i.slug === slug)?.label ?? slug;

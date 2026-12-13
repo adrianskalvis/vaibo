@@ -9,6 +9,7 @@ import { GlassNav } from "@/components/ui/GlassNav";
 import { ButtonLink } from "@/components/ui/Button";
 import { defaultPlacement } from "@/lib/stickers";
 import { getMe, getSession } from "@/lib/data/me";
+import { withGroupTag } from "@/lib/forum-group-tag";
 import { getUpcomingPublicEvents } from "@/lib/data/events";
 import { getPrizes } from "@/lib/data/prizes";
 import { getPublicClubs } from "@/lib/data/clubs";
@@ -56,12 +57,12 @@ async function getTopics(): Promise<Topic[]> {
   const { data, error } = await sb
     .from("public_posts")
     .select(
-      "id, title, club_slug, club_name, club_color, reply_count, created_at",
+      "id, title, club_slug, club_name, club_color, club_tags, reply_count, created_at",
     )
     .order("created_at", { ascending: false })
     .limit(5);
   if (error) console.error("home topics", error.message);
-  return (data ?? []) as Topic[];
+  return (data ?? []).map(withGroupTag) as Topic[];
 }
 
 // Sākumlapa pēc DIZAINS.md B varianta. Visi saraksti un skaitļi nāk no datubāzes.

@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { CalendarCheck, Compass, MagnifyingGlass, SquaresFour, UserCircle } from "@phosphor-icons/react";
+import { CalendarCheck, ChatsCircle, Compass, MagnifyingGlass, SquaresFour, UserCircle } from "@phosphor-icons/react";
 import { OPEN_SEARCH_EVENT } from "@/components/search/SearchPalette";
 import { Sheet } from "@/components/ui/Sheet";
 import { cx } from "@/lib/cx";
 
 interface MobileBarProps {
   profileHref: string;
+  forumHref: string;
   // Grupas un kanāli, ko rāda Sheet no apakšas.
   groupsPanel: ReactNode;
 }
 
-// 390 px: apakšējā josla ar 5 vietām. "Grupas" atver kanālus kā Sheet no apakšas.
-export function MobileBar({ profileHref, groupsPanel }: MobileBarProps) {
+// 390 px: apakšējā josla ar 6 vietām. "Grupas" atver kanālus kā Sheet no apakšas.
+export function MobileBar({ profileHref, forumHref, groupsPanel }: MobileBarProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -32,6 +33,10 @@ export function MobileBar({ profileHref, groupsPanel }: MobileBarProps) {
           <SquaresFour weight="fill" size={24} aria-hidden />
           Grupas
         </button>
+        <Link href={forumHref} prefetch className={cx(item, tone(pathname.startsWith(forumHref)))}>
+          <ChatsCircle weight="fill" size={24} aria-hidden />
+          Forums
+        </Link>
         <Link href="/atklat" className={cx(item, tone(pathname.startsWith("/atklat")))}>
           <Compass weight="fill" size={24} aria-hidden />
           Atrast

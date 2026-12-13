@@ -9,11 +9,12 @@ import type { Channel, ClubColor } from "@/lib/types";
 interface MobileChannelsProps {
   club: { slug: string; name: string; color: ClubColor };
   channels: Channel[];
+  forumHref?: string;
   children: ReactNode;
 }
 
 // Platā ekrānā tikai virsraksts. Šaurā: poga, kas atver kanālus no apakšas.
-export function MobileChannels({ club, channels, children }: MobileChannelsProps) {
+export function MobileChannels({ club, channels, forumHref, children }: MobileChannelsProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -28,7 +29,7 @@ export function MobileChannels({ club, channels, children }: MobileChannelsProps
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={club.name}>
         <div data-color={club.color} className="pb-4">
-          <ChannelList clubSlug={club.slug} channels={channels} onNavigate={() => setOpen(false)} />
+          <ChannelList clubSlug={club.slug} channels={channels} forumHref={forumHref} onNavigate={() => setOpen(false)} />
         </div>
       </Sheet>
     </>

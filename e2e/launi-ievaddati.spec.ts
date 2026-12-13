@@ -13,7 +13,7 @@ const MEMBER = `e2e-lj${RUN}`;
 const CLUB_NAME = `e2e grupa li${RUN.slice(-6)}`;
 const MOBILE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
-const FORUM_DEMO = "/g/vtdt-web/forums";
+const FORUM_DEMO = "/g/vaibo/forums";
 
 const IMG = `<img src=x onerror=window.__xss=1> ${RUN}`;
 const SCRIPT = `<script>window.__xss=2</script> ${RUN}`;

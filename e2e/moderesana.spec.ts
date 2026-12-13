@@ -3,7 +3,8 @@ import { connectDb } from "../scripts/demo/env";
 import { cleanupTestUsers } from "../scripts/test-cleanup";
 
 // Cikls 21 (BACKLOG K): tēmu un atbilžu dzēšana pēc lomām un ziņojuma izskatīšana.
-// Biedrs dzēš savu tēmu, kapteinis dzēš biedra atbildi savā grupā, globālais administrators noņem ziņoto tēmu.
+// Biedrs dzēš savu tēmu. Forums kopš punkta 29 ir tikai galvenajā grupā, un to moderē tikai globālie administratori:
+// grupas kapteinis svešu tēmu un atbildi dzēst nevar, globālais administrators dzēš atbildi un noņem ziņoto tēmu.
 // Izdzēstais paliek datubāzē (v18 mīkstā dzēšana), bet forumā to neredz neviens.
 test.describe.configure({ mode: "serial" });
 
@@ -11,6 +12,7 @@ const RUN = Date.now().toString(36);
 const NAMES = { member: `e2e-mb${RUN}`, captain: `e2e-mk${RUN}`, admin: `e2e-ma${RUN}` } as const;
 const CLUB_NAME = `e2e grupa mk${RUN.slice(-6)}`;
 const MOBILE = { width: 390, height: 844 };
+const FORUM = "/g/vaibo/forums";
 
 type Role = keyof typeof NAMES;
 interface Fixture {
@@ -60,8 +62,10 @@ async function seed(slug: string): Promise<Fixture> {
   const users = await query<{ id: string; username: string }>("select id, username from profiles where username = any($1)", [Object.values(NAMES)]);
   const id = (name: string) => users.find((u) => u.username === name)!.id;
   const ids = { member: id(NAMES.member), captain: id(NAMES.captain), admin: id(NAMES.admin) };
-  const club = (await query<{ id: string }>("select id from clubs where slug = $1", [slug]))[0].id;
-  await query("insert into club_members (club_id, user_id, role) values ($1, $2, 'member') on conflict do nothing", [club, ids.member]);
+  const own = (await query<{ id: string }>("select id from clubs where slug = $1", [slug]))[0].id;
+  await query("insert into club_members (club_id, user_id, role) values ($1, $2, 'member') on conflict do nothing", [own, ids.member]);
+  // Tēmas ir galvenajā forumā (punkts 29).
+  const club = (await query<{ id: string }>("select id from clubs where is_main", []))[0].id;
   const memberTopic = await topic(club, ids.member, `Mana tēma ${RUN}`);
   const reportedTopic = await topic(club, ids.member, `Ziņotā tēma ${RUN}`);
   const captainTopic = await topic(club, ids.captain, `Kapteiņa tēma ${RUN}`);
@@ -83,7 +87,7 @@ async function open(browser: Browser, role: Role): Promise<{ page: Page; close: 
   return { page, close: () => context.close() };
 }
 
-const topicUrl = (id: string) => `/g/${fx.slug}/forums/${id}`;
+const topicUrl = (id: string) => `${FORUM}/${id}`;
 
 test.afterAll(async () => {
   await query("update profiles set is_global_admin = false where username = $1", [NAMES.admin]);
@@ -146,7 +150,7 @@ test("biedrs dzēš savu tēmu, svešai tēmai pogas nav", async ({ browser }) =
   const dialog = page.getByRole("dialog", { name: "Dzēst tēmu?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Dzēst tēmu" }).click();
-  await page.waitForURL(new RegExp(`/g/${fx.slug}/forums$`));
+  await page.waitForURL(new RegExp(`${FORUM}$`));
   await expect(page.getByText(`Mana tēma ${RUN}`)).toHaveCount(0);
   await expect(page.getByText(`Kapteiņa tēma ${RUN}`)).toBeVisible();
 
@@ -157,12 +161,20 @@ test("biedrs dzēš savu tēmu, svešai tēmai pogas nav", async ({ browser }) =
   await close();
 });
 
-test("kapteinis dzēš biedra atbildi savā grupā", async ({ browser }) => {
+test("grupas kapteinis galvenajā forumā svešu tēmu un atbildi dzēst nevar", async ({ browser }) => {
   const { page, close } = await open(browser, "captain");
-  // Biedra tēma kapteiņa grupā: kapteinis var dzēst.
   await page.goto(topicUrl(fx.reportedTopic));
-  expect(await deleteCount(page, page, "post")).toBe(1);
+  await expect(page.getByRole("heading", { name: `Ziņotā tēma ${RUN}` })).toBeVisible();
+  expect(await deleteCount(page, page, "post")).toBe(0);
+  await page.goto(topicUrl(fx.captainTopic));
+  const memberReply = page.getByRole("listitem").filter({ hasText: `Biedra atbilde ${RUN}` });
+  await expect(memberReply).toBeVisible();
+  expect(await deleteCount(memberReply, page, "comment")).toBe(0);
+  await close();
+});
 
+test("globālais administrators dzēš biedra atbildi", async ({ browser }) => {
+  const { page, close } = await open(browser, "admin");
   await page.goto(topicUrl(fx.captainTopic));
   await expect(page.getByText(`Biedra atbilde ${RUN}`)).toBeVisible();
   await startDelete(page.getByRole("listitem").filter({ hasText: `Biedra atbilde ${RUN}` }), page, "comment");
@@ -173,7 +185,7 @@ test("kapteinis dzēš biedra atbildi savā grupā", async ({ browser }) => {
   await expect(page.getByRole("heading", { name: "0 atbildes" })).toBeVisible();
 
   const rows = await query("select deleted_at is not null as gone, deleted_by from comments where id = $1", [fx.memberComment]);
-  expect(rows[0]).toEqual({ gone: true, deleted_by: fx.ids.captain });
+  expect(rows[0]).toEqual({ gone: true, deleted_by: fx.ids.admin });
   await close();
 });
 
@@ -192,7 +204,7 @@ test("administrators noņem ziņoto tēmu no /admin", async ({ browser }) => {
   expect(report[0]).toEqual({ status: "resolved", handled_by: fx.ids.admin });
 
   // Izdzēsto tēmu forumā neredz arī administrators.
-  await page.goto(`/g/${fx.slug}/forums`);
+  await page.goto(FORUM);
   await expect(page.getByText(`Kapteiņa tēma ${RUN}`)).toBeVisible();
   await expect(page.getByText(`Ziņotā tēma ${RUN}`)).toHaveCount(0);
   await close();

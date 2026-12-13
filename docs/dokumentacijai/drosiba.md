@@ -501,3 +501,26 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 ### Testi
 - `e2e/projekta-kods.spec.ts`: `<script>` un `javascript:` no README ir teksts, ceļš ar `..` tiek atteikts, gaidoša projekta lapa viesim ir 404.
 - `lib/github/parse.test.ts`: svešas adreses un bīstami ceļi tiek atteikti.
+
+## Nakts 3 (13.12.), cikls 8: viens galvenais forums (punkts 29)
+
+### Kas pārbaudīts
+- Grupas birku tēmai pieliek tikai `rpc_set_post_club_tags`: zvanītājs ir tēmas autors vai globālais administrators un katras birkas grupas biedrs. Tiešs ieraksts `post_club_tags` tiek atteikts.
+- Birku veido tikai `rpc_create_club_tag`: šīs grupas administrators vai globālais administrators, ne vairāk kā 3 grupai.
+- Pāradresācija ved tikai uz relatīvu adresi `/g/<galvenā>/forums`, svešs domēns nav iespējams. Filtra `grupa` vērtības iet caur `^[a-z0-9-]{2,30}$`, `birka` caur zināmo birku sarakstu, ne vairāk kā 5 katra.
+- Forumu moderē tikai globālie administratori: grupas kapteinis svešu tēmu un atbildi galvenajā forumā dzēst nevar (`e2e/moderesana.spec.ts`, DB testi 110, 111, 113).
+- `drosibas-audits`: 0 kritisku, 0 augstu, 2 vidēji, 5 zemi.
+
+### Atrasts un izlabots šajā ciklā
+- Vidējs: `club_tags` bija lasāma visiem ienākušajiem, arī privātu grupu birkas un `created_by` (grupas veidotājs). Migrācija v28b: birku redz, ja var lasīt grupu vai birkai ir publiska tēma. `created_by` nevienam nav lasāms (kolonnu tiesības). DB tests 190, 3 jauni uzbrukumi.
+- Zems: `post_club_tags` rādīja paslēptas tēmas saiti ar privātas grupas birku. Tagad `can_read_post(post_id)`.
+- Zems: ja grupas birka netika pielikta, Discord paziņojums netika sūtīts. Paziņojums tagad iet pirms birkas.
+- Zems (sekas no pirmā labojuma): ne-biedrs, kas atver privātas grupas veco foruma adresi, redz grupas birku adresē tikai tad, ja tai jau ir publiska tēma. Citādi pāradresācija ved uz galveno forumu bez filtra.
+
+### Atstāts
+- Vidējs, lēmums: privāto demo grupu 11 tēmas ir publiskas galvenajā forumā. Prasība saka, ka tēma galvenajā forumā vienmēr ir publiska, un demo lietotāji ir izdomāti. Īsta (ne demo) privātas grupas tēma pārcelšanā tiktu paslēpta, tādu bija 0.
+- Zems, lēmums: privātas grupas birku tēmai drīkst pielikt jebkurš grupas biedrs (BACKLOG teksts). Tad birka un grupas krāsa kļūst redzama viesim. Grupas nosaukums jau ir publisks skatā `public_clubs`.
+- Zems: birkām nav dzēšanas, pārdēvēšanas un "Ziņot", slug ir unikāls visam Vaibo. Jāpieliek ar punktu 30 (grupas iestatījumi).
+
+### Testi
+- `e2e/galvenais-forums.spec.ts`, `lib/forum-filter.test.ts` (ļaunas adreses vērtības), `supabase/test.sql` 181 līdz 191, `scripts/attack/cases-forum.ts` (13 mēģinājumi).

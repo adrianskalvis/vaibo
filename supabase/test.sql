@@ -81,27 +81,27 @@ select stock = 49 as ok from prizes where title = 'Uzlīmju paka';
 -- ============================================================
 -- v2 (supabase/migrations/20261207100000_v2_core.sql)
 -- ============================================================
-\echo '15. Jaunai grupai automātiski #čats un #forums, seed grupām arī'
+\echo '15. Jaunai grupai automātiski tikai #čats (v28: forums tikai galvenajā grupai), seed grupām arī'
 insert into clubs (slug, name) values ('testa-grupa', 'Testa grupa');
-select count(*) = 2 and bool_and(slug in ('cats','forums')) as ok
+select count(*) = 1 and bool_and(slug = 'cats') as ok
 from channels where club_id = (select id from clubs where slug = 'testa-grupa');
-select count(*) = 4 as seed_ok from channels where club_id in (select id from clubs where slug in ('vaibo','vtdt-web'));
+select count(*) = 3 as seed_ok from channels where club_id in (select id from clubs where slug in ('vaibo','vtdt-web'));
 
-\echo '16. Tēma bez kanāla nonāk grupas forumā'
+\echo '16. Tēma bez kanāla nonāk galvenās grupas forumā'
 insert into posts (club_id, author_id, title, body, tags)
-values ((select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000002', 'Pirmā tēma', 'Sveiki visiem forumā', '{jautājums}');
+values ((select id from clubs where is_main), '00000000-0000-0000-0000-000000000002', 'Pirmā tēma', 'Sveiki visiem forumā', '{jautājums}');
 select ch.kind = 'forum' and ch.club_id = p.club_id as ok
 from posts p join channels ch on ch.id = p.channel_id where p.title = 'Pirmā tēma';
 
 \echo '17. Tēma čata kanālā: jābūt kļūdai'
 insert into posts (club_id, channel_id, author_id, title, body)
-values ((select id from clubs where slug = 'vtdt-web'),
-        (select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'vtdt-web')),
+values ((select id from clubs where is_main),
+        (select id from channels where slug = 'cats' and club_id = (select id from clubs where is_main)),
         '00000000-0000-0000-0000-000000000002', 'Nepareizs kanāls', 'x');
 
 \echo '18. Ziņa foruma kanālā: jābūt kļūdai'
 insert into messages (channel_id, author_id, body)
-values ((select id from channels where slug = 'forums' and club_id = (select id from clubs where slug = 'vtdt-web')),
+values ((select id from channels where slug = 'forums' and club_id = (select id from clubs where is_main)),
         '00000000-0000-0000-0000-000000000003', 'čau');
 
 \echo '19. 10 ziņas 10 sekundēs der, 11. ziņa: jābūt kļūdai'
@@ -199,8 +199,8 @@ select exists (select 1 from user_stickers us join stickers s on s.id = us.stick
 insert into profiles (id, username, is_demo) values ('00000000-0000-0000-0000-000000000099', 'demo-lietotajs', true);
 insert into clubs (slug, name, is_demo) values ('demo-grupa', 'Demo grupa', true);
 insert into posts (club_id, author_id, title, body, tags, is_demo)
-values ((select id from clubs where slug = 'demo-grupa'), '00000000-0000-0000-0000-000000000099', 'Demo tēma', 'Demo tēmas teksts', '{pārējais}', true),
-       ((select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000002', 'Demo tēma 2', 'Demo tēmas teksts', '{pārējais}', true);
+values ((select id from clubs where is_main), '00000000-0000-0000-0000-000000000099', 'Demo tēma', 'Demo tēmas teksts', '{pārējais}', true),
+       ((select id from clubs where is_main), '00000000-0000-0000-0000-000000000002', 'Demo tēma 2', 'Demo tēmas teksts', '{pārējais}', true);
 insert into messages (channel_id, author_id, body, is_demo)
 values ((select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'demo-grupa')),
         '00000000-0000-0000-0000-000000000099', 'demo', true);
@@ -447,25 +447,27 @@ delete from posts where title = 'Pirmā tēma';
 select count(*) = 0 as post_and_comment_cascade_ok from emoji_reactions;
 rollback;
 
-\echo '63. emoji_reaction_club: ziņa, tēma un atbilde dod savu grupu'
+\echo '63. emoji_reaction_club: ziņa dod savu grupu (arī privātu), tēma un atbilde galveno grupu'
+-- v28: privātu tēmu vairs nav. Privātās grupas gadījums tagad ir čata ziņa.
 begin;
 insert into clubs (slug, name, visibility) values ('emoji-privata', 'Emoji privātā', 'private');
-insert into posts (club_id, author_id, title, body, tags)
-values ((select id from clubs where slug = 'emoji-privata'), '00000000-0000-0000-0000-000000000002', 'Privātā tēma', 'Tēmas teksts testam', '{pārējais}');
+insert into messages (channel_id, author_id, body)
+values ((select id from channels where slug = 'cats' and club_id = (select id from clubs where slug = 'emoji-privata')),
+        '00000000-0000-0000-0000-000000000002', 'Privātā ziņa');
 insert into comments (post_id, author_id, body)
-values ((select id from posts where title = 'Privātā tēma'), '00000000-0000-0000-0000-000000000002', 'Privātā atbilde');
+values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000002', 'Galvenā atbilde');
 select emoji_reaction_club((select id from messages where body = 'ziņa 1'), null, null) = (select id from clubs where slug = 'vtdt-web')
-   and emoji_reaction_club(null, (select id from posts where title = 'Pirmā tēma'), null) = (select id from clubs where slug = 'vtdt-web')
-   and emoji_reaction_club(null, null, (select id from comments where body = 'Privātā atbilde')) = (select id from clubs where slug = 'emoji-privata')
-   and emoji_reaction_club(null, (select id from posts where title = 'Privātā tēma'), null) = (select id from clubs where slug = 'emoji-privata')
+   and emoji_reaction_club(null, (select id from posts where title = 'Pirmā tēma'), null) = (select id from clubs where is_main)
+   and emoji_reaction_club(null, null, (select id from comments where body = 'Galvenā atbilde')) = (select id from clubs where is_main)
+   and emoji_reaction_club((select id from messages where body = 'Privātā ziņa'), null, null) = (select id from clubs where slug = 'emoji-privata')
    as reaction_club_ok;
 rollback;
 
-\echo '64. public_emoji_reactions: publiskās tēmas un atbildes skaits, bez ziņām, privātās grupas un user_id'
+\echo '64. public_emoji_reactions: publiskās tēmas un atbildes skaits, bez ziņām, izdzēstas tēmas un user_id'
+-- v28: privātu tēmu vairs nav. Slēptais gadījums tagad ir izdzēsta tēma galvenajā forumā.
 begin;
-insert into clubs (slug, name, visibility) values ('emoji-privata-2', 'Emoji privātā 2', 'private');
 insert into posts (club_id, author_id, title, body, tags)
-values ((select id from clubs where slug = 'emoji-privata-2'), '00000000-0000-0000-0000-000000000002', 'Slepena tēma', 'Tēmas teksts testam', '{pārējais}');
+values ((select id from clubs where is_main), '00000000-0000-0000-0000-000000000002', 'Slepena tēma', 'Tēmas teksts testam', '{pārējais}');
 insert into comments (post_id, author_id, body)
 values ((select id from posts where title = 'Pirmā tēma'), '00000000-0000-0000-0000-000000000003', 'Skata atbilde');
 insert into emoji_reactions (post_id, user_id, emoji)
@@ -477,6 +479,7 @@ insert into emoji_reactions (message_id, user_id, emoji)
 values ((select id from messages where body = 'ziņa 1'), '00000000-0000-0000-0000-000000000002', '🎉');
 insert into emoji_reactions (post_id, user_id, emoji)
 values ((select id from posts where title = 'Slepena tēma'), '00000000-0000-0000-0000-000000000002', '🙈');
+update posts set deleted_at = now() where title = 'Slepena tēma';
 select exists (select 1 from public_emoji_reactions where post_id = (select id from posts where title = 'Pirmā tēma') and emoji = '🔥' and n = 2)
    and exists (select 1 from public_emoji_reactions where comment_id = (select id from comments where body = 'Skata atbilde') and emoji = '👍' and n = 1)
    and not exists (select 1 from public_emoji_reactions where emoji in ('🎉', '🙈'))
@@ -814,7 +817,7 @@ insert into t84 values
   (6, 'Labs virsraksts', 'Pietiekami garš teksts', '{}');
 select array_agg(pg_temp.try_sql(format(
          'insert into posts (club_id, author_id, title, body, tags) values ((select id from clubs where slug = %L), %L, %L, %L, %L)',
-         'vtdt-web', '00000000-0000-0000-0000-000000000002', title, body, tags)) order by n)
+         'vaibo', '00000000-0000-0000-0000-000000000002', title, body, tags)) order by n)
        = array['23514','23514','23514','23514','23514','23514'] as bad_posts_rejected_ok
 from t84;
 select pg_temp.try_sql($$update posts set tags = '{nav-tada}' where title = 'Pirmā tēma'$$) = '23514' as bad_tag_update_rejected_ok;
@@ -980,15 +983,21 @@ create temp table v14 as select
   '00000000-0000-0000-0000-000000000003'::uuid as janis;
 insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, width, height)
 select 'a0000000-0000-0000-0000-000000000001', anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.png', 'bilde.png', 'image/png', 1000, 640, 480 from v14;
+-- v28: tēmas ir tikai galvenajā forumā. Atkārtotu failu atbildē pārbauda ar galvenās grupas failu.
 insert into posts (club_id, author_id, title, body, tags)
-select club, anna, 'Faila tēma', 'Tēma failu testam', array['jautājums'] from v14;
+select (select id from clubs where is_main), anna, 'Faila tēma', 'Tēma failu testam', array['jautājums'] from v14;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes)
+select 'a0000000-0000-0000-0000-000000000002', anna, c.id, c.id || '/' || anna || '/' || gen_random_uuid() || '.txt', 'a.txt', 'text/plain', 10
+from v14, clubs c where c.is_main;
+insert into comments (post_id, author_id, body, attachment_id)
+select id, '00000000-0000-0000-0000-000000000002', '', 'a0000000-0000-0000-0000-000000000002' from posts where title = 'Faila tēma';
 select pg_temp.try_sql(format($$insert into messages (channel_id, author_id, attachment_id) values (%L, %L, 'a0000000-0000-0000-0000-000000000001')$$, chat, janis)) = 'P0001' as foreign_file_rejected_ok,
        pg_temp.try_sql(format($$insert into messages (channel_id, author_id, attachment_id) values (%L, %L, 'a0000000-0000-0000-0000-000000000001')$$, main_chat, anna)) = 'P0001' as other_club_rejected_ok
 from v14;
 select pg_temp.try_sql(format($$insert into messages (channel_id, author_id, attachment_id) values (%L, %L, 'a0000000-0000-0000-0000-000000000001')$$, chat, anna)) = 'ok' as file_only_message_ok
 from v14;
 select pg_temp.try_sql(format($$insert into messages (channel_id, author_id, body, attachment_id) values (%L, %L, 'vēlreiz', 'a0000000-0000-0000-0000-000000000001')$$, chat, anna)) in ('P0001', '23505') as reuse_in_message_rejected_ok,
-       pg_temp.try_sql(format($$insert into comments (post_id, author_id, body, attachment_id) select id, %L, '', 'a0000000-0000-0000-0000-000000000001' from posts where title = 'Faila tēma'$$, anna)) = 'P0001' as reuse_in_comment_rejected_ok
+       pg_temp.try_sql(format($$insert into comments (post_id, author_id, body, attachment_id) select id, %L, '', 'a0000000-0000-0000-0000-000000000002' from posts where title = 'Faila tēma'$$, anna)) = 'P0001' as reuse_in_comment_rejected_ok
 from v14;
 rollback;
 
@@ -1036,14 +1045,15 @@ update messages set deleted_at = now() where attachment_id = 'a0000000-0000-0000
 select not attachment_visible('a0000000-0000-0000-0000-000000000021', elza) as deleted_member_blocked_ok,
        attachment_visible('a0000000-0000-0000-0000-000000000021', adrians) as deleted_admin_sees_ok
 from v14;
+-- v28: tēma ar failu ir galvenajā forumā, fails galvenās grupas mapē.
 insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, width, height)
 select 'a0000000-0000-0000-0000-000000000023', marta, c.id, c.id || '/' || marta || '/' || gen_random_uuid() || '.jpg', 'foto.jpg', 'image/jpeg', 100, 10, 10
-from v14, clubs c where c.slug = 'vtdt-web';
+from v14, clubs c where c.is_main;
 insert into posts (club_id, author_id, title, body, tags, attachment_id)
 select c.id, marta, 'Publiska tēma ar failu', 'Publiskas tēmas fails', array['projekts'], 'a0000000-0000-0000-0000-000000000023'
-from v14, clubs c where c.slug = 'vtdt-web';
+from v14, clubs c where c.is_main;
 select attachment_visible('a0000000-0000-0000-0000-000000000023', null) as public_post_guest_sees_ok,
-       (select visibility from clubs where slug = 'vtdt-web') = 'public' as vtdt_is_public_ok;
+       (select visibility from clubs where is_main) = 'public' as main_is_public_ok;
 rollback;
 
 \echo '100. Izdzēstu ziņu atjaunot (deleted_at atpakaļ uz null): kļūda P0001; virziena zīme faila nosaukumā: kļūda 23514'
@@ -1301,7 +1311,9 @@ rollback;
 -- ============================================================
 -- Lietotāji: adrians (1) globālais administrators; anna (2), janis (3) vtdt-web administratori; marta (6) vtdt-web biedre;
 -- edgars (7) vtdt-web nav biedrs. Privātā grupa v18-priv: marta administratore, anna un janis biedri.
--- P1 vtdt-web (marta), P2 v18-priv (janis), P3 vtdt-web (janis). C1 uz P3 (marta), C2 uz P2 (anna), C3 uz P1 (karlis).
+-- v28: visas tēmas ir galvenajā forumā (moderē tikai globālais administrators). Privātā grupa v18-priv paliek
+-- kā grupa ar biedriem, tēmu tajā vairs nav.
+-- P1 galvenais forums (marta), P2 galvenais forums (janis), P3 galvenais forums (janis). C1 uz P3 (marta), C2 uz P2 (anna), C3 uz P1 (karlis).
 create or replace function pg_temp.try_msg(p_sql text) returns text
 language plpgsql as $$
 begin
@@ -1320,9 +1332,9 @@ begin
     ('18000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000002', 'member'),
     ('18000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000003', 'member');
   insert into posts (id, club_id, author_id, title, body, tags) values
-    ('18000000-0000-0000-0000-0000000000f1', (select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000006', 'V18 tēma 1', 'Martas tēma publiskajā grupā', '{pārējais}'),
-    ('18000000-0000-0000-0000-0000000000f2', '18000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-000000000003', 'V18 tēma 2', 'Jāņa tēma privātajā grupā', '{pārējais}'),
-    ('18000000-0000-0000-0000-0000000000f3', (select id from clubs where slug = 'vtdt-web'), '00000000-0000-0000-0000-000000000003', 'V18 tēma 3', 'Jāņa tēma publiskajā grupā', '{pārējais}');
+    ('18000000-0000-0000-0000-0000000000f1', (select id from clubs where is_main), '00000000-0000-0000-0000-000000000006', 'V18 tēma 1', 'Martas tēma galvenajā forumā', '{pārējais}'),
+    ('18000000-0000-0000-0000-0000000000f2', (select id from clubs where is_main), '00000000-0000-0000-0000-000000000003', 'V18 tēma 2', 'Jāņa otrā tēma galvenajā forumā', '{pārējais}'),
+    ('18000000-0000-0000-0000-0000000000f3', (select id from clubs where is_main), '00000000-0000-0000-0000-000000000003', 'V18 tēma 3', 'Jāņa tēma galvenajā forumā', '{pārējais}');
   insert into comments (id, post_id, author_id, body) values
     ('18000000-0000-0000-0000-0000000000e1', '18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000006', 'Martas atbilde'),
     ('18000000-0000-0000-0000-0000000000e2', '18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000002', 'Annas atbilde'),
@@ -1336,7 +1348,7 @@ select soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0
 select deleted_at = now() and deleted_by = '00000000-0000-0000-0000-000000000006' as row_marked_ok
 from posts where id = '18000000-0000-0000-0000-0000000000f1';
 select soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000006') = now()
-   and soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000002') = now() as repeat_returns_same_ok;
+   and soft_delete_post('18000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-000000000001') = now() as repeat_returns_same_ok;
 select deleted_by = '00000000-0000-0000-0000-000000000006' as deleted_by_kept_ok
 from posts where id = '18000000-0000-0000-0000-0000000000f1';
 select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000007')$$)
@@ -1346,34 +1358,33 @@ select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-000000
        = 'P0001 Tēmu dzēš autors vai grupas administrators' as member_rejected_ok;
 rollback;
 
-\echo '111. soft_delete_post: kapteinis savā grupā var (vtdt-web anna, v18-priv marta); marta kā kapteine citā grupā (vtdt-web): P0001; globālais administrators privātā grupā bez biedra statusa var'
+\echo '111. soft_delete_post: galveno forumu moderē tikai globālais administrators; grupu administratori (vtdt-web anna, v18-priv marta) svešu tēmu dzēst nevar: P0001'
+-- v28: agrāk grupas administrators dzēsa tēmas savas grupas forumā. Tagad tēmas ir galvenajā forumā.
 begin;
 select pg_temp.v18_fixture();
 select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000006')$$)
-       = 'P0001 Tēmu dzēš autors vai grupas administrators' as captain_other_club_rejected_ok;
-select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002') is not null as captain_own_club_ok;
-select deleted_by = '00000000-0000-0000-0000-000000000002' as captain_recorded_ok from posts where id = '18000000-0000-0000-0000-0000000000f3';
-select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000006') is not null as private_captain_ok;
-select soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000001') is not null as global_admin_ok,
-       not exists (select 1 from club_members where club_id = '18000000-0000-0000-0000-0000000000c1'
-                   and user_id = '00000000-0000-0000-0000-000000000001') as admin_not_member_ok;
+       = 'P0001 Tēmu dzēš autors vai grupas administrators' as private_club_admin_rejected_ok,
+       pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002')$$)
+       = 'P0001 Tēmu dzēš autors vai grupas administrators' as public_club_admin_rejected_ok;
+select soft_delete_post('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000001') is not null as global_admin_post_ok;
+select deleted_by = '00000000-0000-0000-0000-000000000001' as global_admin_recorded_ok from posts where id = '18000000-0000-0000-0000-0000000000f3';
+select soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000001') is not null as global_admin_ok;
 rollback;
 
-\echo '112. Nebiedrs privātā grupā: tēmai un atbildei tā pati kļūda kā neesošam id; biedrs izdzēstai svešai tēmai: "nav atrasta"'
+\echo '112. Neesoša tēma un atbilde: "nav atrasta"; bez lietotāja: "nav atrasta"; biedrs izdzēstai svešai tēmai: "nav atrasta"'
+-- v28: privātu tēmu vairs nav, tāpēc pārbaude "nebiedrs privātā grupā saņem to pašu kļūdu" izņemta.
+-- Privātas grupas ziņas un faila slēpšanu svešajam pārbauda 99 (private_outsider_blocked_ok) un 173.
 begin;
 select pg_temp.v18_fixture();
-select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000007')$$)
-       = pg_temp.try_msg($$select soft_delete_post(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) as post_same_error_ok,
-       pg_temp.try_msg($$select soft_delete_post(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) = 'P0001 Tēma nav atrasta' as post_not_found_text_ok,
-       pg_temp.try_msg($$select soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000007')$$)
-       = pg_temp.try_msg($$select soft_delete_comment(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) as comment_same_error_ok,
+select pg_temp.try_msg($$select soft_delete_post(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) = 'P0001 Tēma nav atrasta' as post_not_found_text_ok,
+       pg_temp.try_msg($$select soft_delete_comment(gen_random_uuid(), '00000000-0000-0000-0000-000000000007')$$) = 'P0001 Atbilde nav atrasta' as comment_not_found_text_ok,
        pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f2', null)$$) = 'P0001 Tēma nav atrasta' as no_user_ok;
 select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000003') is not null as author_deleted_ok;
 select pg_temp.try_msg($$select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000002')$$)
        = 'P0001 Tēma nav atrasta' as deleted_hidden_from_member_ok;
 rollback;
 
-\echo '113. soft_delete_comment: autors dzēš; svešs P0001; kapteinis savā grupā var; izdzēstas tēmas atbildi svešs biedrs neatrod'
+\echo '113. soft_delete_comment: autors dzēš; svešs P0001; grupas administrators P0001, globālais var; izdzēstas tēmas atbildi svešs biedrs neatrod'
 begin;
 select pg_temp.v18_fixture();
 select soft_delete_comment('18000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-000000000006') is not null as author_ok;
@@ -1381,7 +1392,9 @@ select deleted_by = '00000000-0000-0000-0000-000000000006' as recorded_ok from c
 select pg_temp.try_msg($$select soft_delete_comment('18000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-000000000007')$$)
        = 'P0001 Atbildi dzēš autors vai grupas administrators' as stranger_rejected_ok,
        (select deleted_at is null from comments where id = '18000000-0000-0000-0000-0000000000e3') as unchanged_ok;
-select soft_delete_comment('18000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-000000000003') is not null as captain_ok;
+select pg_temp.try_msg($$select soft_delete_comment('18000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-000000000003')$$)
+       = 'P0001 Atbildi dzēš autors vai grupas administrators' as club_admin_rejected_ok;
+select soft_delete_comment('18000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-000000000001') is not null as global_admin_ok;
 select soft_delete_post('18000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-000000000003') is not null as post_deleted_ok;
 select pg_temp.try_msg($$select soft_delete_comment('18000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-000000000003')$$)
        = 'P0001 Atbilde nav atrasta' as comment_of_deleted_post_hidden_ok,
@@ -1482,7 +1495,7 @@ rollback;
 
 \echo '117. Storage tīrīšana: izdzēstas tēmas un atbildes fails pēc 31 dienas sarakstā (arī dzīva atbilde izdzēstā tēmā); pēc 1 dienas, ar atvērtu ziņojumu par tēmu vai atbildi un dzīvas atbildes fails nav; gc_delete atstāj tēmu izdzēstu'
 begin;
-create temp table v18gc as select (select id from clubs where slug = 'vtdt-web') as club, '00000000-0000-0000-0000-000000000002'::uuid as anna;
+create temp table v18gc as select (select id from clubs where is_main) as club, '00000000-0000-0000-0000-000000000002'::uuid as anna;
 insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes, created_at)
 select x.id, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.txt', 'gc.txt', 'text/plain', 10, now() - interval '40 days'
 from v18gc, (values ('a0000000-0000-0000-0000-000000000051'::uuid), ('a0000000-0000-0000-0000-000000000052'::uuid),
@@ -1537,11 +1550,11 @@ insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, s
 select x.id, x.uploader, c.id, c.id || '/' || x.uploader || '/' || gen_random_uuid() || '.txt', 'v18.txt', 'text/plain', 10
 from clubs c, (values ('a0000000-0000-0000-0000-000000000061'::uuid, '00000000-0000-0000-0000-000000000006'::uuid),
                       ('a0000000-0000-0000-0000-000000000062'::uuid, '00000000-0000-0000-0000-000000000005'::uuid)) x(id, uploader)
-where c.slug = 'vtdt-web';
+where c.is_main;
 -- Failu pievieno tikai izveidojot (v14), tāpēc P4 ar failu un tās atbilde C4 ar failu.
 insert into posts (id, club_id, author_id, title, body, tags, attachment_id)
 select '18000000-0000-0000-0000-0000000000f4', id, '00000000-0000-0000-0000-000000000006', 'V18 tēma 4', 'Martas tēma ar failu', '{pārējais}', 'a0000000-0000-0000-0000-000000000061'
-from clubs where slug = 'vtdt-web';
+from clubs where is_main;
 insert into comments (post_id, author_id, body, attachment_id)
 values ('18000000-0000-0000-0000-0000000000f4', '00000000-0000-0000-0000-000000000005', 'Kārļa fails', 'a0000000-0000-0000-0000-000000000062');
 insert into comments (post_id, author_id, body) values ('18000000-0000-0000-0000-0000000000f3', '00000000-0000-0000-0000-000000000002', 'Otrā atbilde');
@@ -2314,16 +2327,16 @@ select pg_temp.try_msg($$update clubs set kind = 'group' where id = '22000000-00
        pg_temp.try_sql($$insert into clubs (slug, name, kind) values ('v22-cits', 'Cits veids', 'kurss')$$) = '23514' as bad_kind_ok;
 rollback;
 
-\echo '149. v22 kanāli: klasei čats, forums un uzdevumi (position 2); parastai grupai 2 kanāli; assignments kanāls parastā grupā P0001'
+\echo '149. v22 kanāli: klasei čats un uzdevumi (position 2); parastai grupai 1 kanāls (v28: bez foruma); assignments kanāls parastā grupā P0001'
 begin;
 select pg_temp.v22_fixture();
 select (select array_agg(kind || ':' || slug || ':' || name || ':' || position order by position) from channels where club_id = pg_temp.u('c1'))
-       = array['chat:cats:čats:0', 'forum:forums:forums:1', 'assignments:uzdevumi:uzdevumi:2'] as class_channels_ok,
-       (select count(*) from channels where club_id = pg_temp.u('c2')) = 2
-   and not exists (select 1 from channels where club_id = pg_temp.u('c2') and kind = 'assignments') as group_two_channels_ok;
+       = array['chat:cats:čats:0', 'assignments:uzdevumi:uzdevumi:2'] as class_channels_ok,
+       (select count(*) from channels where club_id = pg_temp.u('c2')) = 1
+   and not exists (select 1 from channels where club_id = pg_temp.u('c2') and kind = 'assignments') as group_one_channel_ok;
 select pg_temp.try_msg($$insert into channels (club_id, kind, slug, name) values ('22000000-0000-0000-0000-0000000000c2', 'assignments', 'uzd', 'uzd')$$)
        = 'P0001 Uzdevumu kanāls ir tikai klases grupā.' as group_assignments_channel_rejected_ok,
-       pg_temp.try_sql($$update channels set kind = 'assignments' where club_id = '22000000-0000-0000-0000-0000000000c2' and slug = 'forums'$$) = 'P0001' as group_kind_update_rejected_ok;
+       pg_temp.try_sql($$update channels set kind = 'assignments' where club_id = '22000000-0000-0000-0000-0000000000c2' and slug = 'cats'$$) = 'P0001' as group_kind_update_rejected_ok;
 rollback;
 
 \echo '150. v22 vaibo_is_teacher: klases administrators true, skolēns false, parastas grupas administrators false; sestais skolotājs kļūda'
@@ -3018,7 +3031,7 @@ language sql immutable as $$
     when 'm3'   then '25000000-0000-0000-0000-0000000000f3'  -- out ziņa Q čatā
     when 'm4'   then '25000000-0000-0000-0000-0000000000f4'  -- mem ziņa P otrajā čatā
     when 'm6'   then '25000000-0000-0000-0000-0000000000f6'  -- izdzēsta mem ziņa P čatā
-    when 'post' then '25000000-0000-0000-0000-0000000000a1'  -- mem tēma P forumā
+    when 'post' then '25000000-0000-0000-0000-0000000000a1'  -- mem tēma galvenajā forumā (v28)
     when 'cmt'  then '25000000-0000-0000-0000-0000000000a2'  -- adm atbilde mem tēmā
   end)::uuid
 $$;
@@ -3092,12 +3105,13 @@ begin
     (pg_temp.v25('m6'), pg_temp.v25('p1'), pg_temp.v25('mem'), 'Drīz izdzēsta');
   update messages set deleted_at = now() where id = pg_temp.v25('m6');
   insert into posts (id, club_id, author_id, title, body, tags) values
-    (pg_temp.v25('post'), pg_temp.v25('P'), pg_temp.v25('mem'), 'Biedra tēma', 'Tēmas sākotnējais teksts', array['jautājums']);
+    (pg_temp.v25('post'), (select id from clubs where is_main), pg_temp.v25('mem'), 'Biedra tēma', 'Tēmas sākotnējais teksts', array['jautājums']);
   insert into comments (id, post_id, author_id, body) values
     (pg_temp.v25('cmt'), pg_temp.v25('post'), pg_temp.v25('adm'), 'Administratora atbilde');
 end $$;
 
-\echo '173. v25 saved_items: savs saraksts redzams tikai sev; citam user_id 42501; svešas privātas grupas ziņu un tēmu saglabāt 42501; izdzēstu ziņu 42501; svešu ierakstu dzēst nevar; viesis 42501'
+\echo '173. v25 saved_items: savs saraksts redzams tikai sev; citam user_id 42501; svešas privātas grupas ziņu saglabāt 42501; izdzēstu ziņu 42501; svešu ierakstu dzēst nevar; viesis 42501'
+-- v28: privātu tēmu vairs nav. Gadījums "svešas privātas grupas tēma" izņemts, privātas grupas saturu pārbauda d_foreign_private_msg.
 begin;
 select pg_temp.v25_fixture();
 select pg_temp.v25_supabase();
@@ -3115,7 +3129,6 @@ select pg_temp.v25_as('out');
 set local role authenticated;
 insert into r173 values
   ('d_foreign_private_msg', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('out'), pg_temp.v25('m1')))),
-  ('e_foreign_private_post', pg_temp.try_msg(format('insert into saved_items (user_id, post_id) values (%L, %L)', pg_temp.v25('out'), pg_temp.v25('post')))),
   ('f_other_user_id', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('mem'), pg_temp.v25('m3')))),
   ('g_own_public', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('out'), pg_temp.v25('m3'))));
 insert into r173 values ('h_out_sees', (select count(*)::text from saved_items));
@@ -3128,7 +3141,6 @@ reset role;
 select string_agg(label || '=' || state, ' | ' order by label) as states from r173;
 select (select array_agg(state order by label) from r173)
        = array['ok', 'ok', '42501 new row violates row-level security policy for table "saved_items"',
-               '42501 new row violates row-level security policy for table "saved_items"',
                '42501 new row violates row-level security policy for table "saved_items"',
                '42501 new row violates row-level security policy for table "saved_items"',
                'ok', '1', '0', '42501'] as states_ok,
@@ -3387,4 +3399,440 @@ select (select array_agg(state order by label) from r180)
        = array['ok', 'P0001 Pārāk ātri. Pagaidi minūti.', '42501', 'ok'] as states_ok,
        (select pinned_by is null from channel_pins where message_id = pg_temp.v25('m2')) as service_pin_no_owner_ok,
        (select count(*) from menu_action_log where user_id = pg_temp.v25('adm') and kind = 'pin') = 60 as log_counts_unpinned_ok;
+rollback;
+
+-- ============================================================
+-- v28 (punkts 29): viens galvenais forums, grupu birkas (supabase/migrations/20261213060000_v28_main_forum_core.sql un _rls.sql)
+-- ============================================================
+-- Lietotāji: au (P biedrs, tēmas autors), ad (P administrators), out (Q administrators, nav P biedrs), ga (adrians, globālais).
+-- P privātā grupa v28-priv, Q publiskā grupa v28-publ. post: au tēma galvenajā forumā, post2: out tēma galvenajā forumā.
+create or replace function pg_temp.v28(p text) returns uuid
+language sql immutable as $$
+  select (case p
+    when 'au'    then '00000000-0000-0000-0000-0000000028a1'
+    when 'ad'    then '00000000-0000-0000-0000-0000000028b1'
+    when 'out'   then '00000000-0000-0000-0000-0000000028c1'
+    when 'ga'    then '00000000-0000-0000-0000-000000000001'
+    when 'P'     then '28000000-0000-0000-0000-0000000000c1'
+    when 'Q'     then '28000000-0000-0000-0000-0000000000c2'
+    when 'post'  then '28000000-0000-0000-0000-0000000000a1'
+    when 'post2' then '28000000-0000-0000-0000-0000000000a2'
+  end)::uuid
+$$;
+
+create or replace function pg_temp.v28_tag(p_slug text) returns uuid
+language sql stable as $$
+  select id from club_tags where slug = p_slug
+$$;
+
+create or replace function pg_temp.v28_main() returns uuid
+language sql stable as $$
+  select id from clubs where is_main
+$$;
+
+create or replace function pg_temp.v28_as(p text) returns void
+language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce(pg_temp.v28(p)::text, ''), true)
+$$;
+
+create or replace function pg_temp.v28_post_tags(p_post uuid) returns text[]
+language sql stable as $$
+  select coalesce(array_agg(t.slug order by t.slug), '{}') from post_club_tags pt join club_tags t on t.id = pt.tag_id
+  where pt.post_id = p_post
+$$;
+
+create or replace function pg_temp.v28_fixture() returns void
+language plpgsql as $$
+begin
+  insert into profiles (id, username) values
+    (pg_temp.v28('au'), 'v28_autors'), (pg_temp.v28('ad'), 'v28_admins'), (pg_temp.v28('out'), 'v28_svesais');
+  insert into clubs (id, slug, name, visibility, color, created_by) values
+    (pg_temp.v28('P'), 'v28-priv', 'V28 privātā', 'private', 'kirsis', pg_temp.v28('ad')),
+    (pg_temp.v28('Q'), 'v28-publ', 'V28 publiskā', 'public', 'zale', pg_temp.v28('out'));
+  insert into club_members (club_id, user_id, role) values (pg_temp.v28('P'), pg_temp.v28('au'), 'member');
+  insert into posts (id, club_id, author_id, title, body, tags) values
+    (pg_temp.v28('post'), pg_temp.v28_main(), pg_temp.v28('au'), 'Autora tēma', 'Tēmas teksts galvenajā forumā', array['jautājums']),
+    (pg_temp.v28('post2'), pg_temp.v28_main(), pg_temp.v28('out'), 'Svešā tēma', 'Svešā tēma galvenajā forumā', array['projekts']);
+end $$;
+
+\echo '181. v28 club_tags: grupai automātiski 1 birka, vēl 2 der, 4. P0001; galvenajai grupai P0001; slikta adrese, dublikāts, garš nosaukums P0001'
+begin;
+select pg_temp.v28_fixture();
+create temp table r181 (label text, state text);
+insert into r181 values
+  ('a_second', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), 'v28-otra', 'Otrā'))),
+  ('b_third', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), 'v28-tresa', 'Trešā'))),
+  ('c_fourth', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('ad'), pg_temp.v28('P'), 'v28-ceturta', 'Ceturtā'))),
+  ('d_main_insert', pg_temp.try_msg(format('insert into club_tags (club_id, slug, name) values (%L, %L, %L)', pg_temp.v28_main(), 'v28-galvena', 'Galvenā'))),
+  ('e_main_fn', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('ga'), pg_temp.v28_main(), 'v28-galv', 'Galvenā'))),
+  ('f_bad_slug', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('Q'), 'Slikta adrese', 'Slikta'))),
+  ('g_duplicate', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('Q'), 'v28-priv', 'Dublikāts'))),
+  ('h_long_name', pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('Q'), 'v28-gars', repeat('a', 31))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r181;
+select (select array_agg(state order by label) from r181)
+       = array['ok', 'ok', 'P0001 Grupai var būt ne vairāk kā 3 birkas',
+               'P0001 Galvenajai grupai grupu birku nav', 'P0001 Galvenajai grupai grupu birku nav',
+               'P0001 Birkas adresē var būt 2 līdz 30 mazie latīņu burti, cipari vai defises.',
+               'P0001 Tāda birka jau ir.', 'P0001 Birkas nosaukumā var būt 1 līdz 30 zīmes.'] as states_ok,
+       (select count(*) from club_tags where club_id = pg_temp.v28('P')) = 3 as three_tags_ok,
+       not exists (select 1 from club_tags where club_id = pg_temp.v28_main()) as main_has_no_tags_ok;
+rollback;
+
+\echo '182. v28 rpc_create_club_tag: biedrs un ne-biedrs P0001; grupas administrators un globālais der; tiešs insert, update, delete 42501; viesis 42501'
+begin;
+select pg_temp.v28_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213060100_v28_main_forum_rls.sql
+create temp table r182 (label text, state text);
+grant insert, select on r182 to anon, authenticated;
+select pg_temp.v28_as('au');
+set local role authenticated;
+insert into r182 values
+  ('a_member', pg_temp.try_msg(format('select rpc_create_club_tag(%L, %L, %L)', pg_temp.v28('P'), 'v28-biedra', 'Biedra'))),
+  ('b_direct_insert', pg_temp.try_sql(format('insert into club_tags (club_id, slug, name) values (%L, %L, %L)', pg_temp.v28('P'), 'v28-tiesi', 'Tieši'))),
+  ('c_direct_update', pg_temp.try_sql(format('update club_tags set name = %L where club_id = %L', 'Pārdēvēta', pg_temp.v28('P')))),
+  ('d_direct_delete', pg_temp.try_sql(format('delete from club_tags where club_id = %L', pg_temp.v28('P'))));
+reset role;
+select pg_temp.v28_as('out');
+set local role authenticated;
+insert into r182 values
+  ('e_outsider', pg_temp.try_msg(format('select rpc_create_club_tag(%L, %L, %L)', pg_temp.v28('P'), 'v28-svesa', 'Svešā')));
+reset role;
+select pg_temp.v28_as('ad');
+set local role authenticated;
+insert into r182 values
+  ('f_club_admin', pg_temp.try_msg(format('select rpc_create_club_tag(%L, %L, %L)', pg_temp.v28('P'), 'v28-admina', 'Administratora')));
+reset role;
+select pg_temp.v28_as('ga');
+set local role authenticated;
+insert into r182 values
+  ('g_global_admin', pg_temp.try_msg(format('select rpc_create_club_tag(%L, %L, %L)', pg_temp.v28('Q'), 'v28-globala', 'Globālā')));
+reset role;
+set local role anon;
+insert into r182 values
+  ('h_anon', pg_temp.try_sql(format('select rpc_create_club_tag(%L, %L, %L)', pg_temp.v28('Q'), 'v28-viesa', 'Viesa')));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r182;
+select (select array_agg(state order by label) from r182)
+       = array['P0001 Birku var izveidot tikai grupas administrators.', '42501', '42501', '42501',
+               'P0001 Birku var izveidot tikai grupas administrators.', 'ok', 'ok', '42501'] as states_ok,
+       (select array_agg(slug order by slug) from club_tags where club_id in (pg_temp.v28('P'), pg_temp.v28('Q')))
+         = array['v28-admina', 'v28-globala', 'v28-priv', 'v28-publ'] as tags_ok,
+       (select created_by from club_tags where slug = 'v28-admina') = pg_temp.v28('ad') as created_by_ok;
+rollback;
+
+\echo '183. v28 rpc_set_post_club_tags: autors liek 2 birkas, 4 P0001; svešu tēmu P0001; ne-biedrs P0001; tiešs insert un delete 42501; citas grupas birka paliek; globālais der; izdzēsta tēma P0001; viesis 42501'
+begin;
+select pg_temp.v28_fixture();
+select vaibo_create_club_tag(pg_temp.v28('ad'), pg_temp.v28('P'), 'v28-pa', 'Pa');
+select vaibo_create_club_tag(pg_temp.v28('ad'), pg_temp.v28('P'), 'v28-pb', 'Pb');
+insert into club_members (club_id, user_id, role) values (pg_temp.v28('Q'), pg_temp.v28('au'), 'member');
+select pg_temp.v25_supabase();
+\ir migrations/20261213060100_v28_main_forum_rls.sql
+create temp table r183 (label text, state text);
+grant insert, select on r183 to anon, authenticated;
+select pg_temp.v28_as('au');
+set local role authenticated;
+insert into r183 values
+  ('a_two', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post'),
+     array[pg_temp.v28_tag('v28-priv'), pg_temp.v28_tag('v28-publ')]))),
+  ('b_four', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post'),
+     array[pg_temp.v28_tag('v28-priv'), pg_temp.v28_tag('v28-pa'), pg_temp.v28_tag('v28-pb'), pg_temp.v28_tag('v28-publ')]))),
+  ('c_duplicates', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post'),
+     array[pg_temp.v28_tag('v28-priv'), pg_temp.v28_tag('v28-priv'), pg_temp.v28_tag('v28-publ')]))),
+  ('d_foreign_post', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post2'),
+     array[pg_temp.v28_tag('v28-publ')]))),
+  ('e_unknown_tag', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post'),
+     array[gen_random_uuid()]))),
+  ('f_direct_insert', pg_temp.try_sql(format('insert into post_club_tags (post_id, tag_id) values (%L, %L)', pg_temp.v28('post'), pg_temp.v28_tag('v28-pa')))),
+  ('g_direct_delete', pg_temp.try_sql(format('delete from post_club_tags where post_id = %L', pg_temp.v28('post'))));
+reset role;
+select pg_temp.v28_as('out');
+set local role authenticated;
+insert into r183 values
+  ('h_non_member', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post2'),
+     array[pg_temp.v28_tag('v28-priv')]))),
+  ('i_own_club', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post2'),
+     array[pg_temp.v28_tag('v28-publ')])));
+reset role;
+delete from club_members where club_id = pg_temp.v28('Q') and user_id = pg_temp.v28('au');
+select pg_temp.v28_as('au');
+set local role authenticated;
+insert into r183 values
+  ('j_left_club_stays', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post'), '{}')));
+reset role;
+select pg_temp.v28_as('ga');
+set local role authenticated;
+insert into r183 values
+  ('k_global_admin', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post2'),
+     array[pg_temp.v28_tag('v28-priv'), pg_temp.v28_tag('v28-publ')])));
+reset role;
+update posts set deleted_at = now() where id = pg_temp.v28('post2');
+select pg_temp.v28_as('ga');
+set local role authenticated;
+insert into r183 values
+  ('l_deleted_post', pg_temp.try_msg(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post2'), '{}')));
+reset role;
+set local role anon;
+insert into r183 values
+  ('m_anon', pg_temp.try_sql(format('select rpc_set_post_club_tags(%L, %L::uuid[])', pg_temp.v28('post'), '{}')));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r183;
+select (select array_agg(state order by label) from r183)
+       = array['ok', 'P0001 Tēmai var būt ne vairāk kā 3 grupu birkas', 'ok',
+               'P0001 Birkas var mainīt tikai tēmas autors', 'P0001 Birka nav atrasta', '42501', '42501',
+               'P0001 Grupas birku var pielikt tikai grupas biedrs', 'ok', 'ok', 'ok',
+               'P0001 Izdzēstai tēmai birkas mainīt nevar', '42501'] as states_ok,
+       pg_temp.v28_post_tags(pg_temp.v28('post')) = array['v28-publ'] as foreign_club_tag_stays_ok,
+       pg_temp.v28_post_tags(pg_temp.v28('post2')) = array['v28-priv', 'v28-publ'] as admin_tags_ok,
+       (select created_by from post_club_tags where post_id = pg_temp.v28('post2') and tag_id = pg_temp.v28_tag('v28-priv'))
+         = pg_temp.v28('ga') as created_by_ok;
+rollback;
+
+\echo '184. v28 tēma tikai galvenās grupas forumā: publiska un privāta grupa, čata kanāls, pārvietošana, foruma kanāls grupā P0001; galvenajā forumā tēma un atbilde der'
+begin;
+select pg_temp.v28_fixture();
+create temp table r184 (label text, state text);
+insert into r184 values
+  ('a_public_club', pg_temp.try_msg(format('insert into posts (club_id, author_id, title, body, tags) values (%L, %L, %L, %L, %L)',
+     pg_temp.v28('Q'), pg_temp.v28('out'), 'Grupas tēma', 'Tēma grupas forumā', '{jautājums}'))),
+  ('b_private_club', pg_temp.try_msg(format('insert into posts (club_id, author_id, title, body, tags) values (%L, %L, %L, %L, %L)',
+     pg_temp.v28('P'), pg_temp.v28('au'), 'Privāta tēma', 'Tēma privātas grupas forumā', '{jautājums}'))),
+  ('c_chat_channel', pg_temp.try_msg(format('insert into posts (club_id, channel_id, author_id, title, body, tags) values (%L, %L, %L, %L, %L, %L)',
+     pg_temp.v28_main(), (select id from channels where club_id = pg_temp.v28_main() and kind = 'chat' limit 1),
+     pg_temp.v28('au'), 'Čata tēma', 'Tēma galvenās grupas čatā', '{jautājums}'))),
+  ('d_move_to_club', pg_temp.try_msg(format('update posts set club_id = %L where id = %L', pg_temp.v28('Q'), pg_temp.v28('post')))),
+  ('e_club_forum_channel', pg_temp.try_msg(format('insert into channels (club_id, kind, slug, name) values (%L, %L, %L, %L)',
+     pg_temp.v28('Q'), 'forum', 'forums', 'forums'))),
+  ('f_main_post', pg_temp.try_msg(format('insert into posts (club_id, author_id, title, body, tags) values (%L, %L, %L, %L, %L)',
+     pg_temp.v28_main(), pg_temp.v28('out'), 'Galvenā tēma', 'Tēma galvenajā forumā', '{jautājums}'))),
+  ('g_comment', pg_temp.try_msg(format('insert into comments (post_id, author_id, body) values (%L, %L, %L)',
+     pg_temp.v28('post'), pg_temp.v28('out'), 'Atbilde tēmai')));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r184;
+select (select array_agg(state order by label) from r184)
+       = array['P0001 Forums ir tikai galvenajā grupā', 'P0001 Forums ir tikai galvenajā grupā',
+               'P0001 Forums ir tikai galvenajā grupā', 'P0001 Forums ir tikai galvenajā grupā',
+               'P0001 Forums ir tikai galvenajā grupā', 'ok', 'ok'] as states_ok,
+       (select ch.kind = 'forum' and ch.club_id = pg_temp.v28_main() from posts p join channels ch on ch.id = p.channel_id
+        where p.title = 'Galvenā tēma') as main_forum_ok;
+rollback;
+
+\echo '185. v28 jauna grupa: tikai #čats (klasei arī uzdevumi), birka ar grupas adresi un nosaukumu līdz 30 zīmēm, aizņemta adrese ar piedēkli, demo birka is_demo; galvenajai grupai forums un 0 birku'
+begin;
+insert into clubs (slug, name) values
+  ('v28-jauna', 'Jaunā grupa'),
+  ('v28-' || repeat('a', 36), repeat('Ļ', 35)),
+  ('v28-' || repeat('a', 26) || 'bbbbbbbbbb', 'Otra gara');
+insert into clubs (slug, name, is_demo) values ('v28-demo', 'Demo grupa', true);
+insert into clubs (slug, name, kind) values ('v28-klase', 'Klase', 'class');
+select (select array_agg(slug order by slug) from channels where club_id = (select id from clubs where slug = 'v28-jauna'))
+         = array['cats'] as only_chat_ok,
+       (select array_agg(slug order by slug) from channels where club_id = (select id from clubs where slug = 'v28-klase'))
+         = array['cats', 'uzdevumi'] as class_channels_ok,
+       (select slug = 'v28-jauna' and name = 'Jaunā grupa' and not is_demo from club_tags
+        where club_id = (select id from clubs where slug = 'v28-jauna')) as tag_ok,
+       (select slug = 'v28-' || repeat('a', 26) and name = repeat('Ļ', 30) from club_tags
+        where club_id = (select id from clubs where slug = 'v28-' || repeat('a', 36))) as long_tag_ok,
+       (select slug ~ ('^v28-' || repeat('a', 21) || '-[0-9a-f]{4}$') from club_tags
+        where club_id = (select id from clubs where slug = 'v28-' || repeat('a', 26) || 'bbbbbbbbbb')) as taken_slug_suffix_ok,
+       (select is_demo from club_tags where club_id = (select id from clubs where slug = 'v28-demo')) as demo_tag_ok,
+       exists (select 1 from club_tags where club_id = (select id from clubs where slug = 'v28-klase')) as class_tag_ok,
+       (select count(*) from channels where club_id = pg_temp.v28_main() and kind = 'forum') = 1 as main_forum_ok,
+       not exists (select 1 from club_tags where club_id = pg_temp.v28_main()) as main_no_tag_ok,
+       not exists (select 1 from channels ch join clubs c on c.id = ch.club_id where ch.kind = 'forum' and not c.is_main)
+         as no_club_forums_ok;
+rollback;
+
+-- Vecais stāvoklis pirms v28: tēmas grupu foruma kanālos. Trigeri uz brīdi izslēgti, lai to var izveidot.
+create or replace function pg_temp.v28_legacy(p_slug text, p_visibility text, p_demo boolean) returns uuid
+language plpgsql as $$
+declare
+  v_club uuid;
+begin
+  insert into clubs (slug, name, visibility, is_demo) values (p_slug, 'Vecā ' || p_slug, p_visibility, p_demo)
+  returning id into v_club;
+  alter table channels disable trigger channels_kind_guard;
+  insert into channels (club_id, kind, slug, name, position) values (v_club, 'forum', 'forums', 'forums', 1);
+  alter table channels enable trigger channels_kind_guard;
+  return v_club;
+end $$;
+
+create or replace function pg_temp.v28_legacy_post(p_id uuid, p_club uuid, p_demo boolean, p_attachment uuid) returns void
+language plpgsql as $$
+begin
+  alter table posts disable trigger posts_channel;
+  insert into posts (id, club_id, channel_id, author_id, title, body, tags, is_demo, attachment_id)
+  values (p_id, p_club, (select id from channels where club_id = p_club and kind = 'forum'), pg_temp.v28('au'),
+          'Vecā tēma', 'Tēma vecajā grupas forumā', '{jautājums}', p_demo, p_attachment);
+  alter table posts enable trigger posts_channel;
+end $$;
+
+\echo '186. v28 pārcelšana: tēmas uz galveno forumu ar savas grupas birku, grupai bez birkas tā tiek izveidota; privātas ne-demo tēma izdzēsta un pielikums neaiztikts; demo un publiska redzama; grupu foruma kanāli izdzēsti; otrreiz 0'
+begin;
+select pg_temp.v28_fixture();
+create temp table v28src (post uuid, club uuid, att uuid);
+insert into v28src values
+  ('28000000-0000-0000-0000-0000000000e1', pg_temp.v28_legacy('v28-vecais', 'public', false), null),
+  ('28000000-0000-0000-0000-0000000000e2', pg_temp.v28_legacy('v28-vecais-priv', 'private', false), null),
+  ('28000000-0000-0000-0000-0000000000e3', pg_temp.v28_legacy('v28-vecais-demo', 'private', true), null);
+insert into v28src values ('28000000-0000-0000-0000-0000000000e4', (select id from clubs where slug = 'v28-vecais-priv'), null);
+delete from club_tags where club_id = (select club from v28src where post = '28000000-0000-0000-0000-0000000000e1');
+update v28src set att = '28000000-0000-0000-0000-0000000000f2' where post = '28000000-0000-0000-0000-0000000000e2';
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes)
+select att, pg_temp.v28('au'), club, club || '/' || pg_temp.v28('au') || '/' || gen_random_uuid() || '.png', 'a.png', 'image/png', 10
+from v28src where att is not null;
+select pg_temp.v28_legacy_post(post, club, club = (select id from clubs where slug = 'v28-vecais-demo'), att) from v28src;
+update posts set deleted_at = '2026-12-01 10:00+02' where id = '28000000-0000-0000-0000-0000000000e4';
+create temp table r186 as select vaibo_move_forum_to_main() as result;
+create temp table r186b as select vaibo_move_forum_to_main() as result;
+select result from r186;
+select (select bool_and(p.club_id = pg_temp.v28_main()
+                        and p.channel_id = (select id from channels where club_id = pg_temp.v28_main() and kind = 'forum'))
+        from posts p join v28src s on s.post = p.id) as moved_to_main_forum_ok,
+       (select bool_and(exists (select 1 from post_club_tags pt join club_tags t on t.id = pt.tag_id
+                                where pt.post_id = s.post and t.club_id = s.club))
+        from v28src s) as own_club_tag_ok,
+       (select count(*) from club_tags where club_id = (select club from v28src where post = '28000000-0000-0000-0000-0000000000e1')) = 1
+         as missing_tag_created_ok,
+       (select deleted_at is not null and deleted_by is null from posts where id = '28000000-0000-0000-0000-0000000000e2')
+         as private_hidden_ok,
+       (select deleted_at = '2026-12-01 10:00+02' from posts where id = '28000000-0000-0000-0000-0000000000e4') as old_deleted_kept_ok,
+       (select club_id = (select club from v28src where post = '28000000-0000-0000-0000-0000000000e2')
+        from attachments where id = '28000000-0000-0000-0000-0000000000f2') as hidden_attachment_untouched_ok,
+       (select array_agg(id order by id) from public_posts where id in (select post from v28src))
+         = array['28000000-0000-0000-0000-0000000000e1', '28000000-0000-0000-0000-0000000000e3']::uuid[] as public_rows_ok,
+       (select club_tag_slugs = array['v28-vecais-demo'] from public_posts where id = '28000000-0000-0000-0000-0000000000e3')
+         as demo_tag_in_view_ok,
+       (select is_demo from club_tags where slug = 'v28-vecais-demo') and not (select is_demo from club_tags where slug = 'v28-vecais-priv')
+         as tag_demo_flag_ok,
+       not exists (select 1 from channels ch join clubs c on c.id = ch.club_id where ch.kind = 'forum' and not c.is_main)
+         as club_forums_deleted_ok,
+       (select result->>'posts' = '4' and result->>'hidden' = '1' and result->>'channels' = '3' and result->>'club_tags' = '1'
+        from r186) as counts_ok,
+       (select result->>'posts' = '0' and result->>'post_club_tags' = '0' from r186b) as second_run_noop_ok;
+rollback;
+
+\echo '187. v28 pārcelšana: publicējama tēma ar pielikumu grupas mapē P0001, nekas netiek pārcelts'
+begin;
+select pg_temp.v28_fixture();
+create temp table v28src2 as select pg_temp.v28_legacy('v28-vecais-fails', 'public', false) as club;
+insert into attachments (id, uploader_id, club_id, path, file_name, mime_type, size_bytes)
+select '28000000-0000-0000-0000-0000000000f3', pg_temp.v28('au'), club,
+       club || '/' || pg_temp.v28('au') || '/' || gen_random_uuid() || '.png', 'b.png', 'image/png', 10
+from v28src2;
+select pg_temp.v28_legacy_post('28000000-0000-0000-0000-0000000000e5', club, false, '28000000-0000-0000-0000-0000000000f3') from v28src2;
+select pg_temp.try_msg('select vaibo_move_forum_to_main()')
+         = 'P0001 Tēmai ar pielikumu vispirms jāpārvieto fails uz galvenās grupas mapi' as refused_ok,
+       (select club_id = (select club from v28src2) from posts where id = '28000000-0000-0000-0000-0000000000e5') as not_moved_ok,
+       exists (select 1 from channels where club_id = (select club from v28src2) and kind = 'forum') as forum_kept_ok;
+rollback;
+
+\echo '188. v28 skati: public_posts kolonnas kā v18 plus club_tags un club_tag_slugs; public_club_tags rāda privātas grupas birku tikai ar neizdzēstu tēmu; viesis lasa skatus, tabulas 42501; ienācis lasa visas birkas'
+begin;
+select pg_temp.v28_fixture();
+insert into clubs (slug, name, visibility) values ('v28-tuksa', 'V28 tukšā', 'private');
+select vaibo_set_post_club_tags(pg_temp.v28('ga'), pg_temp.v28('post'), array[pg_temp.v28_tag('v28-priv'), pg_temp.v28_tag('v28-publ')]);
+select pg_temp.v25_supabase();
+\ir migrations/20261213060100_v28_main_forum_rls.sql
+create temp table r188 (label text, state text);
+grant insert, select on r188 to anon, authenticated;
+set local role anon;
+insert into r188 values
+  ('a_post_tags', (select club_tags::text from public_posts where id = pg_temp.v28('post'))),
+  ('b_post_slugs', (select club_tag_slugs::text from public_posts where id = pg_temp.v28('post'))),
+  ('c_tag_list', (select string_agg(slug || ':' || post_count || ':' || color || ':' || club_slug, ',' order by slug)
+                  from public_club_tags where slug like 'v28-%')),
+  ('d_club_tags_table', pg_temp.try_sql('select * from club_tags')),
+  ('e_post_club_tags_table', pg_temp.try_sql('select * from post_club_tags'));
+reset role;
+update posts set deleted_at = now() where id = pg_temp.v28('post');
+set local role anon;
+insert into r188 values
+  ('f_after_delete', (select string_agg(slug || ':' || post_count, ',' order by slug) from public_club_tags where slug like 'v28-%'));
+reset role;
+select pg_temp.v28_as('out');
+set local role authenticated;
+insert into r188 values
+  ('g_member_reads_all', (select string_agg(slug, ',' order by slug) from club_tags where slug like 'v28-%'));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r188;
+select (select array_agg(state order by label) from r188)
+       = array['[{"name": "V28 privātā", "slug": "v28-priv", "color": "kirsis"}, {"name": "V28 publiskā", "slug": "v28-publ", "color": "zale"}]',
+               '{v28-priv,v28-publ}',
+               'v28-priv:1:kirsis:v28-priv,v28-publ:1:zale:v28-publ',
+               '42501', '42501',
+               'v28-publ:0',
+               'v28-priv,v28-publ,v28-tuksa'] as states_ok,
+       (select array_agg(column_name::text order by ordinal_position) from information_schema.columns where table_name = 'public_posts')
+         = array['id', 'club_id', 'club_slug', 'club_name', 'club_color', 'title', 'body', 'tags', 'score', 'author',
+                 'reply_count', 'created_at', 'gif_id', 'attachment_id', 'club_tags', 'club_tag_slugs'] as post_columns_ok,
+       (select array_agg(column_name::text order by ordinal_position) from information_schema.columns where table_name = 'public_club_tags')
+         = array['slug', 'name', 'club_slug', 'club_name', 'color', 'post_count', 'club_id'] as tag_columns_ok;
+rollback;
+
+\echo '189. v28 delete_demo_data: demo grupas birka izdzēsta, ne-demo birka paliek, rezultātā club_tags'
+begin;
+insert into clubs (slug, name, is_demo) values ('v28-demo-dzest', 'Demo dzēšana', true);
+insert into clubs (slug, name) values ('v28-paliek', 'Paliek');
+create temp table r189 as select delete_demo_data() as result;
+select (select result ? 'club_tags' and (result->>'club_tags')::integer >= 1 from r189) as result_ok,
+       not exists (select 1 from club_tags where is_demo) as demo_tags_gone_ok,
+       exists (select 1 from club_tags where slug = 'v28-paliek') as real_tag_kept_ok;
+rollback;
+
+\echo '190. v28b: ne-biedrs neredz privātas grupas birku bez tēmām, ar publisku tēmu redz; biedrs redz savas grupas birkas (saskarnes vaicājums); created_by nevienam nav lasāms 42501; izdzēstas tēmas post_club_tags redz tikai globālais administrators'
+begin;
+select pg_temp.v28_fixture();
+insert into clubs (id, slug, name, visibility, created_by)
+values ('28000000-0000-0000-0000-0000000000c3', 'v28-tuksa', 'V28 tukšā', 'private', pg_temp.v28('ad'));
+select vaibo_set_post_club_tags(pg_temp.v28('au'), pg_temp.v28('post'), array[pg_temp.v28_tag('v28-priv')]);
+select vaibo_set_post_club_tags(pg_temp.v28('out'), pg_temp.v28('post2'), array[pg_temp.v28_tag('v28-publ')]);
+update posts set deleted_at = now() where id = pg_temp.v28('post2');
+select pg_temp.v25_supabase();
+\ir migrations/20261213060100_v28_main_forum_rls.sql
+\ir migrations/20261213060300_v28b_forum_tags_hardening_rls.sql
+create temp table r190 (label text, state text);
+grant insert, select on r190 to anon, authenticated;
+select pg_temp.v28_as('out');
+set local role authenticated;
+insert into r190 values
+  ('a_outsider_tags', (select string_agg(slug, ',' order by slug) from club_tags where slug like 'v28-%')),
+  ('b_outsider_created_by', pg_temp.try_sql('select created_by from club_tags')),
+  ('c_outsider_post_tags', (select count(*)::text from post_club_tags where post_id in (pg_temp.v28('post'), pg_temp.v28('post2')))),
+  ('d_outsider_star', pg_temp.try_sql('select * from club_tags'));
+reset role;
+select pg_temp.v28_as('ad');
+set local role authenticated;
+insert into r190 values
+  ('e_member_ui_query', (select string_agg(t.slug || ':' || c.name, ',' order by t.created_at, t.slug)
+                         from club_tags t join clubs c on c.id = t.club_id
+                         where t.club_id in ('28000000-0000-0000-0000-0000000000c1', '28000000-0000-0000-0000-0000000000c3'))),
+  ('f_member_created_by', pg_temp.try_sql('select created_by from club_tags')),
+  ('g_post_club_tags_created_by', pg_temp.try_sql('select created_by from post_club_tags'));
+reset role;
+select pg_temp.v28_as('ga');
+set local role authenticated;
+insert into r190 values
+  ('h_admin_deleted_post_tags', (select count(*)::text from post_club_tags where post_id = pg_temp.v28('post2'))),
+  ('i_admin_created_by', pg_temp.try_sql('select created_by from club_tags'));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r190;
+select (select array_agg(state order by label) from r190)
+       = array['v28-priv,v28-publ', '42501', '1', '42501',
+               'v28-priv:V28 privātā,v28-tuksa:V28 tukšā', '42501', '42501',
+               '1', '42501'] as states_ok,
+       not exists (select 1 from information_schema.column_privileges
+                   where table_name in ('club_tags', 'post_club_tags') and column_name = 'created_by'
+                     and grantee in ('anon', 'authenticated') and privilege_type = 'SELECT') as created_by_no_grant_ok;
+rollback;
+
+\echo '191. v28b vaibo_create_club_tag: kļūdu teksti ar punktu, "defises"'
+begin;
+select pg_temp.v28_fixture();
+select pg_temp.try_msg(format('select vaibo_create_club_tag(null, %L, %L, %L)', pg_temp.v28('Q'), 'v28-x', 'X')) = 'P0001 Vispirms ienāc.' as no_user_ok,
+       pg_temp.try_msg(format('select vaibo_create_club_tag(%L, gen_random_uuid(), %L, %L)', pg_temp.v28('out'), 'v28-x', 'X')) = 'P0001 Grupa nav atrasta.' as no_club_ok,
+       pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('au'), pg_temp.v28('Q'), 'v28-x', 'X'))
+         = 'P0001 Birku var izveidot tikai grupas administrators.' as not_admin_ok,
+       pg_temp.try_msg(format('select vaibo_create_club_tag(%L, %L, %L, %L)', pg_temp.v28('out'), pg_temp.v28('Q'), 'A_B', 'X'))
+         = 'P0001 Birkas adresē var būt 2 līdz 30 mazie latīņu burti, cipari vai defises.' as slug_text_ok;
 rollback;

@@ -11,7 +11,7 @@ const WIDTHS = [390, 1440] as const;
 const THEMES = ["dark", "light"] as const;
 const SETTLE_MS = 1500;
 
-const GUEST_PAGES = ["/", "/ienakt", "/atklat", "/g/vtdt-web/forums"];
+const GUEST_PAGES = ["/", "/ienakt", "/atklat", "/g/vaibo/forums"];
 const APP_PAGES = ["/g/vtdt-web/cats", "/g/vtdt-web/pasakumi", "/g/vtdt-web/projekti", "/balvas", "/vaibo-plus", "/mani-pasakumi", `/u/${USER}`];
 
 const fileName = (path: string, width: number, theme: string, guest: boolean) =>

@@ -15,6 +15,8 @@ interface RailLinkProps {
   railId?: string;
   railParent?: string;
   className?: string;
+  // true: Next ielādē visu lapu iepriekš (forums atveras bez ielādes skata).
+  prefetch?: boolean;
 }
 
 export function useIsActive(match: string) {
@@ -23,7 +25,7 @@ export function useIsActive(match: string) {
 }
 
 // Aktīvo grupu nosaka pēc adreses. Pa kreisi balta josliņa kā Discord.
-export function RailLink({ href, match, label, children, railId, railParent, className }: RailLinkProps) {
+export function RailLink({ href, match, label, children, railId, railParent, className, prefetch }: RailLinkProps) {
   const active = useIsActive(match);
   return (
     <motion.li
@@ -44,6 +46,7 @@ export function RailLink({ href, match, label, children, railId, railParent, cla
       />
       <Link
         href={href}
+        prefetch={prefetch}
         aria-label={label}
         title={label}
         aria-current={active ? "page" : undefined}

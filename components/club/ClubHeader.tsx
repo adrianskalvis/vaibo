@@ -3,6 +3,7 @@ import { StatusSlot } from "@/components/shell/StatusSlot";
 import { MobileChannels } from "@/components/club/MobileChannels";
 import type { Channel } from "@/lib/types";
 import type { ClubView } from "@/lib/data/clubs";
+import { getForumHref } from "@/lib/data/forum";
 
 const icons = { cats: Hash, forums: ChatsCircle, pasakumi: CalendarDots, projekti: RocketLaunch, uzdevumi: ClipboardText } as const;
 
@@ -15,11 +16,12 @@ interface ClubHeaderProps {
 }
 
 // Kanāla galvene. 390 px: kanāli atveras kā Sheet no apakšas.
-export function ClubHeader({ club, channels, kanals, title, subtitle }: ClubHeaderProps) {
+export async function ClubHeader({ club, channels, kanals, title, subtitle }: ClubHeaderProps) {
+  const forumHref = club.canRead ? await getForumHref(club) : undefined;
   const Icon = icons[kanals as keyof typeof icons] ?? Hash;
   return (
     <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-line/50 bg-glass px-3 backdrop-blur-xl md:px-4">
-      <MobileChannels club={{ slug: club.slug, name: club.name, color: club.color }} channels={club.canRead ? channels : []}>
+      <MobileChannels club={{ slug: club.slug, name: club.name, color: club.color }} channels={club.canRead ? channels : []} forumHref={forumHref}>
         <Icon weight="fill" size={20} className="shrink-0 text-accent-ink" aria-hidden />
         <span className="shrink-0 font-display text-[17px] font-bold">{title}</span>
       </MobileChannels>

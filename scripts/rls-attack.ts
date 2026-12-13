@@ -20,6 +20,7 @@ import { friendsAttempts } from "./attack/cases-friends";
 import { menuAttempts } from "./attack/cases-menu";
 import { shipLimitAttempts } from "./attack/cases-ships";
 import { classesAttempts } from "./attack/cases-classes";
+import { forumAttempts } from "./attack/cases-forum";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
 type Row = { attempt: Attempt; outcome: Outcome };
@@ -92,6 +93,8 @@ async function main(): Promise<number> {
       ...(await menuAttempts(fixture, created)),
       // Klases (v22): svešas klases uzdevumi, klasesbiedra darbs un fails, vērtēšana, Classroom žetoni un servera funkcijas.
       ...(await classesAttempts(fixture, created, filesCreated)),
+      // Galvenais forums (v28): grupu birkas tikai caur rpc, svešas grupas birka, sveša tēma, tēma grupas forumā.
+      ...(await forumAttempts(fixture)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.
       ...emojiAttempts(fixture),
       // Ziņojumu un grupu plūdi atstāj rindas, tāpēc pašās beigās.

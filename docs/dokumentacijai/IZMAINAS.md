@@ -901,3 +901,51 @@ Ja repozitorijs ir privāts vai neeksistē, lapa to pasaka un iesaka publisku re
 - 140. attēls. Fails `src/game.js` ar iezīmētu 9. rindu datorā, 1440 px (`atteli/140-projekts-kods-1440.png`).
 - 141. attēls. Repozitorijs nav atrasts, telefonā, 390 px (`atteli/141-projekts-privats-390.png`).
 - 142. attēls. Repozitorijs nav atrasts, datorā, 1440 px (`atteli/142-projekts-privats-1440.png`).
+
+## 26. Viens galvenais forums
+
+### Ko tas dod lietotājam
+Vaibo tagad ir viens forums visām grupām. Tas atrodas galvenajā grupā Vaibo, un to atver poga "Forums" kreisajā joslā datorā un apakšējā joslā telefonā. Saite lapu ielādē jau iepriekš, tāpēc forums atveras bez ielādes skata. Vidū ir tēmu plūsma ar balsīm, atbilžu skaitu, autoru, laiku un birkām. Augšā ir trīs kārtošanas veidi: "Jaunākās", "Populārākās" un "Neatbildētās". Datorā labajā pusē ir 5 šī mēneša populārākās tēmas un grupu birku saraksts. Telefonā grupu birkas ir rindā virs plūsmas.
+
+Birkas ir divu veidu. Tēmu birkas ("jautājums", "palīdzība", "projekts" un citas) bija jau iepriekš. Grupu birkas ir jaunas: katrai grupai ir sava birka, piemēram `#game-jam-lv`, un tā ir grupas krāsā. Filtrā var izvēlēties vairākas birkas, un plūsma rāda tēmas, kurām ir visas izvēlētās birkas. Izvēlētās birkas ir redzamas virs plūsmas, katru var noņemt ar krustiņu, un "Notīrīt" noņem visas. Filtrs ir adresē (`?grupa=vtdt-web&birka=jautājums`), tāpēc to var nosūtīt draugam.
+
+Grupas lapā kanāls "forums" atver galveno forumu ar šīs grupas birku. Jaunas tēmas formā lietotājs var pielikt līdz 3 savu grupu birkām. Forma vienmēr pasaka, ka tēma būs publiska. Ja izvēlēta privātas grupas birka, forma to pasaka atsevišķi: grupa ir privāta, bet tēma tik un tā būs publiska. Grupas administrators labajā joslā var izveidot jaunu birku savai grupai, ne vairāk kā 3 vienai grupai. Forumu moderē tikai globālie administratori.
+
+Vecās adreses strādā. `/g/<grupa>/forums` pāradresē uz `/g/vaibo/forums?grupa=<grupas birka>`, un `/g/<grupa>/forums/<tēmas id>` pāradresē uz to pašu tēmu galvenajā forumā, jo tēmas ID nemainās.
+
+### Kā tas uzbūvēts
+- Migrācija v28 (`supabase/migrations/20261213060000_v28_main_forum_core.sql` un `..._060100_v28_main_forum_rls.sql`).
+- Tabula `club_tags`: grupas birka (`slug`, `name`, `club_id`). Trigeris `check_club_tag` atļauj ne vairāk kā 3 birkas grupai, un galvenajai grupai birku nav.
+- Tabula `post_club_tags`: tēmas un grupas birkas saite, ne vairāk kā 3 tēmai. Pārlūks tajā neraksta.
+- `rpc_set_post_club_tags(p_post, p_tags)`: aizstāj tēmas grupu birkas. Drīkst tēmas autors vai globālais administrators, un katrai birkai zvanītājam jābūt tās grupas biedram.
+- `rpc_create_club_tag(p_club, p_slug, p_name)`: jauna birka, tikai šīs grupas administratoram vai globālajam administratoram.
+- `create_club_defaults`: jaunai grupai foruma kanāls vairs netiek veidots, toties tiek izveidota grupas birka ar grupas adreses vārdu. `guard_channel_kind` neļauj veidot foruma kanālu ārpus galvenās grupas. `set_post_channel` neļauj likt tēmu ārpus galvenā foruma.
+- `vaibo_move_forum_to_main()`: pārcēla visas 60 tēmas uz galveno forumu ar savas grupas birku un izdzēsa 8 grupu foruma kanālus. Privātas grupas tēma, kas nav demo, tiktu pārcelta paslēpta, lai to nepublicētu bez autora ziņas. Tādu bija 0.
+- Skats `public_posts` ieguva kolonnas `club_tags` un `club_tag_slugs`. Jauns skats `public_club_tags` ar tēmu skaitu. Privātas grupas birka tajā ir redzama tikai tad, ja tai ir vismaz 1 tēma.
+- `lib/forum-filter.ts`: tīras funkcijas adreses filtram (kārtošana, līdz 5 birkām un 5 grupām, nezināmas vērtības tiek izmestas).
+- `lib/data/forum.ts`: `getForumFeed`, `getForumSidebar`, `getMyGroupTags`, `getForumHref`. Plūsma visiem lasa skatu `public_posts`, jo galvenais forums ir publisks.
+- Komponentes: `components/club/views/ForumChannel.tsx` (plūsma), `components/forum/ForumSidebar.tsx`, `GroupTagChip.tsx`, `NewClubTagForm.tsx`, `NewTopicButton.tsx` (grupu birkas un piezīme par publisku tēmu), `components/shell/ChannelList.tsx` (grupas "forums" saite), `ServerRail.tsx` un `MobileBar.tsx` ("Forums").
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 29 (Adriana apskate 08.12.): forums tikai galvenajā grupā, esošās tēmas pārceltas ar grupas birku, vecās adreses pāradresētas, "Forums" galvenajā navigācijā, Reddit sākumlapas uzbūve, vairāku birku filtrs, grupas birku pieliek biedrs un veido administrators, moderē globālie administratori, tēma vienmēr publiska. Klienta kartītē TL-E0EBB431 tas atbalsta prasību par vairākiem administratoriem un grupu relācijām.
+
+### Kā tas pārbaudīts
+- `e2e/galvenais-forums.spec.ts`: lietotājs grupā `vtdt-web` redz, ka kanāls "forums" ved uz galveno forumu ar grupas birku. Vecā grupas foruma adrese pāradresē. Jaunas tēmas formā grupas birka jau ir atzīmēta un piezīme saka, ka tēma būs publiska. Pēc publicēšanas tēmai ir birka `#vtdt-web`, un vecā tēmas adrese ved uz to pašu tēmu. Filtrs ar grupas birku un "jautājums" tēmu atrod, ar "projekts" vairs neatrod. "Neatbildētās" rāda jauno tēmu. Poga "Forums" kreisajā un apakšējā joslā atver forumu, viesis redz tēmu un pogas "Jauna tēma" viņam nav.
+- `lib/forum-filter.test.ts`: 7 vienībtesti adreses filtram, arī ļaunām vērtībām.
+- `supabase/test.sql` testi 181 līdz 189: birku limiti, tiesības, tēma tikai galvenajā forumā, jauna grupa, pārcelšana, skati, demo dzēšana. Vecie testi pārrakstīti galvenajam forumam (sīkāk PROGRESS.md).
+- `scripts/attack/cases-forum.ts`: 10 uzbrukumi (tiešs ieraksts `post_club_tags`, sveša tēma, svešas un privātas grupas birka, birkas veidošana bez administratora tiesībām).
+- Pārrakstīti e2e testi: `moderesana.spec.ts` (grupas kapteinis galvenajā forumā svešu tēmu un atbildi dzēst nevar, globālais administrators var), `lomas.spec.ts`, `emoji.spec.ts`, `gif.spec.ts`, `profila-kartite.spec.ts`, `launi-ievaddati.spec.ts`.
+
+### Attēli
+- 143. attēls. Galvenā foruma plūsma telefonā, 390 px (`atteli/143-forums-plusma-390.png`).
+- 144. attēls. Galvenā foruma plūsma ar labo joslu datorā, 1440 px (`atteli/144-forums-plusma-1440.png`).
+- 145. attēls. Filtrs ar grupas birku un tēmas birku telefonā, 390 px (`atteli/145-forums-filtrs-390.png`).
+- 146. attēls. Filtrs ar grupas birku un tēmas birku datorā, 1440 px (`atteli/146-forums-filtrs-1440.png`).
+- 147. attēls. Jaunas tēmas forma ar grupas birku un piezīmi par publisku tēmu telefonā, 390 px (`atteli/147-forums-jauna-tema-390.png`).
+- 148. attēls. Jaunas tēmas forma datorā, 1440 px (`atteli/148-forums-jauna-tema-1440.png`).
+- 149. attēls. Galvenā foruma plūsma gaišajā režīmā telefonā, 390 px (`atteli/149-forums-plusma-gaiss-390.png`).
+- 150. attēls. Galvenā foruma plūsma gaišajā režīmā datorā, 1440 px (`atteli/150-forums-plusma-gaiss-1440.png`).
+- 151. attēls. Jaunas tēmas forma gaišajā režīmā telefonā, 390 px (`atteli/151-forums-jauna-tema-gaiss-390.png`).
+- 152. attēls. Jaunas tēmas forma gaišajā režīmā datorā, 1440 px (`atteli/152-forums-jauna-tema-gaiss-1440.png`).
+
+Attēlus uzņem `scripts/docs/forum-screens.ts` ar demo tēmām, bez testa datiem.

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { z } from "zod";
 import { ArrowLeft, MapPin, CalendarDots } from "@phosphor-icons/react/dist/ssr";
 import { ClubHeader } from "@/components/club/ClubHeader";
@@ -16,9 +16,10 @@ import { RegisterPanel } from "@/components/events/RegisterPanel";
 import { Avatar } from "@/components/ui/Avatar";
 import { UserLink } from "@/components/profile/UserLink";
 import { ButtonLink } from "@/components/ui/Button";
-import { getChannels, getClub } from "@/lib/data/clubs";
+import { getChannels, getClub, getMainClubSlug } from "@/lib/data/clubs";
 import { getMe, type Me } from "@/lib/data/me";
-import { getTopic } from "@/lib/data/forum";
+import { getTopic, getTopicClubTags } from "@/lib/data/forum";
+import { GroupTagChip } from "@/components/forum/GroupTagChip";
 import { getEvent } from "@/lib/data/events";
 import type { ClubView } from "@/lib/data/clubs";
 import { formatLongDate, formatTime, timeAgo } from "@/lib/format";
@@ -36,6 +37,8 @@ export default async function DetailPage({ params }: PageProps<"/g/[slug]/[kanal
   if (!["forums", "pasakumi"].includes(kanals) || !z.uuid().safeParse(id).success) notFound();
   const club = await getClub(slug);
   if (!club) notFound();
+  // Vecā tēmas adrese grupā ved uz to pašu tēmu galvenajā forumā (punkts 29, tēmas ID nemainās).
+  if (kanals === "forums" && !club.is_main) permanentRedirect(`/g/${await getMainClubSlug()}/forums/${id}`);
   const [channels, me] = await Promise.all([getChannels(club.id), getMe()]);
   const title = kanals === "forums" ? "forums" : "pasākumi";
   const header = <ClubHeader club={club} channels={channels} kanals={kanals} title={title} />;
@@ -62,7 +65,7 @@ export default async function DetailPage({ params }: PageProps<"/g/[slug]/[kanal
 }
 
 async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | null }) {
-  const data = await getTopic(id);
+  const [data, clubTags] = await Promise.all([getTopic(id), getTopicClubTags(id)]);
   if (!data || data.post.club_id !== club.id) notFound();
   const { post, comments, reactions, gifs, attachments, saved } = data;
   const postFile = post.attachment_id ? attachments[post.attachment_id] : undefined;
@@ -109,6 +112,9 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
           {postFile && <AttachmentView attachment={postFile} />}
           <EmojiReactions kind="post" targetId={post.id} initial={reactions.post} canReact={canWrite} />
           <div className="mt-4 flex flex-wrap items-center gap-1.5">
+            {clubTags.map((g) => (
+              <GroupTagChip key={g.slug} tag={g} href={`/g/${club.slug}/forums?grupa=${encodeURIComponent(g.slug)}`} size="sm" />
+            ))}
             {(post.tags ?? []).map((t: string) => (
               <span key={t} className="rounded-[8px] bg-raised px-2 py-1 text-xs font-medium">
                 {t}
@@ -120,7 +126,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
         </div>
       </div>
 
-      <h2 className="mt-6 mb-3 font-display text-lg font-bold">
+      <h2 id="atbildes" className="mt-6 mb-3 scroll-mt-20 font-display text-lg font-bold">
         {comments.length} {comments.length === 1 ? "atbilde" : "atbildes"}
       </h2>
       <ol className="space-y-2">

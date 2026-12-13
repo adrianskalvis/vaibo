@@ -1,5 +1,7 @@
 // Uzbrukuma testa dati: 2 lietotāji, upura privātā grupa ar saturu, uzbrucēja paša grupa,
 // upura privātie ieraksti. Visu izveido ar pg (RLS neattiecas) un izdzēš cleanupFixture.
+// v28: forums ir tikai galvenajā grupā. Privātās grupas saturs ir čata ziņas, reakcijas, pasākums un faili.
+// Uzbrucēja tēma ir galvenajā forumā (ownClub.postId), tā iet līdzi profilam.
 import { createHash, randomBytes } from "node:crypto";
 import type { Client } from "pg";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -17,9 +19,7 @@ const SESSION = { auth: { persistSession: false, autoRefreshToken: false } } as 
 export type ClubFixture = {
   id: string;
   chatId: string;
-  forumId: string;
   messageId: string;
-  postId: string;
 };
 
 export type Fixture = {
@@ -32,8 +32,9 @@ export type Fixture = {
   victimId: string;
   mainClubId: string;
   // deletedMessageId: dzēsta ziņa privātajā grupā. Ne-biedrs nedrīkst uzzināt, ka tā ir dzēsta (v11 kļūdu secība).
-  privateClub: ClubFixture & { commentId: string; eventId: string; deletedMessageId: string };
-  ownClub: ClubFixture;
+  privateClub: ClubFixture & { eventId: string; deletedMessageId: string };
+  // postId: uzbrucēja tēma galvenajā forumā.
+  ownClub: ClubFixture & { postId: string };
   // Uzbrucēja paša emoji reakcija savā grupā: emoji maiņas mēģinājumam.
   ownEmojiReactionId: string;
   existingPrivateChannels: string[];
@@ -76,38 +77,33 @@ async function createClub(db: Client, slug: string, owner: string, author: strin
     [slug, owner],
   );
   const chat = await one<{ id: string }>(db, "select id from channels where club_id = $1 and kind = 'chat' limit 1", [id]);
-  const forum = await one<{ id: string }>(db, "select id from channels where club_id = $1 and kind = 'forum' limit 1", [id]);
   const message = await one<{ id: string }>(
     db,
     "insert into messages (channel_id, author_id, body) values ($1, $2, $3) returning id",
     [chat.id, author, `${PREFIX} message`],
   );
+  return { id, chatId: chat.id, messageId: message.id };
+}
+
+async function createMainPost(db: Client, author: string): Promise<string> {
   const post = await one<{ id: string }>(
     db,
-    "insert into posts (club_id, author_id, title, body, tags) values ($1, $2, $3, 'e2e-attack post body', '{pārējais}') returning id",
-    [id, author, `${PREFIX} post`],
+    `insert into posts (club_id, author_id, title, body, tags)
+     values ((select id from clubs where is_main), $1, $2, 'e2e-attack post body', '{pārējais}') returning id`,
+    [author, `${PREFIX} post`],
   );
-  return { id, chatId: chat.id, forumId: forum.id, messageId: message.id, postId: post.id };
+  return post.id;
 }
 
 async function seedPrivateClub(db: Client, victimId: string, suffix: string, stickerId: string) {
   const base = await createClub(db, `${PREFIX}-${suffix}`, victimId, victimId);
-  const comment = await one<{ id: string }>(
-    db,
-    "insert into comments (post_id, author_id, body) values ($1, $2, 'x') returning id",
-    [base.postId, victimId],
-  );
   await db.query("insert into message_reactions (message_id, user_id, sticker_id) values ($1, $2, $3)", [
     base.messageId,
     victimId,
     stickerId,
   ]);
-  // Emoji reakcijas uz visiem 3 mērķiem, lai lasīšanas mēģinājumiem ir ko atrast.
-  await db.query(
-    `insert into emoji_reactions (message_id, post_id, comment_id, user_id, emoji)
-     values ($1, null, null, $4, '🔥'), (null, $2, null, $4, '👀'), (null, null, $3, $4, '💯')`,
-    [base.messageId, base.postId, comment.id, victimId],
-  );
+  // Emoji reakcija uz ziņu, lai lasīšanas mēģinājumiem ir ko atrast.
+  await db.query("insert into emoji_reactions (message_id, user_id, emoji) values ($1, $2, '🔥')", [base.messageId, victimId]);
   // Ievietošanas trigeris (v2) notīra deleted_at, tāpēc ziņu dzēš ar atsevišķu update.
   const deleted = await one<{ id: string }>(
     db,
@@ -115,7 +111,6 @@ async function seedPrivateClub(db: Client, victimId: string, suffix: string, sti
     [base.chatId, victimId, `${PREFIX} deleted`],
   );
   await one(db, "update messages set deleted_at = now() where id = $1 returning id", [deleted.id]);
-  await db.query("insert into votes (post_id, user_id, value) values ($1, $2, 1)", [base.postId, victimId]);
   const event = await one<{ id: string }>(
     db,
     `insert into events (club_id, title, starts_at, seats, opens_at)
@@ -123,7 +118,7 @@ async function seedPrivateClub(db: Client, victimId: string, suffix: string, sti
     [base.id, `${PREFIX} event`],
   );
   await db.query("insert into registrations (event_id, user_id, status) values ($1, $2, 'confirmed')", [event.id, victimId]);
-  return { ...base, commentId: comment.id, eventId: event.id, deletedMessageId: deleted.id };
+  return { ...base, eventId: event.id, deletedMessageId: deleted.id };
 }
 
 async function seedVictimPrivateRows(db: Client, victimId: string, attackerId: string, suffix: string) {
@@ -209,7 +204,8 @@ export async function createFixture(created: Created): Promise<Fixture> {
   ]);
   const main = await one<{ id: string }>(db, "select id from clubs where is_main");
   const privateClub = await seedPrivateClub(db, victim.id, suffix, sticker.id);
-  const ownClub = await createClub(db, `${PREFIX}-own-${suffix}`, attackerUser.id, attackerUser.id);
+  const ownBase = await createClub(db, `${PREFIX}-own-${suffix}`, attackerUser.id, attackerUser.id);
+  const ownClub = { ...ownBase, postId: await createMainPost(db, attackerUser.id) };
   const ownEmoji = await one<{ id: string }>(
     db,
     "insert into emoji_reactions (message_id, user_id, emoji) values ($1, $2, '👍') returning id",

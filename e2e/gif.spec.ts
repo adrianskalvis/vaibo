@@ -100,7 +100,7 @@ test("GIF čatā un foruma atbildē: kategorija, meklēšana, nosūtīšana", as
   });
 
   await test.step("foruma atbilde tikai ar GIF", async () => {
-    const forumClub = "/g/vtdt-web";
+    const forumClub = "/g/vaibo";
     await page.goto(`${forumClub}/forums`);
     const join = page.getByRole("button", { name: "Iekšā", exact: true }).first();
     if (await join.isVisible()) {
