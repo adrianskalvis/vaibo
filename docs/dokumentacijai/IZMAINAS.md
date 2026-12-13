@@ -740,3 +740,53 @@ Skolotājiem, kuri piesaista Google Classroom, Google piekļuves atslēgas tagad
 
 ### Attēli
 Saskarne nav mainīta, tāpēc jaunu ekrānuzņēmumu šajā nodaļā nav.
+
+## 22. Ziņas izvēlne ar trim punktiem
+
+### Ko tas dod lietotājam
+Katrai ziņai čatā un katrai tēmai un atbildei forumā tagad ir poga ar trim punktiem. Tā atver izvēlni ar darbībām, kas līdz šim nebija iespējamas vai bija izkaisītas pa dažādām pogām. Visiem lietotājiem ir "Atbildēt", "Pārsūtīt", "Kopēt tekstu", "Kopēt saiti", "Saglabāt sev", "Atzīmēt vairākas" un "Ziņot". Savai ziņai lietotājs redz arī "Labot" un "Dzēst". Grupas administratoram papildus ir "Piespraust visiem" un "Noņemt ziņu" pie citu cilvēku ziņām. Datorā izvēlne atveras pie pogas, un to var lietot ar bultiņām, Enter un Esc. Telefonā tā iebrauc no ekrāna apakšas kā pārējie Vaibo logi.
+
+Pārsūtīšana atver kanālu sarakstu, kuros lietotājs drīkst rakstīt. Pārsūtītā ziņa kanālā parādās ar norādi "Pārsūtīts no" un oriģināla autora vārdu. Ja ziņa ir no privātas grupas, sarakstā ir tikai tās pašas grupas kanāli, un logs to pasaka. Foruma tēmu vai atbildi var pārsūtīt uz čatu kā saiti ar virsrakstu.
+
+"Atzīmēt vairākas" ieslēdz atzīmēšanas režīmu. Pie ziņām parādās izvēles rūtiņas, un rakstīšanas lauka vietā ir josla ar pogām "Kopēt", "Pārsūtīt" un "Atcelt". Vienā reizē var atzīmēt līdz 10 ziņām. Kopējot katra ziņa kļūst par rindu ar autora vārdu un laiku.
+
+"Saglabāt sev" ieliek ziņu, tēmu vai atbildi personīgā sarakstā. To atver jaunā poga "Saglabātās" kreisajā joslā vai adrese `/saglabatas`. Sarakstu redz tikai pats lietotājs. Ja saglabātā ziņa vēlāk tiek izdzēsta vai lietotājs zaudē piekļuvi grupai, ieraksts sarakstā paliek ar tekstu, ka tas vairs nav pieejams, un to var noņemt.
+
+Piespraustās ziņas redz visi kanāla lasītāji. Virs čata parādās josla "Piespraustās" ar skaitu un pirmās ziņas sākumu. Klikšķis atver sarakstu ar pogu "Rādīt čatā" un administratoram arī "Atspraust". Kanālā var būt līdz 50 piespraustām ziņām. "Kopēt saiti" dod adresi ar ziņas numuru, un, atverot to, čats aizritina līdz ziņai un uz brīdi to iezīmē.
+
+Savu ziņu labo turpat rindā: Enter saglabā, Esc atceļ. Labotai ziņai, tēmai un atbildei blakus ir "(labots)".
+
+Cikla laikā atrasta un izlabota kļūda, kas bija jau iepriekš: telefonā pieskāriens ziņai neatvēra darbību joslu. Klases `hidden` un `flex` bija vienlaikus, un Tailwind 4 izvēlējās `hidden`.
+
+### Kā tas uzbūvēts
+- Migrācija v25 (`supabase/migrations/20261213030000_v25_message_menu_core.sql` un `..._rls.sql`). Ziņām ir jauna kolonna `forwarded_from` ar trigeri `check_message_forward`. Jaunas tabulas ir `channel_pins` (piespraustās ziņas) un `saved_items` (saglabātās ziņas, tēmas un atbildes, katrā rindā tieši viena atsauce). Tēmām un atbildēm ir kolonna `edited_at`, un ir funkcija `rpc_edit_forum_item`. Trigeris `guard_message_forward_update` neļauj citam pārrakstīt ziņas tekstu.
+- Migrācijas v25b, v25c un v25d labo kļūdas, ko atrada pārbaudes Supabase: lietotāja ID no JWT, `security definer`, iepriekšējā teksta arhīvs, labošanas ātrums un tiešās tēmu labošanas aizliegums (skat. `drosiba.md`).
+- `lib/actions/messages.ts`: servera darbības `editMessage`, `getForwardTargets`, `forwardMessages`, `forwardForumItem`, `toggleSaved`, `setPinned` un `editForumItem`. Tiesības pārbauda datubāze, darbības pārbauda ievadi ar `zod` un dod latviskus kļūdu tekstus.
+- `lib/messages/menu.ts`: kopīgie tipi un tīrās funkcijas. `allowedTargets` atstāj privātas grupas ziņai tikai tās pašas grupas kanālus, `messageLink` un `forumLink` veido saites, `copyText` veido vairāku ziņu tekstu, `toggleSelection` maina atzīmēto sarakstu un nepārsniedz 10.
+- `components/messages/MessageMenu.tsx` ir izvēlne, ko lieto gan čats, gan forums. `components/messages/ForwardSheet.tsx` ir kanāla izvēle.
+- Čatā `ChatView.tsx` sadalīts mazākos failos: `MessageRow.tsx` (rinda un izvēlnes punkti), `MessageContent.tsx` (saturs, ko rāda arī pārsūtītā ziņā), `EditBox.tsx`, `PinnedSheet.tsx` un `SelectionBar.tsx`. `lib/data/chat.ts` ielādē arī piespraustās ziņas, savas saglabātās un pārsūtīto ziņu oriģinālus. Pārlūka tipi pārcelti uz `lib/data/chat-types.ts`.
+- Forumā `components/forum/ForumItemMenu.tsx` aizstāj atsevišķās pogas "Dzēst" un "Ziņot" tēmas lapā. `ReportButton` un `DeleteForumItem` dabūja logus bez pogas (`ReportSheet`, `DeleteForumSheet`), lai izvēlne tos var atvērt.
+- `app/(app)/saglabatas/page.tsx`, `lib/data/saved.ts` un `components/saved/SavedList.tsx` veido lapu "Saglabātās".
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 26 (Adriana apskate 08.12.). Klienta kartītes TL-E0EBB431 prasības par vairākiem administratoriem un biedru un grupu relācijām: piespraust un noņemt citu ziņas var tikai grupas administrators. Noteikums par nepilngadīgajiem: "Ziņot" ir pie katras ziņas, arī pārsūtītas, un ziņojums attiecas uz oriģinālu. Privātas grupas saturs neiziet ārpus grupas. Privāto ziņu vēl nav (punkts 9a), tāpēc izvēlne pagaidām ir čatā un forumā.
+
+### Kā tas pārbaudīts
+- `e2e/zinas-izvelne.spec.ts`. Tests sūta 2 ziņas un pārbauda, ka izvēlnē ir 9 darbības un fokuss ir uz pirmās. Tālāk tas labo ziņu un pēc pārlādes redz "(labots)". Tas piesprauž ziņu un pēc pārlādes redz joslu "Piespraustās: 1" un sarakstu. Tas saglabā ziņu un lapā "Saglabātās" ar saiti "Atvērt" nonāk pie iezīmētas ziņas. Tas pārsūta ziņu uz galvenās grupas čatu un redz "Pārsūtīts no". Beigās tas atzīmē 2 ziņas un pārsūta tās kopā.
+- `lib/messages/menu.test.ts`, 5 vienībtesti: privātas grupas kanālu filtrs, saites, vairāku ziņu kopēšana, atzīmēšanas limits un tas, ka sākotnējais saraksts netiek mainīts.
+- `supabase/test.sql` testi 173 līdz 177. Svešu saglabāto sarakstu nevar nolasīt. Piespraust var tikai administrators, un 51. piespraudums tiek atteikts. Privātas grupas ziņa netiek uz citu grupu. Administrators nevar pārrakstīt svešu tekstu. Foruma labošana strādā tikai savam ierakstam. Tests 120 pārbauda labojuma arhīvu.
+- `npm run db:attack` uz Supabase: 421 mēģinājums, visi izturēti, no tiem 14 jauni.
+- Aģents `drosibas-audits` atrada 0 kritisku, 1 augstu, 3 vidējas un 4 zemas problēmas. Augstā un visas vidējās ir izlabotas, 2 zemās arī. Sīkāk `drosiba.md`.
+- Aģents `tekstu-redaktors` izlaboja 6 tekstus. Piemēram, "Nokopētas 1 ziņas." tagad ir "Nokopēta 1 ziņa.", un "Neizdevās nokopēt." tagad ir "Pārlūks neļāva kopēt. Iezīmē tekstu un spied Ctrl+C.".
+
+### Attēli
+- 115. attēls. Ziņas izvēlne telefonā, 390 px (`atteli/115-zinas-izvelne-390.png`).
+- 116. attēls. Ziņas izvēlne datorā, 1440 px (`atteli/116-zinas-izvelne-1440.png`).
+- 117. attēls. Pārsūtīšanas logs telefonā, 390 px (`atteli/117-parsutit-390.png`).
+- 118. attēls. Pārsūtīšanas logs datorā, 1440 px (`atteli/118-parsutit-1440.png`).
+- 119. attēls. Piespraustās ziņas telefonā, 390 px (`atteli/119-piespraustas-390.png`).
+- 120. attēls. Piespraustās ziņas datorā, 1440 px (`atteli/120-piespraustas-1440.png`).
+- 121. attēls. Lapa "Saglabātās" telefonā, 390 px (`atteli/121-saglabatas-390.png`).
+- 122. attēls. Lapa "Saglabātās" datorā, 1440 px (`atteli/122-saglabatas-1440.png`).
+- 123. attēls. Izvēlne foruma tēmā telefonā, 390 px (`atteli/123-foruma-izvelne-390.png`).
+- 124. attēls. Izvēlne foruma tēmā datorā, 1440 px (`atteli/124-foruma-izvelne-1440.png`).

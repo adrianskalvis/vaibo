@@ -21,7 +21,7 @@ export function ClubHeader({ club, channels, kanals, title, subtitle }: ClubHead
     <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2 border-b border-line/50 bg-glass px-3 backdrop-blur-xl md:px-4">
       <MobileChannels club={{ slug: club.slug, name: club.name, color: club.color }} channels={club.canRead ? channels : []}>
         <Icon weight="fill" size={20} className="shrink-0 text-accent-ink" aria-hidden />
-        <span className="truncate font-display text-[17px] font-bold">{title}</span>
+        <span className="shrink-0 font-display text-[17px] font-bold">{title}</span>
       </MobileChannels>
       {subtitle && <span className="hidden truncate text-sm text-muted lg:inline">{subtitle}</span>}
       <span className="flex-1" />

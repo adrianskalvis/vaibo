@@ -21,8 +21,26 @@ const TEXT = {
 } as const;
 
 export function DeleteForumItem({ kind, id, path, moderator }: Props) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[8px] px-2 text-xs font-medium text-muted hover:bg-raised hover:text-text md:min-h-9 md:min-w-9"
+        aria-label={kind === "post" ? "Dzēst tēmu" : "Dzēst atbildi"}
+      >
+        <Trash weight="fill" size={14} aria-hidden />
+        {kind === "post" && "Dzēst"}
+      </button>
+      <DeleteForumSheet kind={kind} id={id} path={path} moderator={moderator} open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+// Apstiprinājuma logs bez pogas: foruma izvēlne (ForumItemMenu) to atver pati.
+export function DeleteForumSheet({ kind, id, path, moderator, open, onClose }: Props & { open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const setOpen = (v: boolean) => !v && onClose();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const text = TEXT[kind];
@@ -37,16 +55,7 @@ export function DeleteForumItem({ kind, id, path, moderator }: Props) {
     });
 
   return (
-    <>
-      <button
-        onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-[8px] px-2 text-xs font-medium text-muted hover:bg-raised hover:text-text md:min-h-9 md:min-w-9"
-        aria-label={kind === "post" ? "Dzēst tēmu" : "Dzēst atbildi"}
-      >
-        <Trash weight="fill" size={14} aria-hidden />
-        {kind === "post" && "Dzēst"}
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={text.title}>
+      <Sheet open={open} onClose={onClose} title={text.title}>
         <div className="space-y-4 pb-2">
           <p>{text.body}</p>
           {moderator && <p className="text-sm text-muted">Tas pazudīs arī autoram. Administratori to redzēs, ja par to ir ziņojums.</p>}
@@ -65,6 +74,5 @@ export function DeleteForumItem({ kind, id, path, moderator }: Props) {
           </div>
         </div>
       </Sheet>
-    </>
   );
 }

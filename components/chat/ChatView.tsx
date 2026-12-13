@@ -1,36 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
-import { ArrowBendUpLeft, SmileyWink, Sticker as StickerIcon, Trash } from "@phosphor-icons/react";
-import { Avatar } from "@/components/ui/Avatar";
-import { UserLink } from "@/components/profile/UserLink";
-import { Sheet } from "@/components/ui/Sheet";
-import { ReportButton } from "@/components/ReportButton";
+import { PushPin } from "@phosphor-icons/react";
 import { SearchPanel } from "@/components/chat/SearchPanel";
 import { Composer, type SentMessage } from "@/components/chat/Composer";
-import { StickerGrid } from "@/components/chat/StickerGrid";
-import { GifImage } from "@/components/gif/GifImage";
-import { AttachmentView } from "@/components/files/AttachmentView";
-import { RichText } from "@/components/code/RichText";
+import { MessageRow, type ForwardedView, type RowActions } from "@/components/chat/MessageRow";
+import type { ContentParts } from "@/components/chat/MessageContent";
+import { PinnedSheet } from "@/components/chat/PinnedSheet";
+import { SelectionBar } from "@/components/chat/SelectionBar";
+import { ForwardSheet } from "@/components/messages/ForwardSheet";
 import { ATTACHMENT_COLUMNS, signAttachments, type Attachment } from "@/lib/files/attachment";
-import { EmojiSheet } from "@/components/emoji/EmojiPicker";
-import { EmojiChip, countEmoji } from "@/components/emoji/EmojiReactions";
 import { toggleEmojiReaction } from "@/lib/actions/reactions";
 import { DEFAULT_QUICK } from "@/lib/emoji";
 import { rememberEmoji, useRecentEmoji } from "@/lib/emoji/recent";
 import { getBrowserClient } from "@/lib/supabase/client";
 import { deleteMessage, toggleReaction } from "@/lib/actions/chat";
-import type { ChatAuthor, ChatEmojiReaction, ChatMessage, ChatReaction } from "@/lib/data/chat";
+import { editMessage, forwardMessages, setPinned, toggleSaved } from "@/lib/actions/messages";
+import { copyText, messageLink, toggleSelection } from "@/lib/messages/menu";
+import { plural } from "@/lib/format";
+import { MESSAGE_COLUMNS, type ChatAuthor, type ChatEmojiReaction, type ChatMessage, type ChatReaction } from "@/lib/data/chat-types";
 import type { Gif } from "@/lib/gif";
 import type { Sticker } from "@/lib/types";
-import { cx } from "@/lib/cx";
 
 interface ChatViewProps {
   channelId: string;
   clubId: string;
+  clubSlug: string;
+  clubPrivate: boolean;
   channelName: string;
   initialMessages: ChatMessage[];
+  // Pārsūtīto ziņu oriģināli un piespraustās ziņas ārpus pēdējām 60.
+  initialExtras: Record<string, ChatMessage>;
+  initialPins: string[];
+  initialSavedIds: string[];
   initialAuthors: Record<string, ChatAuthor>;
   initialReactions: ChatReaction[];
   initialEmojiReactions: ChatEmojiReaction[];
@@ -44,25 +46,16 @@ interface ChatViewProps {
 
 const GROUP_GAP_MS = 5 * 60 * 1000;
 const NEAR_BOTTOM_PX = 200;
-const timeFmt = new Intl.DateTimeFormat("lv-LV", { hour: "2-digit", minute: "2-digit" });
+const NOTICE_MS = 3000;
+const HIGHLIGHT_MS = 2500;
 const dayFmt = new Intl.DateTimeFormat("lv-LV", { day: "numeric", month: "long" });
 const QUICK_COUNT = 3;
-// Ziņa tikai no 1 līdz 6 emoji tiek rādīta lielāka, kā Discord.
-const ONLY_EMOJI = new RegExp("^(?:\\p{Extended_Pictographic}|\\p{Emoji_Component}|\\u200d|\\ufe0f|\\s)+$", "u");
-const MAX_JUMBO = 6;
-
-function isJumbo(body: string): boolean {
-  const text = body.trim();
-  if (!ONLY_EMOJI.test(text) || /^[0-9#*\s]+$/.test(text)) return false;
-  const count = [...new Intl.Segmenter("lv", { granularity: "grapheme" }).segment(text)].filter((g) => g.segment.trim()).length;
-  return count <= MAX_JUMBO;
-}
 
 const sameEmoji = (a: Pick<ChatEmojiReaction, "message_id" | "user_id" | "emoji">, b: Pick<ChatEmojiReaction, "message_id" | "user_id" | "emoji">) =>
   a.message_id === b.message_id && a.user_id === b.user_id && a.emoji === b.emoji;
 
 export function ChatView(props: ChatViewProps) {
-  const { channelId, clubId, channelName, stickers, myStickerIds, me, canWrite } = props;
+  const { channelId, clubId, clubSlug, clubPrivate, channelName, stickers, myStickerIds, me, canWrite } = props;
   const [messages, setMessages] = useState(props.initialMessages);
   const [authors, setAuthors] = useState(props.initialAuthors);
   const [reactions, setReactions] = useState(props.initialReactions);
@@ -76,6 +69,17 @@ export function ChatView(props: ChatViewProps) {
   const quick = useMemo(() => [...new Set([...recent, ...DEFAULT_QUICK])].slice(0, QUICK_COUNT), [recent]);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const [extras, setExtras] = useState(props.initialExtras);
+  const extrasRef = useRef(extras);
+  const [pins, setPins] = useState(props.initialPins);
+  const [saved, setSaved] = useState(() => new Set(props.initialSavedIds));
+  // null: parastais režīms. Masīvs: atzīmēšanas režīms ar atzīmēto ziņu ID.
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [forwardIds, setForwardIds] = useState<string[] | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [pinsOpen, setPinsOpen] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const authorsRef = useRef(authors);
   const messageIdsRef = useRef(new Set<string>());
@@ -91,6 +95,14 @@ export function ChatView(props: ChatViewProps) {
   useEffect(() => {
     attachmentsRef.current = attachments;
   }, [attachments]);
+  useEffect(() => {
+    extrasRef.current = extras;
+  }, [extras]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
   const stickerById = useMemo(() => new Map(stickers.map((s) => [s.id, s])), [stickers]);
   const myStickers = useMemo(() => stickers.filter((s) => myStickerIds.includes(s.id)), [stickers, myStickerIds]);
 
@@ -130,6 +142,17 @@ export function ChatView(props: ChatViewProps) {
       const signed = await signAttachments(sb, [data as Omit<Attachment, "url">]);
       setAttachments((prev) => ({ ...prev, ...signed }));
     };
+    // Pārsūtītas ziņas oriģināls citā kanālā: RLS atdod to tikai tam, kurš drīkst to lasīt.
+    const ensureOriginal = async (id: string | null) => {
+      if (!id || messageIdsRef.current.has(id) || extrasRef.current[id]) return;
+      const { data } = await sb.from("messages").select(MESSAGE_COLUMNS).eq("id", id).maybeSingle();
+      if (!data) return;
+      const original = data as ChatMessage;
+      setExtras((prev) => ({ ...prev, [id]: original }));
+      void ensureAuthor(original.author_id);
+      void ensureGif(original.gif_id);
+      void ensureAttachment(original.attachment_id);
+    };
     const channel = sb
       .channel(`chat:${channelId}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `channel_id=eq.${channelId}` }, (payload: { new: unknown; old: unknown }) => {
@@ -138,6 +161,7 @@ export function ChatView(props: ChatViewProps) {
         void ensureAuthor(msg.author_id);
         void ensureGif(msg.gif_id);
         void ensureAttachment(msg.attachment_id);
+        void ensureOriginal(msg.forwarded_from);
         const list = listRef.current;
         if (list && list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX) scrollToEnd();
       })
@@ -217,6 +241,7 @@ export function ChatView(props: ChatViewProps) {
       gif_id: gif?.id ?? null,
       attachment_id: attachment?.id ?? null,
       reply_to: replyTo?.id ?? null,
+      forwarded_from: null,
       created_at: new Date().toISOString(),
       edited_at: null,
       deleted_at: null,
@@ -228,10 +253,116 @@ export function ChatView(props: ChatViewProps) {
   };
 
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
+  const find = (id: string) => byId.get(id) ?? extras[id];
+
+  const partsOf = (m: ChatMessage): ContentParts => ({
+    sticker: m.sticker_id ? stickerById.get(m.sticker_id) : undefined,
+    gif: m.gif_id ? gifs[m.gif_id] : undefined,
+    gifId: m.gif_id,
+    attachment: m.attachment_id ? attachments[m.attachment_id] : undefined,
+    attachmentId: m.attachment_id,
+  });
+
+  const forwardedOf = (m: ChatMessage): ForwardedView | null => {
+    const o = m.forwarded_from ? find(m.forwarded_from) : undefined;
+    return o ? { message: o, author: authors[o.author_id], content: partsOf(o) } : null;
+  };
+
+  // Teksts kopēšanai: pārsūtītai ziņai oriģināla teksts.
+  const textOf = (m: ChatMessage) => (m.forwarded_from ? (find(m.forwarded_from)?.body ?? null) : m.body);
+
+  const copy = async (text: string, done: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(done);
+    } catch {
+      setNotice("Pārlūks neļāva kopēt. Iezīmē tekstu un spied Ctrl+C.");
+    }
+  };
+
+  const jumpTo = useCallback((id: string) => {
+    const el = document.getElementById(`zina-${id}`);
+    if (!el) return false;
+    el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    setHighlightId(id);
+    setTimeout(() => setHighlightId((cur) => (cur === id ? null : cur)), HIGHLIGHT_MS);
+    return true;
+  }, []);
+
+  // Saite "Kopēt saiti" atver čatu ar ?z=<ziņas ID>.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("z");
+    if (id) requestAnimationFrame(() => jumpTo(id));
+  }, [jumpTo]);
+
+  const actionsFor = (m: ChatMessage): RowActions => ({
+    onReply: () => setReplyTo(m),
+    onReact: (sid) => onReact(m.id, sid),
+    onEmojiReact: (e) => onEmojiReact(m.id, e),
+    onCopyText: () => {
+      const text = textOf(m);
+      if (text) void copy(text, "Teksts nokopēts.");
+      else setNotice("Šajā ziņā nav teksta.");
+    },
+    onCopyLink: () => void copy(messageLink(window.location.origin, clubSlug, m.id), "Saite nokopēta."),
+    onForward: () => setForwardIds([m.id]),
+    onToggleSaved: () => {
+      const had = saved.has(m.id);
+      setSaved((prev) => new Set(had ? [...prev].filter((x) => x !== m.id) : [...prev, m.id]));
+      void toggleSaved({ kind: "message", id: m.id }).then((res) => {
+        if (res.ok) return setNotice(res.data?.saved ? "Saglabāts sadaļā \"Saglabātās\"." : "Noņemts no saglabātajām.");
+        setSaved((prev) => new Set(had ? [...prev, m.id] : [...prev].filter((x) => x !== m.id)));
+        setNotice(res.error ?? "Neizdevās saglabāt.");
+      });
+    },
+    onTogglePin: () => {
+      const pin = !pins.includes(m.id);
+      void setPinned({ messageId: m.id, channelId, pin }).then((res) => {
+        if (!res.ok) return setNotice(res.error ?? (pin ? "Neizdevās piespraust." : "Neizdevās atspraust."));
+        setPins((prev) => (pin ? [m.id, ...prev] : prev.filter((x) => x !== m.id)));
+        setNotice(pin ? "Piesprausts visiem." : "Atsprausts.");
+      });
+    },
+    onStartSelect: () => setSelection([m.id]),
+    onToggleSelect: () => setSelection((prev) => toggleSelection(prev ?? [], m.id)),
+    onDelete: () => void deleteMessage(m.id),
+    onEditStart: () => setEditingId(m.id),
+    onEditCancel: () => setEditingId(null),
+    onEditSave: async (body) => {
+      const res = await editMessage({ messageId: m.id, body });
+      if (!res.ok) return res.error ?? "Neizdevās saglabāt.";
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? { ...x, body: body.trim(), edited_at: new Date().toISOString() } : x)));
+      setEditingId(null);
+      return null;
+    },
+  });
+
+  const copySelection = () => {
+    const chosen = messages.filter((m) => selection?.includes(m.id));
+    const text = copyText(chosen.map((m) => ({ author: authors[m.author_id]?.username ?? "kāds", createdAt: m.created_at, text: textOf(m) })));
+    void copy(text, `${plural(chosen.length, "Nokopēta", "Nokopētas")} ${chosen.length} ${plural(chosen.length, "ziņa", "ziņas")}.`);
+    setSelection(null);
+  };
+
+  const pinnedViews = pins.flatMap((id) => {
+    const m = find(id);
+    return m && !m.deleted_at ? [{ message: m, author: authors[m.author_id], content: partsOf(m), inList: byId.has(id) }] : [];
+  });
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {pinnedViews.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setPinsOpen(true)}
+            className="flex min-h-11 items-center gap-2 border-b border-line/50 px-4 text-left text-sm hover:bg-surface"
+          >
+            <PushPin size={16} weight="fill" className="shrink-0 text-accent-ink" aria-hidden />
+            <span className="font-semibold">Piespraustās: {pinnedViews.length}</span>
+            <span className="min-w-0 flex-1 truncate text-muted">{textOf(pinnedViews[0].message) ?? ""}</span>
+          </button>
+        )}
         <div ref={listRef} className="flex-1 overflow-y-auto px-2 py-4 thin-scroll md:px-4">
           {messages.length === 0 ? (
             <div className="grid h-full place-items-center p-6 text-center">
@@ -263,22 +394,27 @@ export function ChatView(props: ChatViewProps) {
                     <MessageRow
                       message={m}
                       author={authors[m.author_id]}
-                      grouped={grouped}
+                      content={partsOf(m)}
+                      forwarded={m.forwarded_from ? forwardedOf(m) : undefined}
                       replied={replied}
                       repliedAuthor={replied ? authors[replied.author_id] : undefined}
-                      sticker={m.sticker_id ? stickerById.get(m.sticker_id) : undefined}
-                      gif={m.gif_id ? gifs[m.gif_id] : undefined}
-                      attachment={m.attachment_id ? attachments[m.attachment_id] : undefined}
                       reactions={reactions.filter((r) => r.message_id === m.id)}
                       emojiReactions={emojiReactions.filter((r) => r.message_id === m.id)}
                       quick={quick}
-                      onEmojiReact={(e) => onEmojiReact(m.id, e)}
                       stickerById={stickerById}
                       myStickers={myStickers}
                       me={me}
                       canWrite={canWrite}
-                      onReply={() => setReplyTo(m)}
-                      onReact={(sid) => onReact(m.id, sid)}
+                      state={{
+                        grouped,
+                        saved: saved.has(m.id),
+                        pinned: pins.includes(m.id),
+                        editing: editingId === m.id,
+                        selecting: selection !== null,
+                        selected: selection?.includes(m.id) ?? false,
+                        highlighted: highlightId === m.id,
+                      }}
+                      actions={actionsFor(m)}
                     />
                   </li>
                 );
@@ -286,12 +422,14 @@ export function ChatView(props: ChatViewProps) {
             </ol>
           )}
         </div>
-        {reactError && (
-          <p className="px-4 pb-1 text-sm text-[var(--kirsis-ink)]" role="alert">
-            {reactError}
+        {(reactError || notice) && (
+          <p className={notice ? "px-4 pb-1 text-sm font-medium" : "px-4 pb-1 text-sm text-[var(--kirsis-ink)]"} role={notice ? "status" : "alert"}>
+            {notice ?? reactError}
           </p>
         )}
-        {canWrite && me ? (
+        {selection !== null ? (
+          <SelectionBar count={selection.length} onCopy={copySelection} onForward={() => setForwardIds(selection)} onCancel={() => setSelection(null)} />
+        ) : canWrite && me ? (
           <Composer
             channelId={channelId}
             clubId={clubId}
@@ -308,180 +446,42 @@ export function ChatView(props: ChatViewProps) {
         )}
       </div>
       {searchQuery !== null && <SearchPanel key={searchQuery} initialQuery={searchQuery} onClose={() => setSearchQuery(null)} />}
-    </div>
-  );
-}
-
-interface MessageRowProps {
-  message: ChatMessage;
-  author?: ChatAuthor;
-  grouped: boolean;
-  replied?: ChatMessage;
-  repliedAuthor?: ChatAuthor;
-  sticker?: Sticker;
-  gif?: Gif;
-  attachment?: Attachment;
-  reactions: ChatReaction[];
-  emojiReactions: ChatEmojiReaction[];
-  quick: string[];
-  onEmojiReact: (emoji: string) => void;
-  stickerById: Map<string, Sticker>;
-  myStickers: Sticker[];
-  me: ChatViewProps["me"];
-  canWrite: boolean;
-  onReply: () => void;
-  onReact: (stickerId: string) => void;
-}
-
-function countReactions(reactions: ChatReaction[], meId?: string) {
-  const counts = new Map<string, { n: number; mine: boolean }>();
-  for (const r of reactions) {
-    const c = counts.get(r.sticker_id) ?? { n: 0, mine: false };
-    counts.set(r.sticker_id, { n: c.n + 1, mine: c.mine || r.user_id === meId });
-  }
-  return counts;
-}
-
-function MessageRow(props: MessageRowProps) {
-  const { message: m, author, grouped, replied, repliedAuthor, sticker, gif, attachment, stickerById, myStickers, me, canWrite, onReply, onReact, onEmojiReact, quick } = props;
-  const [picker, setPicker] = useState(false);
-  const [emojiPicker, setEmojiPicker] = useState(false);
-  // Telefonā peles nav: pieskāriens ziņai atver un aizver darbību joslu.
-  const [touchOpen, setTouchOpen] = useState(false);
-  const emojiCounts = countEmoji(props.emojiReactions, me?.id);
-  const name = author?.username ?? "kāds";
-  const deleted = Boolean(m.deleted_at);
-  const counts = countReactions(props.reactions, me?.id);
-  const iconBtn = "grid size-9 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text";
-
-  return (
-    <div
-      className={cx("group relative flex gap-3 rounded-[8px] px-2 hover:bg-surface/70", grouped ? "py-0.5" : "mt-3 pt-1 pb-0.5", touchOpen && "bg-surface/70")}
-      onClick={(e) => {
-        if ((e.target as HTMLElement).closest("button, a") || !window.matchMedia("(hover: none)").matches) return;
-        setTouchOpen((v) => !v);
-      }}
-    >
-      <div className="w-10 shrink-0">
-        {!grouped && author && (
-          <UserLink username={author.username} label={author.username} className="block rounded-full">
-            <Avatar name={name} src={author.avatar_url} userId={m.author_id} size={40} />
-          </UserLink>
-        )}
-        {!grouped && !author && <Avatar name={name} userId={m.author_id} size={40} />}
-      </div>
-      <div className="min-w-0 flex-1">
-        {replied && (
-          <p className="mb-0.5 flex items-center gap-1 truncate text-xs text-muted">
-            <ArrowBendUpLeft size={12} aria-hidden />
-            <span className="font-semibold">{repliedAuthor?.username ?? "kāds"}</span>
-            <span className="truncate">{replied.deleted_at ? "ziņa izdzēsta" : (replied.body ?? (replied.gif_id ? "GIF" : replied.attachment_id ? "fails" : "uzlīme"))}</span>
-          </p>
-        )}
-        {!grouped && (
-          <p className="flex items-baseline gap-2">
-            {author ? (
-              <UserLink username={author.username} className={cx("font-semibold hover:underline", author.is_plus && "text-accent-ink")}>
-                {name}
-              </UserLink>
-            ) : (
-              <span className="font-semibold">{name}</span>
-            )}
-            <time className="text-xs text-muted" dateTime={m.created_at}>
-              {timeFmt.format(new Date(m.created_at))}
-            </time>
-          </p>
-        )}
-        {deleted ? (
-          <p className="text-sm text-muted italic">Ziņa izdzēsta.</p>
-        ) : (
-          <>
-            {m.body && <RichText text={m.body} className={cx(isJumbo(m.body) && "text-4xl leading-tight")} />}
-            {sticker && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={sticker.image_path} alt={sticker.name} width={96} height={96} className="sticker-shadow mt-1 size-24" />
-            )}
-            {gif && <GifImage gif={gif} />}
-            {m.gif_id && !gif && <p className="text-sm text-muted">GIF</p>}
-            {attachment && <AttachmentView attachment={attachment} />}
-            {m.attachment_id && !attachment && <p className="text-sm text-muted">Fails</p>}
-          </>
-        )}
-        {(counts.size > 0 || emojiCounts.length > 0) && (
-          <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label="Reakcijas">
-            {[...counts.entries()].map(([sid, c]) => {
-              const s = stickerById.get(sid);
-              if (!s) return null;
-              return (
-                <motion.button
-                  key={sid}
-                  onClick={() => myStickers.some((x) => x.id === sid) && onReact(sid)}
-                  whileTap={{ scale: 0.85 }}
-                  className={cx(
-                    "inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold md:min-h-8",
-                    c.mine ? "bg-raised text-text ring-2 ring-accent" : "bg-raised text-muted",
-                  )}
-                  aria-label={`${s.name}: ${c.n}`}
-                  aria-pressed={c.mine}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={s.image_path} alt="" width={20} height={20} className="size-5" />
-                  <motion.span key={c.n} initial={{ y: -6 }} animate={{ y: 0 }}>
-                    {c.n}
-                  </motion.span>
-                </motion.button>
-              );
-            })}
-            {emojiCounts.map((c) => (
-              <EmojiChip key={c.emoji} {...c} onToggle={canWrite ? () => onEmojiReact(c.emoji) : undefined} />
-            ))}
-          </div>
-        )}
-      </div>
-      {!deleted && me && (
-        <div className={cx(
-            "absolute -top-3 right-2 z-10 hidden items-center gap-0.5 rounded-[12px] bg-raised p-0.5 shadow-[var(--shadow-float)]",
-            // Ar peli: uzbraucot. Ar tastatūru: kad fokuss ir uz kādas pogas rindā. Telefonā: pēc pieskāriena.
-            "group-has-[:focus-visible]:flex [@media(hover:hover)]:group-hover:flex",
-            touchOpen && "flex",
-          )}
-        >
-          {canWrite && (
-            <>
-              {quick.map((e) => (
-                <button key={e} onClick={() => onEmojiReact(e)} className={cx(iconBtn, "text-lg leading-none")} aria-label={`Reaģēt ar ${e}`}>
-                  {e}
-                </button>
-              ))}
-              <button onClick={() => setEmojiPicker(true)} className={iconBtn} aria-label="Reakcija ar emoji">
-                <SmileyWink size={18} weight="fill" />
-              </button>
-              <button onClick={() => setPicker(true)} className={iconBtn} aria-label="Reakcija ar uzlīmi">
-                <StickerIcon size={18} weight="fill" />
-              </button>
-              <button onClick={onReply} className={iconBtn} aria-label="Atbildēt">
-                <ArrowBendUpLeft size={18} weight="bold" />
-              </button>
-            </>
-          )}
-          {(m.author_id === me.id || me.isAdmin) && (
-            <button onClick={() => void deleteMessage(m.id)} className={iconBtn} aria-label="Dzēst ziņu">
-              <Trash size={18} weight="fill" />
-            </button>
-          )}
-          {m.author_id !== me.id && <ReportButton targetType="message" targetId={m.id} compact />}
-        </div>
-      )}
-      <Sheet open={picker} onClose={() => setPicker(false)} title="Reakcija ar uzlīmi">
-        <StickerGrid
-          stickers={myStickers}
-          onPick={(sid) => {
-            onReact(sid);
-            setPicker(false);
-          }}
-        />
-      </Sheet>
-      <EmojiSheet open={emojiPicker} onClose={() => setEmojiPicker(false)} onPick={onEmojiReact} title="Reakcija ar emoji" />
+      <ForwardSheet
+        open={forwardIds !== null}
+        onClose={() => setForwardIds(null)}
+        source={{ clubId, isPrivate: clubPrivate }}
+        count={forwardIds?.length ?? 0}
+        onForward={async (t) => {
+          // Atzīmētās pārsūta tādā secībā, kādā tās ir čatā.
+          const ids = messages.filter((m) => forwardIds?.includes(m.id)).map((m) => m.id);
+          const res = await forwardMessages({ messageIds: ids.length ? ids : (forwardIds ?? []), channelId: t.channelId });
+          if (!res.ok) return res;
+          setSelection(null);
+          // Uz šo pašu kanālu: ziņas uzreiz sarakstā, Realtime tās vēlāk nedublē.
+          const added = t.channelId === channelId ? (res.data?.messages ?? []) : [];
+          if (added.length) {
+            setMessages((prev) => [...prev, ...added.filter((a) => !prev.some((m) => m.id === a.id))]);
+            scrollToEnd();
+          }
+          return res;
+        }}
+      />
+      <PinnedSheet
+        open={pinsOpen}
+        onClose={() => setPinsOpen(false)}
+        pins={pinnedViews}
+        canUnpin={Boolean(me?.isAdmin)}
+        onJump={(id) => {
+          setPinsOpen(false);
+          jumpTo(id);
+        }}
+        onUnpin={(id) =>
+          void setPinned({ messageId: id, channelId, pin: false }).then((res) => {
+            if (res.ok) setPins((prev) => prev.filter((x) => x !== id));
+            else setNotice(res.error ?? "Neizdevās atspraust.");
+          })
+        }
+      />
     </div>
   );
 }

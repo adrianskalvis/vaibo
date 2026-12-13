@@ -43,8 +43,13 @@ export async function ChatChannel({ club, channels, me }: { club: ClubView; chan
       <ChatView
         channelId={chat.id}
         clubId={club.id}
+        clubSlug={club.slug}
+        clubPrivate={club.visibility !== "public"}
         channelName={chat.name}
         initialMessages={data.messages}
+        initialExtras={data.extras}
+        initialPins={data.pins}
+        initialSavedIds={data.savedIds}
         initialAuthors={data.authors}
         initialReactions={data.reactions}
         initialEmojiReactions={data.emojiReactions}

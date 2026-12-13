@@ -17,6 +17,7 @@ import { avatarsAttempts, cleanupAvatarsFixture, type AvatarsCreated } from "./a
 import { railAttempts } from "./attack/cases-rail";
 import { softDeleteAttempts } from "./attack/cases-softdelete";
 import { friendsAttempts } from "./attack/cases-friends";
+import { menuAttempts } from "./attack/cases-menu";
 import { shipLimitAttempts } from "./attack/cases-ships";
 import { classesAttempts } from "./attack/cases-classes";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
@@ -87,6 +88,8 @@ async function main(): Promise<number> {
       ...(await softDeleteAttempts(fixture)),
       // Draugi (v19): raksta tikai rpc, pending redz tikai dalībnieki, bloķētais neredz bloķētāja draugus.
       ...(await friendsAttempts(fixture, created)),
+      // Ziņas izvēlne (v25): svešs saglabāto saraksts, piespraušana kā biedrs, privātas grupas ziņas pārsūtīšana uz citu grupu.
+      ...(await menuAttempts(fixture, created)),
       // Klases (v22): svešas klases uzdevumi, klasesbiedra darbs un fails, vērtēšana, Classroom žetoni un servera funkcijas.
       ...(await classesAttempts(fixture, created, filesCreated)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.

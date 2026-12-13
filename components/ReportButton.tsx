@@ -7,19 +7,13 @@ import { Button } from "@/components/ui/Button";
 import { fileReport } from "@/lib/actions/report";
 import { cx } from "@/lib/cx";
 
-type Target = "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission";
+export type ReportTarget = "post" | "comment" | "profile" | "ship" | "message" | "assignment" | "submission";
 
 const REASONS = ["Apvainojums vai mobings", "Surogātpasts", "Personīgi dati", "Nepiedienīgs saturs"];
 
 // "Ziņot" pie katra ieraksta. Lietotāji ir nepilngadīgi, tāpēc tas ir vienmēr redzams.
-export function ReportButton({ targetType, targetId, className, compact }: { targetType: Target; targetId: string; className?: string; compact?: boolean }) {
+export function ReportButton({ targetType, targetId, className, compact }: { targetType: ReportTarget; targetId: string; className?: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState(REASONS[0]);
-  const [extra, setExtra] = useState("");
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-
   return (
     <>
       <button
@@ -30,7 +24,21 @@ export function ReportButton({ targetType, targetId, className, compact }: { tar
         <Flag weight="fill" size={14} aria-hidden />
         {!compact && "Ziņot"}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Ziņot administratoriem">
+      <ReportSheet targetType={targetType} targetId={targetId} open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+// Tas pats logs bez pogas: ziņas izvēlne to atver pati.
+export function ReportSheet({ targetType, targetId, open, onClose }: { targetType: ReportTarget; targetId: string; open: boolean; onClose: () => void }) {
+  const [reason, setReason] = useState(REASONS[0]);
+  const [extra, setExtra] = useState("");
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  return (
+      <Sheet open={open} onClose={onClose} title="Ziņot administratoriem">
         {done ? (
           <p className="pb-4 font-medium" role="status">
             Paldies. Administrators to apskatīs.
@@ -78,6 +86,5 @@ export function ReportButton({ targetType, targetId, className, compact }: { tar
           </form>
         )}
       </Sheet>
-    </>
   );
 }

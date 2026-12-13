@@ -7,13 +7,12 @@ import { ClubHeader } from "@/components/club/ClubHeader";
 import { LockedClub } from "@/components/club/LockedClub";
 import { VoteButtons } from "@/components/forum/VoteButtons";
 import { CommentForm } from "@/components/forum/CommentForm";
-import { DeleteForumItem } from "@/components/forum/DeleteForumItem";
+import { ForumItemMenu } from "@/components/forum/ForumItemMenu";
 import { EmojiReactions } from "@/components/emoji/EmojiReactions";
 import { GifImage } from "@/components/gif/GifImage";
 import { AttachmentView } from "@/components/files/AttachmentView";
 import { RichText } from "@/components/code/RichText";
 import { RegisterPanel } from "@/components/events/RegisterPanel";
-import { ReportButton } from "@/components/ReportButton";
 import { Avatar } from "@/components/ui/Avatar";
 import { UserLink } from "@/components/profile/UserLink";
 import { ButtonLink } from "@/components/ui/Button";
@@ -65,7 +64,7 @@ export default async function DetailPage({ params }: PageProps<"/g/[slug]/[kanal
 async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | null }) {
   const data = await getTopic(id);
   if (!data || data.post.club_id !== club.id) notFound();
-  const { post, comments, reactions, gifs, attachments } = data;
+  const { post, comments, reactions, gifs, attachments, saved } = data;
   const postFile = post.attachment_id ? attachments[post.attachment_id] : undefined;
   const postGif = post.gif_id ? gifs[post.gif_id] : undefined;
   const canWrite = Boolean(me && club.isMember);
@@ -73,6 +72,22 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
   // Datubāze (rpc_delete_*) pārbauda to pašu. Poga tikai nerāda to, kas tik un tā tiktu atteikts.
   const moderator = Boolean(me && (club.isAdmin || me.profile.is_global_admin));
   const canDelete = (authorId: string | null) => Boolean(me && (moderator || authorId === me.id));
+  const menuClub = { id: club.id, slug: club.slug, isPrivate: club.visibility !== "public" };
+  const menuFor = (kind: "post" | "comment", itemId: string, authorId: string | null, body: string) =>
+    me && (
+      <ForumItemMenu
+        kind={kind}
+        id={itemId}
+        postId={post.id}
+        body={body}
+        path={path}
+        club={menuClub}
+        mine={authorId === me.id}
+        canDelete={canDelete(authorId)}
+        canWrite={canWrite}
+        saved={saved.includes(itemId)}
+      />
+    );
   return (
     <article>
       <div className="flex gap-3 rounded-[20px] bg-surface p-4 md:p-5">
@@ -86,6 +101,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
               {post.author}
             </UserLink>
             {timeAgo(post.created_at)}
+            {post.edited_at && <span className="text-xs">(labots)</span>}
           </p>
           <h1 className="mt-2 font-display text-2xl leading-tight font-extrabold md:text-3xl">{post.title}</h1>
           <RichText text={post.body} className="mt-3" />
@@ -99,8 +115,7 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
               </span>
             ))}
             <span className="flex-1" />
-            {canDelete(post.author_id) && <DeleteForumItem kind="post" id={post.id} path={path} moderator={post.author_id !== me?.id} />}
-            {me && <ReportButton targetType="post" targetId={post.id} />}
+            {menuFor("post", post.id, post.author_id, post.body)}
           </div>
         </div>
       </div>
@@ -110,8 +125,8 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
       </h2>
       <ol className="space-y-2">
         {comments.map((c) => (
-          <li key={c.id} className="rounded-[20px] bg-surface p-4">
-            {/* Telefonā segvārds saīsinās, lai pogas "Dzēst" un "Ziņot" ietilpst 390 px rindā. */}
+          <li key={c.id} id={`atbilde-${c.id}`} className="scroll-mt-20 rounded-[20px] bg-surface p-4">
+            {/* Telefonā segvārds saīsinās, lai izvēlnes poga ietilpst 390 px rindā. */}
             <p className="flex min-w-0 items-center gap-2 text-sm text-muted">
               <UserLink username={c.author} label={c.author} className="shrink-0 rounded-full">
                 <Avatar name={c.author} src={c.avatar_url} userId={c.author_id ?? undefined} size={24} />
@@ -119,10 +134,12 @@ async function Topic({ id, club, me }: { id: string; club: ClubView; me: Me | nu
               <UserLink username={c.author} className="min-w-0 truncate font-semibold text-text hover:underline">
                 {c.author}
               </UserLink>
-              <span className="shrink-0 whitespace-nowrap">{timeAgo(c.created_at)}</span>
+              <span className="shrink-0 whitespace-nowrap">
+                {timeAgo(c.created_at)}
+                {c.edited_at && " (labots)"}
+              </span>
               <span className="flex-1" />
-              {canDelete(c.author_id) && <DeleteForumItem kind="comment" id={c.id} path={path} moderator={c.author_id !== me?.id} />}
-              {me && <ReportButton targetType="comment" targetId={c.id} compact />}
+              {menuFor("comment", c.id, c.author_id, c.body)}
             </p>
             {c.body && <RichText text={c.body} className="mt-2" />}
             {c.gif_id && gifs[c.gif_id] && <GifImage gif={gifs[c.gif_id]} className="mt-2" />}

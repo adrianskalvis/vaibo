@@ -1,4 +1,4 @@
-import { Compass, Gift, MagnifyingGlass, Plus, ShieldCheck, SignIn, Sparkle, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr";
+import { BookmarkSimple, Compass, Gift, MagnifyingGlass, Plus, ShieldCheck, SignIn, Sparkle, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr";
 import { SearchButton } from "@/components/search/SearchButton";
 import { RailLink } from "@/components/shell/RailLink";
 import { ClubRail } from "@/components/shell/rail/ClubRail";
@@ -51,6 +51,13 @@ export function ServerRail({ clubs, layout, guest, username, isAdmin }: ServerRa
           <RailLink href="/draugi" match="/draugi" label="Draugi">
             <span className={`${roundTile} text-[var(--debess-ink)] hover:bg-debess hover:text-on-color`}>
               <UsersThree weight="fill" size={22} />
+            </span>
+          </RailLink>
+        )}
+        {!guest && (
+          <RailLink href="/saglabatas" match="/saglabatas" label="Saglabātās">
+            <span className={`${roundTile} text-[var(--zale-ink)] hover:bg-zale hover:text-on-color`}>
+              <BookmarkSimple weight="fill" size={22} />
             </span>
           </RailLink>
         )}

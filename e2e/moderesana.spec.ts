@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { connectDb } from "../scripts/demo/env";
 import { cleanupTestUsers } from "../scripts/test-cleanup";
 
@@ -90,6 +90,28 @@ test.afterAll(async () => {
   await cleanupTestUsers();
 });
 
+// Dzēšana tagad ir izvēlnē ar trim punktiem (punkts 26). Savam ierakstam "Dzēst", svešam "Noņemt tēmu" vai "Noņemt atbildi".
+const MENU = { post: "Tēmas darbības", comment: "Atbildes darbības" } as const;
+const DELETE_ITEM = /^(Dzēst|Noņemt tēmu|Noņemt atbildi)$/;
+
+async function deleteCount(scope: Page | Locator, page: Page, kind: keyof typeof MENU): Promise<number> {
+  const button = scope.getByRole("button", { name: MENU[kind] }).first();
+  if ((await button.count()) === 0) return 0;
+  await button.click();
+  // Datorā izvēlne ir "menu", telefonā logs no apakšas ("dialog") ar pogām.
+  const menu = page.getByRole("menu", { name: MENU[kind] }).or(page.getByRole("dialog", { name: MENU[kind] }));
+  await expect(menu).toBeVisible();
+  const n = await menu.getByRole("menuitem", { name: DELETE_ITEM }).or(menu.getByRole("button", { name: DELETE_ITEM })).count();
+  await page.keyboard.press("Escape");
+  return n;
+}
+
+async function startDelete(scope: Page | Locator, page: Page, kind: keyof typeof MENU): Promise<void> {
+  await scope.getByRole("button", { name: MENU[kind] }).first().click();
+  const menu = page.getByRole("menu", { name: MENU[kind] }).or(page.getByRole("dialog", { name: MENU[kind] }));
+  await menu.getByRole("menuitem", { name: DELETE_ITEM }).or(menu.getByRole("button", { name: DELETE_ITEM })).click();
+}
+
 test("moderēšana: lietotāji, kapteiņa grupa un dati", async ({ browser }) => {
   test.setTimeout(120_000);
   let slug = "";
@@ -115,12 +137,12 @@ test("biedrs dzēš savu tēmu, svešai tēmai pogas nav", async ({ browser }) =
   const { page, close } = await open(browser, "member");
   await page.goto(topicUrl(fx.captainTopic));
   await expect(page.getByRole("heading", { name: `Kapteiņa tēma ${RUN}` })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Dzēst tēmu" })).toHaveCount(0);
+  expect(await deleteCount(page, page, "post")).toBe(0);
   // Savu atbildi kapteiņa tēmā biedrs var dzēst.
-  await expect(page.getByRole("button", { name: "Dzēst atbildi" })).toHaveCount(1);
+  expect(await deleteCount(page, page, "comment")).toBe(1);
 
   await page.goto(topicUrl(fx.memberTopic));
-  await page.getByRole("button", { name: "Dzēst tēmu" }).click();
+  await startDelete(page, page, "post");
   const dialog = page.getByRole("dialog", { name: "Dzēst tēmu?" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Dzēst tēmu" }).click();
@@ -139,11 +161,11 @@ test("kapteinis dzēš biedra atbildi savā grupā", async ({ browser }) => {
   const { page, close } = await open(browser, "captain");
   // Biedra tēma kapteiņa grupā: kapteinis var dzēst.
   await page.goto(topicUrl(fx.reportedTopic));
-  await expect(page.getByRole("button", { name: "Dzēst tēmu" })).toHaveCount(1);
+  expect(await deleteCount(page, page, "post")).toBe(1);
 
   await page.goto(topicUrl(fx.captainTopic));
   await expect(page.getByText(`Biedra atbilde ${RUN}`)).toBeVisible();
-  await page.getByRole("button", { name: "Dzēst atbildi" }).click();
+  await startDelete(page.getByRole("listitem").filter({ hasText: `Biedra atbilde ${RUN}` }), page, "comment");
   const dialog = page.getByRole("dialog", { name: "Dzēst atbildi?" });
   await expect(dialog.getByText("Administratori to redzēs, ja par to ir ziņojums.")).toBeVisible();
   await dialog.getByRole("button", { name: "Dzēst atbildi" }).click();

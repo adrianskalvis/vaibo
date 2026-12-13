@@ -37,7 +37,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </Link>
       </li>
       {[
-        ...(me ? [{ href: "/draugi", label: "Draugi" }] : []),
+        ...(me ? [{ href: "/draugi", label: "Draugi" }, { href: "/saglabatas", label: "Saglabātās" }] : []),
         { href: "/balvas", label: "Balvas" },
         { href: "/vaibo-plus", label: "Vaibo+" },
         ...(me?.profile.is_global_admin ? [{ href: "/admin", label: "Administrēšana" }] : []),

@@ -95,6 +95,7 @@ export interface CommentRow {
   gif_id: string | null;
   attachment_id: string | null;
   created_at: string;
+  edited_at?: string | null;
 }
 
 export interface TopicReactions {
@@ -150,29 +151,37 @@ export async function getTopic(postId: string) {
   if (user) {
     const { data: post } = await sb
       .from("posts")
-      .select("id, club_id, title, body, tags, score, gif_id, attachment_id, created_at, author_id, profiles!posts_author_id_fkey(username, avatar_url)")
+      .select("id, club_id, title, body, tags, score, gif_id, attachment_id, created_at, edited_at, author_id, profiles!posts_author_id_fkey(username, avatar_url)")
       .eq("id", postId)
       .is("deleted_at", null)
       .maybeSingle();
     if (!post) return null;
     const [{ data: comments }, { data: vote }] = await Promise.all([
-      sb.from("comments").select("id, parent_id, body, gif_id, attachment_id, created_at, author_id, profiles!comments_author_id_fkey(username, avatar_url)").eq("post_id", postId).is("deleted_at", null).order("created_at"),
+      sb.from("comments").select("id, parent_id, body, gif_id, attachment_id, created_at, edited_at, author_id, profiles!comments_author_id_fkey(username, avatar_url)").eq("post_id", postId).is("deleted_at", null).order("created_at"),
       sb.from("votes").select("value").eq("post_id", postId).eq("user_id", user.id).maybeSingle(),
     ]);
     const author = post.profiles as unknown as { username: string; avatar_url: string | null } | null;
-    const [reactions, gifs, attachments] = await Promise.all([
-      getTopicReactions(sb, post.id, (comments ?? []).map((c) => c.id), user.id),
+    const commentIds = (comments ?? []).map((c) => c.id);
+    const [reactions, gifs, attachments, { data: savedRows }] = await Promise.all([
+      getTopicReactions(sb, post.id, commentIds, user.id),
       gifsById(sb, [post.gif_id, ...(comments ?? []).map((c) => c.gif_id)]),
       attachmentsById(sb, [post.attachment_id, ...(comments ?? []).map((c) => c.attachment_id)]),
+      // Saglabātās: tikai savas (RLS read_saved). Tēma vai kāda no tās atbildēm.
+      sb
+        .from("saved_items")
+        .select("post_id, comment_id")
+        .eq("user_id", user.id)
+        .or(commentIds.length ? `post_id.eq.${post.id},comment_id.in.(${commentIds.join(",")})` : `post_id.eq.${post.id}`),
     ]);
     return {
+      saved: (savedRows ?? []).map((r) => (r.post_id ?? r.comment_id) as string),
       reactions,
       gifs,
       attachments,
       post: { ...post, author: author?.username ?? "kāds", avatar_url: author?.avatar_url ?? null, my_vote: (vote?.value as number) ?? 0 },
       comments: (comments ?? []).map((c) => {
         const a = c.profiles as unknown as { username: string; avatar_url: string | null } | null;
-        return { id: c.id, parent_id: c.parent_id, body: c.body, gif_id: c.gif_id, attachment_id: c.attachment_id, created_at: c.created_at, author_id: c.author_id, author: a?.username ?? "kāds", avatar_url: a?.avatar_url ?? null };
+        return { id: c.id, parent_id: c.parent_id, body: c.body, gif_id: c.gif_id, attachment_id: c.attachment_id, created_at: c.created_at, edited_at: c.edited_at, author_id: c.author_id, author: a?.username ?? "kāds", avatar_url: a?.avatar_url ?? null };
       }) as CommentRow[],
     };
   }
@@ -185,10 +194,11 @@ export async function getTopic(postId: string) {
     attachmentsById(sb, [post.attachment_id, ...(comments ?? []).map((c) => c.attachment_id)]),
   ]);
   return {
+    saved: [] as string[],
     reactions,
     gifs,
     attachments,
-    post: { ...post, author_id: null, avatar_url: null, my_vote: 0 },
+    post: { ...post, author_id: null, avatar_url: null, my_vote: 0, edited_at: null as string | null },
     comments: (comments ?? []).map((c) => ({ ...c, author_id: null, avatar_url: null })) as CommentRow[],
   };
 }

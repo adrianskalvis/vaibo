@@ -224,7 +224,19 @@ async function checkRole(page: Page, role: Role, v: Visit, status: number, label
   // Dzēst tēmu var autors, kapteinis savā grupā un globālais administrators. Demo tēmas autors nav neviens no testa lietotājiem.
   if (v.kind === "topic" && readable) {
     const canDelete = role === "admin" || (role === "captain" && v.club === "own");
-    await expect.soft(page.getByRole("button", { name: "Dzēst tēmu" }), `${label}: poga "Dzēst tēmu"`).toHaveCount(canDelete ? 1 : 0);
+    // Dzēšana ir tēmas izvēlnē ar trim punktiem (punkts 26). Viesim izvēlnes nav.
+    const menuButton = page.getByRole("button", { name: "Tēmas darbības" });
+    let deleteItems = 0;
+    if ((await menuButton.count()) > 0) {
+      await menuButton.click();
+      // Datorā "menu", telefonā logs no apakšas ar pogām.
+      const menu = page.getByRole("menu", { name: "Tēmas darbības" }).or(page.getByRole("dialog", { name: "Tēmas darbības" }));
+      await menu.waitFor();
+      const item = { name: /^(Dzēst|Noņemt tēmu)$/ };
+      deleteItems = await menu.getByRole("menuitem", item).or(menu.getByRole("button", item)).count();
+      await page.keyboard.press("Escape");
+    }
+    expect.soft(deleteItems, `${label}: tēmas dzēšana izvēlnē`).toBe(canDelete ? 1 : 0);
   }
 }
 

@@ -1665,14 +1665,16 @@ select edited_at is not null as live_edit_ok from messages where id = '18b00000-
 update messages set deleted_at = now() where id = '18b00000-0000-0000-0000-000000000001';
 select body is null and gif_id is null and sticker_id is null as content_nulled_ok
 from messages where id = '18b00000-0000-0000-0000-000000000001';
-select count(*) = 1 and bool_and(body = 'Labots teksts testam')
-   and bool_and(deleted_by = '00000000-0000-0000-0000-000000000001') as archived_ok
+-- v25d: labojums arhīvā saglabā iepriekšējo tekstu (deleted_by null), dzēšana pēdējo tekstu ar dzēsēju.
+select count(*) = 2
+   and count(*) filter (where body = 'Labots teksts testam' and deleted_by = '00000000-0000-0000-0000-000000000001') = 1
+   and count(*) filter (where body = 'Slepens teksts testam' and deleted_by is null) = 1 as archived_ok
 from moderation_archive where target_type = 'message' and target_id = '18b00000-0000-0000-0000-000000000001';
 select pg_temp.try_sql($$update messages set body = 'Atpakaļ' where id = '18b00000-0000-0000-0000-000000000001'$$) = 'P0001' as edit_deleted_refused_ok,
        pg_temp.try_sql($$update messages set deleted_at = null where id = '18b00000-0000-0000-0000-000000000001'$$) = 'P0001' as undelete_refused_ok;
 -- Otrreizēja dzēšana arhīvā rindu nedublē.
 update messages set deleted_at = now() where id = '18b00000-0000-0000-0000-000000000001';
-select count(*) = 1 as archive_once_ok from moderation_archive where target_id = '18b00000-0000-0000-0000-000000000001';
+select count(*) = 2 as archive_once_ok from moderation_archive where target_id = '18b00000-0000-0000-0000-000000000001';
 rollback;
 
 \echo '121. v18c: ziņas dzēšana no tabulas izdzēš arī tās arhīva rindu'
@@ -2995,4 +2997,305 @@ select string_agg(label || '=' || state, ' | ' order by label) as states from r1
 select (select array_agg(state order by label) from r172)
        = array['42501', 'ok', '42501', '42501', '42501', '42501', '42501', '42501', '1', 'd24a', 'ok', '42501', '42501', '42501'] as states_ok,
        (select bio from profiles where id = '00000000-0000-0000-0000-0000000024a1') = 'Sveiki' as bio_saved_ok;
+rollback;
+
+-- ============================================================
+-- v25 (punkts 26): ziņas izvēlne. Pārsūtīšana, "Saglabāt sev", piespraustās ziņas, foruma labošana.
+-- ============================================================
+create or replace function pg_temp.v25(p text) returns uuid
+language sql immutable as $$
+  select (case p
+    when 'adm'  then '00000000-0000-0000-0000-0000000025a1'  -- privātās grupas P administrators
+    when 'mem'  then '00000000-0000-0000-0000-0000000025b1'  -- P un Q biedrs
+    when 'out'  then '00000000-0000-0000-0000-0000000025c1'  -- tikai Q biedrs
+    when 'P'    then '25000000-0000-0000-0000-0000000000c1'
+    when 'Q'    then '25000000-0000-0000-0000-0000000000c2'
+    when 'p1'   then '25000000-0000-0000-0000-0000000000d1'  -- P čats
+    when 'p2'   then '25000000-0000-0000-0000-0000000000d2'  -- P otrs čats
+    when 'q1'   then '25000000-0000-0000-0000-0000000000e1'  -- Q čats
+    when 'm1'   then '25000000-0000-0000-0000-0000000000f1'  -- mem ziņa P čatā
+    when 'm2'   then '25000000-0000-0000-0000-0000000000f2'  -- adm ziņa P čatā
+    when 'm3'   then '25000000-0000-0000-0000-0000000000f3'  -- out ziņa Q čatā
+    when 'm4'   then '25000000-0000-0000-0000-0000000000f4'  -- mem ziņa P otrajā čatā
+    when 'm6'   then '25000000-0000-0000-0000-0000000000f6'  -- izdzēsta mem ziņa P čatā
+    when 'post' then '25000000-0000-0000-0000-0000000000a1'  -- mem tēma P forumā
+    when 'cmt'  then '25000000-0000-0000-0000-0000000000a2'  -- adm atbilde mem tēmā
+  end)::uuid
+$$;
+
+create or replace function pg_temp.v25_as(p text) returns void
+language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce(pg_temp.v25(p)::text, ''), true)
+$$;
+
+-- Supabase makets: v2 un v18 palīgfunkcijas, messages politikas un tiesības, noklusējuma grants jaunajām tabulām.
+create or replace function pg_temp.v25_supabase() returns void
+language plpgsql as $$
+begin
+  perform pg_temp.v22_supabase();
+  create or replace function public.can_read_club(p_club uuid) returns boolean
+  language sql stable security definer set search_path = public as $f$
+    select exists (select 1 from clubs where id = p_club and visibility = 'public')
+        or is_member(p_club)
+        or is_global_admin()
+  $f$;
+  create or replace function public.channel_club_id(p_channel uuid) returns uuid
+  language sql stable security definer set search_path = public as $f$
+    select club_id from channels where id = p_channel
+  $f$;
+  create or replace function public.is_club_admin(p_club uuid) returns boolean
+  language sql stable security definer set search_path = public as $f$
+    select is_global_admin() or exists (
+      select 1 from club_members where club_id = p_club and user_id = auth.uid() and role = 'admin')
+  $f$;
+  create or replace function public.can_read_post(p_post uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $f$
+    select exists (select 1 from posts p
+                   where p.id = p_post and can_read_club(p.club_id)
+                     and (p.deleted_at is null or is_global_admin()))
+  $f$;
+  alter table messages enable row level security;
+  create policy read_messages on messages for select to authenticated
+    using (can_read_club(channel_club_id(channel_id)));
+  create policy write_message on messages for insert to authenticated
+    with check (author_id = auth.uid() and not is_demo and is_member(channel_club_id(channel_id)));
+  create policy edit_message on messages for update to authenticated
+    using (author_id = auth.uid() or is_club_admin(channel_club_id(channel_id)))
+    with check (author_id = auth.uid() or is_club_admin(channel_club_id(channel_id)));
+  grant select, insert on messages to authenticated;
+  grant update (body, deleted_at) on messages to authenticated;
+  grant all on channel_pins, saved_items to anon, authenticated;
+end $$;
+
+create or replace function pg_temp.v25_fixture() returns void
+language plpgsql as $$
+begin
+  insert into profiles (id, username) values
+    (pg_temp.v25('adm'), 'v25_admins'), (pg_temp.v25('mem'), 'v25_biedrs'), (pg_temp.v25('out'), 'v25_svesais');
+  insert into clubs (id, slug, name, visibility) values
+    (pg_temp.v25('P'), 'v25-priv', 'V25 privātā', 'private'),
+    (pg_temp.v25('Q'), 'v25-publ', 'V25 publiskā', 'public');
+  update channels set id = pg_temp.v25('p1') where club_id = pg_temp.v25('P') and slug = 'cats';
+  update channels set id = pg_temp.v25('q1') where club_id = pg_temp.v25('Q') and slug = 'cats';
+  insert into channels (id, club_id, kind, slug, name, position) values
+    (pg_temp.v25('p2'), pg_temp.v25('P'), 'chat', 'otrs', 'otrs', 2);
+  insert into club_members (club_id, user_id, role) values
+    (pg_temp.v25('P'), pg_temp.v25('adm'), 'admin'),
+    (pg_temp.v25('P'), pg_temp.v25('mem'), 'member'),
+    (pg_temp.v25('Q'), pg_temp.v25('mem'), 'member'),
+    (pg_temp.v25('Q'), pg_temp.v25('out'), 'member');
+  insert into messages (id, channel_id, author_id, body) values
+    (pg_temp.v25('m1'), pg_temp.v25('p1'), pg_temp.v25('mem'), 'Privāta ziņa'),
+    (pg_temp.v25('m2'), pg_temp.v25('p1'), pg_temp.v25('adm'), 'Administratora ziņa'),
+    (pg_temp.v25('m3'), pg_temp.v25('q1'), pg_temp.v25('out'), 'Publiska ziņa'),
+    (pg_temp.v25('m4'), pg_temp.v25('p2'), pg_temp.v25('mem'), 'Cita kanāla ziņa'),
+    (pg_temp.v25('m6'), pg_temp.v25('p1'), pg_temp.v25('mem'), 'Drīz izdzēsta');
+  update messages set deleted_at = now() where id = pg_temp.v25('m6');
+  insert into posts (id, club_id, author_id, title, body, tags) values
+    (pg_temp.v25('post'), pg_temp.v25('P'), pg_temp.v25('mem'), 'Biedra tēma', 'Tēmas sākotnējais teksts', array['jautājums']);
+  insert into comments (id, post_id, author_id, body) values
+    (pg_temp.v25('cmt'), pg_temp.v25('post'), pg_temp.v25('adm'), 'Administratora atbilde');
+end $$;
+
+\echo '173. v25 saved_items: savs saraksts redzams tikai sev; citam user_id 42501; svešas privātas grupas ziņu un tēmu saglabāt 42501; izdzēstu ziņu 42501; svešu ierakstu dzēst nevar; viesis 42501'
+begin;
+select pg_temp.v25_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213030100_v25_message_menu_rls.sql
+create temp table r173 (label text, state text);
+grant insert, select on r173 to anon, authenticated;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+insert into r173 values
+  ('a_own_private', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('mem'), pg_temp.v25('m1')))),
+  ('b_own_post', pg_temp.try_msg(format('insert into saved_items (user_id, post_id) values (%L, %L)', pg_temp.v25('mem'), pg_temp.v25('post')))),
+  ('c_deleted', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('mem'), pg_temp.v25('m6'))));
+reset role;
+select pg_temp.v25_as('out');
+set local role authenticated;
+insert into r173 values
+  ('d_foreign_private_msg', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('out'), pg_temp.v25('m1')))),
+  ('e_foreign_private_post', pg_temp.try_msg(format('insert into saved_items (user_id, post_id) values (%L, %L)', pg_temp.v25('out'), pg_temp.v25('post')))),
+  ('f_other_user_id', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('mem'), pg_temp.v25('m3')))),
+  ('g_own_public', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('out'), pg_temp.v25('m3'))));
+insert into r173 values ('h_out_sees', (select count(*)::text from saved_items));
+with d as (delete from saved_items where user_id = '00000000-0000-0000-0000-0000000025b1' returning 1)
+insert into r173 select 'i_out_delete_foreign', count(*)::text from d;
+reset role;
+set local role anon;
+insert into r173 values ('j_anon', pg_temp.try_sql('select * from saved_items'));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r173;
+select (select array_agg(state order by label) from r173)
+       = array['ok', 'ok', '42501 new row violates row-level security policy for table "saved_items"',
+               '42501 new row violates row-level security policy for table "saved_items"',
+               '42501 new row violates row-level security policy for table "saved_items"',
+               '42501 new row violates row-level security policy for table "saved_items"',
+               'ok', '1', '0', '42501'] as states_ok,
+       (select count(*) from saved_items where user_id = pg_temp.v25('mem')) = 2 as member_rows_kept_ok;
+rollback;
+
+\echo '174. v25 channel_pins: biedrs piesprauž 42501 un atsprauž 0 rindu; administrators piesprauž un atsprauž; citas kanāla ziņa P0001; 51. piespraudums P0001; pinned_by nosaka serveris; izdzēsta ziņa pazūd no piespraustajām; viesis 42501'
+begin;
+select pg_temp.v25_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213030100_v25_message_menu_rls.sql
+insert into messages (channel_id, author_id, body, is_demo)
+select pg_temp.v25('p1'), pg_temp.v25('adm'), 'Pildviela ' || g, true from generate_series(1, 49) g;
+create temp table r174 (label text, state text);
+grant insert, select on r174 to anon, authenticated;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+insert into r174 values
+  ('a_member_pin', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m1'), pg_temp.v25('p1'))));
+reset role;
+select pg_temp.v25_as('adm');
+set local role authenticated;
+insert into r174 values
+  ('b_admin_pin', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m1'), pg_temp.v25('p1')))),
+  ('c_other_channel', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m4'), pg_temp.v25('p1')))),
+  ('d_fill_49', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) select id, channel_id from messages where channel_id = %L and is_demo', pg_temp.v25('p1')))),
+  ('e_pin_51', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m2'), pg_temp.v25('p1'))));
+reset role;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+with d as (delete from channel_pins where message_id = '25000000-0000-0000-0000-0000000000f1' returning 1)
+insert into r174 select 'f_member_unpin', count(*)::text from d;
+reset role;
+select pg_temp.v25_as('adm');
+set local role authenticated;
+with d as (delete from channel_pins where message_id = '25000000-0000-0000-0000-0000000000f1' returning 1)
+insert into r174 select 'g_admin_unpin', count(*)::text from d;
+insert into r174 values
+  ('h_pin_after_unpin', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m2'), pg_temp.v25('p1'))));
+insert into r174 values
+  ('i_delete_pinned', pg_temp.try_msg(format('update messages set deleted_at = now() where id = %L', pg_temp.v25('m2'))));
+reset role;
+set local role anon;
+insert into r174 values ('j_anon', pg_temp.try_sql('select * from channel_pins'));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r174;
+select (select array_agg(state order by label) from r174)
+       = array['42501 new row violates row-level security policy for table "channel_pins"', 'ok',
+               'P0001 Piespraust var tikai šī kanāla ziņu', 'ok',
+               'P0001 Kanālā jau ir 50 piespraustas ziņas. Vispirms atsprauž kādu.',
+               '0', '1', 'ok', 'ok', '42501'] as states_ok,
+       (select count(*) from channel_pins where channel_id = pg_temp.v25('p1')) = 49 as deleted_unpinned_ok,
+       not exists (select 1 from channel_pins where message_id = pg_temp.v25('m2')) as deleted_message_gone_ok,
+       (select bool_and(pinned_by = pg_temp.v25('adm')) from channel_pins) as pinned_by_server_ok;
+rollback;
+
+\echo '175. v25 pārsūtīšana: privātas grupas ziņa uz citu kanālu tajā pašā grupā der, uz citu grupu P0001; sveša privāta P0001; ar tekstu P0001; izdzēsta P0001; pārsūtītu labot P0001; ķēde norāda uz oriģinālu; svešs autors 42501'
+begin;
+select pg_temp.v25_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213030100_v25_message_menu_rls.sql
+create temp table r175 (label text, state text);
+grant insert, select on r175 to authenticated;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+insert into r175 values
+  ('a_same_club', pg_temp.try_msg(format('insert into messages (id, channel_id, author_id, forwarded_from) values (%L, %L, %L, %L)',
+     '25000000-0000-0000-0000-0000000000f7', pg_temp.v25('p2'), pg_temp.v25('mem'), pg_temp.v25('m1')))),
+  ('b_other_club', pg_temp.try_msg(format('insert into messages (channel_id, author_id, forwarded_from) values (%L, %L, %L)',
+     pg_temp.v25('q1'), pg_temp.v25('mem'), pg_temp.v25('m1')))),
+  ('c_with_body', pg_temp.try_msg(format('insert into messages (channel_id, author_id, forwarded_from, body) values (%L, %L, %L, %L)',
+     pg_temp.v25('p2'), pg_temp.v25('mem'), pg_temp.v25('m1'), 'Mans komentārs'))),
+  ('d_deleted', pg_temp.try_msg(format('insert into messages (channel_id, author_id, forwarded_from) values (%L, %L, %L)',
+     pg_temp.v25('p2'), pg_temp.v25('mem'), pg_temp.v25('m6'))));
+insert into r175 values
+  ('e_edit_forwarded', pg_temp.try_msg(format('update messages set body = %L where id = %L', 'Pielikts teksts', '25000000-0000-0000-0000-0000000000f7'))),
+  ('f_spoof_author', pg_temp.try_msg(format('insert into messages (channel_id, author_id, forwarded_from) values (%L, %L, %L)',
+     pg_temp.v25('q1'), pg_temp.v25('out'), pg_temp.v25('m3'))));
+reset role;
+select pg_temp.v25_as('out');
+set local role authenticated;
+insert into r175 values
+  ('g_foreign_private', pg_temp.try_msg(format('insert into messages (channel_id, author_id, forwarded_from) values (%L, %L, %L)',
+     pg_temp.v25('q1'), pg_temp.v25('out'), pg_temp.v25('m1')))),
+  ('h_public', pg_temp.try_msg(format('insert into messages (id, channel_id, author_id, forwarded_from) values (%L, %L, %L, %L)',
+     '25000000-0000-0000-0000-0000000000f8', pg_temp.v25('q1'), pg_temp.v25('out'), pg_temp.v25('m3'))));
+reset role;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+insert into r175 values
+  ('i_chain', pg_temp.try_msg(format('insert into messages (id, channel_id, author_id, forwarded_from) values (%L, %L, %L, %L)',
+     '25000000-0000-0000-0000-0000000000f9', pg_temp.v25('p1'), pg_temp.v25('mem'), '25000000-0000-0000-0000-0000000000f8')));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r175;
+select (select array_agg(state order by label) from r175)
+       = array['ok', 'P0001 Privātas grupas ziņu var pārsūtīt tikai tajā pašā grupā',
+               'P0001 Pārsūtītai ziņai nav sava satura', 'P0001 Šo ziņu pārsūtīt nevar',
+               'P0001 Pārsūtītu ziņu labot nevar',
+               '42501 new row violates row-level security policy for table "messages"',
+               'P0001 Šo ziņu pārsūtīt nevar', 'ok', 'ok'] as states_ok,
+       (select forwarded_from from messages where id = '25000000-0000-0000-0000-0000000000f9') = pg_temp.v25('m3') as chain_points_to_original_ok,
+       (select body from messages where id = '25000000-0000-0000-0000-0000000000f7') is null as forward_has_no_body_ok;
+rollback;
+
+\echo '176. v25 ziņas labošana: grupas administrators svešu tekstu pārrakstīt P0001, dzēst var; autors labo; svešais 0 rindu'
+begin;
+select pg_temp.v25_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213030100_v25_message_menu_rls.sql
+create temp table r176 (label text, state text);
+grant insert, select on r176 to authenticated;
+select pg_temp.v25_as('adm');
+set local role authenticated;
+insert into r176 values
+  ('a_admin_rewrite', pg_temp.try_msg(format('update messages set body = %L where id = %L', 'Pārrakstīts', pg_temp.v25('m1'))));
+reset role;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+insert into r176 values
+  ('b_author_edit', pg_temp.try_msg(format('update messages set body = %L where id = %L', 'Labots teksts', pg_temp.v25('m1'))));
+reset role;
+select pg_temp.v25_as('out');
+set local role authenticated;
+with u as (update messages set body = 'Svešs' where id = '25000000-0000-0000-0000-0000000000f1' returning 1)
+insert into r176 select 'c_outsider_edit', count(*)::text from u;
+reset role;
+select pg_temp.v25_as('adm');
+set local role authenticated;
+insert into r176 values
+  ('d_admin_delete', pg_temp.try_msg(format('update messages set deleted_at = now() where id = %L', pg_temp.v25('m1'))));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r176;
+select (select array_agg(state order by label) from r176)
+       = array['P0001 Labot var tikai savu ziņu', 'ok', '0', 'ok'] as states_ok,
+       (select deleted_at is not null and body is null and edited_at is not null from messages where id = pg_temp.v25('m1')) as deleted_by_admin_ok,
+       (select body from moderation_archive where target_id = pg_temp.v25('m1')) = 'Labots teksts' as author_edit_archived_ok;
+rollback;
+
+\echo '177. v25 rpc_edit_forum_item: autors labo savu tēmu un atbildi (edited_at); svešu tēmu un atbildi P0001, arī grupas administrators; tukšs teksts un nepareizs veids P0001; viesis 42501'
+begin;
+select pg_temp.v25_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213030100_v25_message_menu_rls.sql
+create temp table r177 (label text, state text);
+grant insert, select on r177 to anon, authenticated;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+insert into r177 values
+  ('a_own_post', pg_temp.try_msg(format('select rpc_edit_forum_item(%L, %L, %L)', 'post', pg_temp.v25('post'), 'Biedra labotais tēmas teksts'))),
+  ('b_foreign_comment', pg_temp.try_msg(format('select rpc_edit_forum_item(%L, %L, %L)', 'comment', pg_temp.v25('cmt'), 'Pārrakstīta atbilde'))),
+  ('c_blank', pg_temp.try_msg(format('select rpc_edit_forum_item(%L, %L, %L)', 'post', pg_temp.v25('post'), '   '))),
+  ('d_bad_kind', pg_temp.try_msg(format('select rpc_edit_forum_item(%L, %L, %L)', 'message', pg_temp.v25('m1'), 'Teksts')));
+reset role;
+select pg_temp.v25_as('adm');
+set local role authenticated;
+insert into r177 values
+  ('e_admin_foreign_post', pg_temp.try_msg(format('select rpc_edit_forum_item(%L, %L, %L)', 'post', pg_temp.v25('post'), 'Administrators pārraksta'))),
+  ('f_own_comment', pg_temp.try_msg(format('select rpc_edit_forum_item(%L, %L, %L)', 'comment', pg_temp.v25('cmt'), 'Administratora labotā atbilde')));
+reset role;
+set local role anon;
+insert into r177 values
+  ('g_anon', pg_temp.try_sql(format('select rpc_edit_forum_item(%L, %L, %L)', 'post', pg_temp.v25('post'), 'Viesis pārraksta')));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r177;
+select (select array_agg(state order by label) from r177)
+       = array['ok', 'P0001 Labot var tikai savu ierakstu', 'P0001 Tukšu tekstu saglabāt nevar',
+               'P0001 Nepareizs ieraksta veids', 'P0001 Labot var tikai savu ierakstu', 'ok', '42501'] as states_ok,
+       (select body = 'Biedra labotais tēmas teksts' and edited_at is not null from posts where id = pg_temp.v25('post')) as post_edited_ok,
+       (select body = 'Administratora labotā atbilde' and edited_at is not null from comments where id = pg_temp.v25('cmt')) as comment_edited_ok;
 rollback;

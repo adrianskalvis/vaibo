@@ -404,3 +404,30 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 - `npm run db:attack`: 407 mēģinājumi (bija 399), jauni 8: 6 privātās kolonnas, `select *` un `rpc_me` tikai sava rinda.
 - `lib/classroom/seal.test.ts`: 11 vienībtesti (cits lietotājs, cita atslēga, mainīts baits, samainīti lauki, atklāts teksts, vecā atslēga, atslēgas garums).
 - `npm audit` 0, atslēgas git vēsturē 0, repozitorijā tikai `.env.example`.
+
+## Nakts 3 (13.12.), cikls 4: ziņas izvēlne (migrācijas v25 līdz v25d)
+
+### Noteikumi datubāzē
+- Pārsūtīšana (`check_message_forward`): oriģināls nav izdzēsts, autors to drīkst lasīt, privātas grupas ziņa paliek tajā pašā grupā, pārsūtītai ziņai nav sava satura. Pārsūtīta ziņa saturu nekopē, lasītājs redz oriģinālu caur RLS. Izdzēsts oriģināls pazūd arī no pārsūtījumiem.
+- `channel_pins`: lasa kanāla lasītāji, piesprauž un atsprauž tikai `is_club_admin`, līdz 50 kanālā, `pinned_by` nosaka serveris. Izdzēsta ziņa tiek atsprausta automātiski.
+- `saved_items`: lasīt un dzēst var tikai savas rindas, saglabāt var tikai to, ko drīkst lasīt (`can_read_message`, `can_read_post`, `can_read_comment`), līdz 500.
+- Svešas ziņas tekstu nevar pārrakstīt arī grupas administrators, tikai dzēst.
+
+### Atrasts un izlabots šajā ciklā
+- Augsts (jau iepriekš): grupas administrators ar tiešu `update` varēja pārrakstīt svešas čata ziņas tekstu (politika `edit_message` un grants `update (body)`). Tagad trigeris `guard_message_forward_update` atļauj teksta maiņu tikai autoram.
+- Augsts (jau iepriekš, `drosibas-audits`): tas pats ar foruma tēmām (`edit_post` un `update (title, body, tags)`). v25d atņem tiešo `update` uz `posts`, labošana iet tikai caur `rpc_edit_forum_item`.
+- Vidējs (jau iepriekš): `moderation_archive.deleted_by` Supabase bija tukšs, jo trigeris lasīja tikai `request.jwt.claim.sub`, bet PostgREST liek `request.jwt.claims`. v25b lieto `vaibo_jwt_sub()`.
+- Atrasts ar `db:attack`: v25 trigeris lasīja `request.jwt.claim.sub`, tāpēc Supabase pārbaude "tikai autors" nestrādāja (tests 420 krita). Izlabots ar `vaibo_jwt_sub()`.
+- Atrasts ar e2e: trigerim nebija `security definer`, un `authenticated` nevar izsaukt `vaibo_jwt_sub()`, tāpēc katrs ziņas labojums Supabase krita ar 42501 (v25c). Lokālie testi to neredzēja, jo testu vidē lomām ir execute uz visām funkcijām.
+- Vidējs (`drosibas-audits`): autors varēja pārlabot jau pārsūtītu ziņu aizskarošā. Tagad katrs labojums saglabā iepriekšējo tekstu `moderation_archive`, un pārsūtījumā redzams "(labots)".
+- Vidējs (`drosibas-audits`): "Ziņot" uz pārsūtītas ziņas ziņoja par tukšu čaulu. Tagad ziņojums attiecas uz oriģinālu.
+- Vidējs (`drosibas-audits`): labošanai nebija ātruma limita. Tagad vienu ierakstu labo ne biežāk kā reizi 5 sekundēs.
+- Zems (`drosibas-audits`): izslēgts grupas biedrs varēja labot savas tēmas. `rpc_edit_forum_item` tagad prasa dalību grupā.
+
+### Atstāts
+- Zems: trigeru kļūdu teksti pirms RLS ļauj uzzināt, vai ziņa ar zināmu UUID ir privātā grupā vai citā kanālā. Vajag zināt UUID, saturu tas neatklāj.
+- Zems: saglabāšanai un piespraušanai nav minūtes limita, tikai kopskaits (500 un 50).
+
+### Testi
+- `supabase/test.sql` testi 173 līdz 177 (saglabātās, piespraušana, pārsūtīšana, ziņas labošana, foruma labošana), tests 120 papildināts ar labojuma arhīvu. Kopā 177 testi, 0 kļūdu.
+- `npm run db:attack`: 421 mēģinājums (bija 407), visi 421 izturēti. Jauni 14 failā `scripts/attack/cases-menu.ts`.

@@ -393,6 +393,20 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 21. nodaļa, `drosiba.md` sadaļa "Nakts 3 (13.12.), cikls 3".
 - Adrianam jāizdara: `CLASSROOM_TOKEN_KEY` (tā pati vērtība kā `.env.local`) Vercel un GitHub secrets (sarakstā zemāk). Nākamais punkts: 26 (ziņas izvēlne).
 
+#### Cikls 4 (no 02:05): punkts 26, ziņas izvēlne
+- Poga ar trim punktiem katrai ziņai čatā un tēmai un atbildei forumā: atbildēt, pārsūtīt, kopēt tekstu, kopēt saiti, saglabāt sev, atzīmēt vairākas, ziņot, savai ziņai labot un dzēst, administratoram piespraust un noņemt. Datorā saraksts pie pogas (bultiņas, Esc), telefonā logs no apakšas.
+- Pārsūtīšana: jauna ziņa ar `forwarded_from`, saturs nāk no oriģināla caur RLS. Privātas grupas ziņa paliek grupā (trigeris un logs). Foruma ierakstu pārsūta kā saiti. Atzīmēšana līdz 10 ziņām, "Kopēt" un "Pārsūtīt" kopā.
+- Lapa `/saglabatas` un poga "Saglabātās" kreisajā joslā. Josla "Piespraustās" virs čata, līdz 50 kanālā. Saite `?z=<id>` aizritina līdz ziņai un iezīmē.
+- Migrācijas v25, v25b, v25c, v25d uzliktas Supabase. Atrastas un izlabotas 4 kļūdas, no tām 3 jau iepriekš: grupas administrators varēja pārrakstīt svešu ziņu un tēmu tekstu; `moderation_archive.deleted_by` Supabase bija tukšs (`request.jwt.claim.sub`); telefonā ziņas darbību josla nekad neatvērās (`hidden` un `flex` kopā).
+- `drosibas-audits` 0 kritisku, 1 augsta, 3 vidējas, 4 zemas. Augstā, vidējās un 2 zemās izlabotas, 2 zemās `drosiba.md`. `tekstu-redaktors` 6 teksti. `dizaina-qa` 9 obligāti, visi izlaboti, 4 no 5 gaumes labojumiem izdarīti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 131 no 131, `npm run db:test` 177 testi 0 kļūdu, `npm run db:attack` 421 no 421, `e2e/zinas-izvelne.spec.ts` izturēts. Pilns `npm run test:e2e` 48 no 48 (10,5 min). `moderesana.spec.ts` un `lomas.spec.ts` tagad dzēš caur izvēlni "Tēmas darbības", jo atsevišķo pogu "Dzēst tēmu" vairs nav.
+- Neizdevās pirmajā reizē: v25 trigeris lasīja `request.jwt.claim.sub`, Supabase tas tukšs (`db:attack` tests krita). Pēc labojuma trigerim nebija `security definer`, un katrs ziņas labojums Supabase krita ar 42501 (atrada e2e). Lokālie testi to nevar redzēt, jo testu vidē lomām ir execute uz visām funkcijām. Uz to pašu kanālu pārsūtītās ziņas parādījās tikai pēc Realtime; tagad tās pievieno uzreiz.
+- Lēmums: pārsūtīta ziņa saturu nekopē. Izdzēsts vai labots oriģināls mainās arī pārsūtījumos, un katrs labojums saglabā iepriekšējo tekstu arhīvā administratoriem.
+- Lēmums: foruma izvēlnē nav "Atzīmēt vairākas" un "Piespraust visiem". Forums punktā 29 pāriet uz galveno grupu, kur moderē tikai globālie administratori.
+- Lēmums: piespraušanas ekrānuzņēmumi (119, 120) ir testa grupā "e2e grupa Spēļu vakars", jo demo grupās ekrānu lietotājs nav administrators, un testa grupas tīrīšana iet pēc nosaukuma `e2e-grupa-`.
+- Dokumentācija: `IZMAINAS.md` 22. nodaļa, attēli 115 līdz 124, `drosiba.md` sadaļa "Nakts 3 (13.12.), cikls 4". Skripts `scripts/docs/menu-screens.ts`.
+- Adrianam nekas jauns nav jādara. Nākamais: punkts 27 (failu priekšskatījums).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
