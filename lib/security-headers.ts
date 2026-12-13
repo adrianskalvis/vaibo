@@ -33,7 +33,8 @@ export function buildCsp(supabaseUrl: string | undefined, isDev: boolean): strin
     "media-src": ["'self'", supabase],
     "connect-src": ["'self'", supabase, supabaseWs, ...(isDev ? ["ws://localhost:*"] : [])],
     "worker-src": ["'self'", "blob:"],
-    "frame-src": ["'none'"],
+    // Vaibo Compilo (BACKLOG 31) ieliek savu smilškasti /compilo-runner kā iframe.
+    "frame-src": ["'self'"],
     "frame-ancestors": ["'none'"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],

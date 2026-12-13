@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vaibo Compilo WASM faili, kopēti no node_modules (scripts/compilo-vendor.ts).
+    "public/compilo-vendor/**",
   ]),
 ]);
 

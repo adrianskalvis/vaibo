@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "tsx scripts/compilo-vendor.ts",
     "dev": "next dev",
+    "prebuild": "tsx scripts/compilo-vendor.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -16,6 +18,7 @@
     "demo:files": "tsx scripts/demo/seed-files.ts",
     "demo:avatars": "tsx scripts/demo/seed-avatars.ts",
     "demo:friends": "tsx scripts/demo/seed-friends.ts",
+    "demo:compilo": "tsx scripts/demo/seed-compilo.ts",
     "demo:class": "tsx scripts/demo/seed-class.ts",
     "test:e2e": "playwright test",
     "screens": "tsx scripts/screens.ts",
@@ -23,7 +26,8 @@
     "db:attack": "tsx scripts/rls-attack.ts",
     "storage:gc": "tsx scripts/storage-gc.ts",
     "classroom:sync": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/classroom-sync.ts",
-    "test:unit": "tsx --test lib/avatar/rules.test.ts lib/files/inspect.test.ts lib/files/preview.test.ts lib/emoji/index.test.ts lib/giphy-parse.test.ts lib/code/fence.test.ts lib/text-input.test.ts lib/storage/gc-plan.test.ts lib/plus/perks.test.ts lib/rail/layout.test.ts lib/ships/limits.test.ts lib/mascot.test.ts lib/classroom/parse.test.ts lib/assignments/assignments.test.ts lib/code/inline.test.ts lib/code/highlight.test.ts lib/profile-card/types.test.ts lib/classroom/seal.test.ts lib/messages/menu.test.ts lib/files/signed-url.test.ts lib/github/parse.test.ts lib/forum-filter.test.ts"
+    "test:unit": "tsx --test lib/avatar/rules.test.ts lib/files/inspect.test.ts lib/files/preview.test.ts lib/emoji/index.test.ts lib/giphy-parse.test.ts lib/code/fence.test.ts lib/text-input.test.ts lib/storage/gc-plan.test.ts lib/plus/perks.test.ts lib/rail/layout.test.ts lib/ships/limits.test.ts lib/mascot.test.ts lib/classroom/parse.test.ts lib/assignments/assignments.test.ts lib/code/inline.test.ts lib/code/highlight.test.ts lib/profile-card/types.test.ts lib/classroom/seal.test.ts lib/messages/menu.test.ts lib/files/signed-url.test.ts lib/github/parse.test.ts lib/forum-filter.test.ts lib/compilo/compilo.test.ts",
+    "compilo:vendor": "tsx scripts/compilo-vendor.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -33,6 +37,8 @@
     "motion": "^15.0.1",
     "next": "16.5.1",
     "pdfjs-dist": "^6.5.438",
+    "php-wasm": "^0.2.0",
+    "pyodide": "^314.0.8",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",

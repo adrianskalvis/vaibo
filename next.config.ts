@@ -7,7 +7,19 @@ const nextConfig: NextConfig = {
   // The floating dev indicator covered the mobile bottom bar (BACKLOG 14).
   devIndicators: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders(process.env.NEXT_PUBLIC_SUPABASE_URL, isDev) }];
+    return [
+      // /compilo-runner (Compilo smilškaste) sūta savas galvenes no app/compilo-runner/route.ts.
+      { source: "/:path((?!compilo-runner).*)", headers: securityHeaders(process.env.NEXT_PUBLIC_SUPABASE_URL, isDev) },
+      // Smilškastei ir tukša izcelsme, tāpēc Pyodide un PHP failiem vajag CORS. Faili ir publiski un bez sīkdatnēm.
+      {
+        source: "/compilo-vendor/:path*",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+          { key: "Cache-Control", value: "public, max-age=604800" },
+        ],
+      },
+    ];
   },
   images: {
     remotePatterns: [

@@ -38,6 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </Link>
       </li>
       {[
+        { href: "/compilo", label: "Vaibo Compilo" },
         ...(me ? [{ href: "/draugi", label: "Draugi" }, { href: "/saglabatas", label: "Saglabātās" }] : []),
         { href: "/balvas", label: "Balvas" },
         { href: "/vaibo-plus", label: "Vaibo+" },

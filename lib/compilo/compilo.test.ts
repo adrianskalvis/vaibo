@@ -1,0 +1,48 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { findLanguage, languageFromFence, previewDocument, PREVIEW_CSP, LANGUAGES } from "./languages";
+import { parseHandoff } from "./handoff";
+import { runnerCsp, runnerHtml } from "./runner-html";
+
+test("koda bloka valoda kļūst par Compilo valodu", () => {
+  assert.equal(languageFromFence("py"), "python");
+  assert.equal(languageFromFence(" JS "), "javascript");
+  assert.equal(languageFromFence("c++"), "cpp");
+  assert.equal(languageFromFence("rust"), null);
+  assert.equal(languageFromFence(null), null);
+});
+
+test("katrai valodai ir sākuma piemērs, C un C++ vēl nav gatavas", () => {
+  assert.equal(LANGUAGES.length, 6);
+  for (const l of LANGUAGES) assert.ok(l.example.length > 20, l.id);
+  assert.equal(findLanguage("c")?.ready, false);
+  assert.equal(findLanguage("python")?.ready, true);
+  assert.equal(findLanguage("java"), null);
+});
+
+test("nodošana no čata pieņem tikai zināmu valodu un saprātīgu garumu", () => {
+  assert.deepEqual(parseHandoff(JSON.stringify({ language: "python", code: "print(1)" })), { language: "python", code: "print(1)" });
+  assert.equal(parseHandoff(JSON.stringify({ language: "ruby", code: "x" })), null);
+  assert.equal(parseHandoff(JSON.stringify({ language: "python", code: "x".repeat(100_001) })), null);
+  assert.equal(parseHandoff("{nav json"), null);
+  assert.equal(parseHandoff(null), null);
+});
+
+test("HTML priekšskatījums sākas ar CSP bez tīkla", () => {
+  const doc = previewDocument("<p>sveiki</p>");
+  assert.ok(doc.startsWith(`<!doctype html><meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`));
+  assert.match(PREVIEW_CSP, /default-src 'none'/);
+  assert.doesNotMatch(PREVIEW_CSP, /connect-src/);
+  assert.ok(!doc.split("<p>sveiki</p>")[0].includes("\n"), "priekšā nav jaunu rindu, rindu numuri sakrīt");
+});
+
+test("smilškastes CSP atļauj tīklu tikai uz /compilo-vendor/", () => {
+  const base = "https://vaibo.lv/compilo-vendor/";
+  const csp = runnerCsp(base);
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, new RegExp(`connect-src ${base.replaceAll("/", "\\/")}(;|$)`));
+  assert.match(csp, /frame-ancestors 'self'/);
+  const html = runnerHtml(base);
+  assert.ok(html.includes(JSON.stringify(base)));
+  assert.ok(!html.includes("__VENDOR_BASE__") && !html.includes("__TIMEOUT__"));
+});

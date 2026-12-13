@@ -4316,3 +4316,200 @@ where pronamespace = 'public'::regnamespace
   and proname in ('guard_report_rate', 'guard_member_change', 'vaibo_can_demote_admin', 'vaibo_set_club_admin',
                   'vaibo_new_club_invite', 'vaibo_rotate_club_invite', 'vaibo_remove_club_member', 'vaibo_rename_club_tag')
   and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');
+
+-- ============================================================
+-- v31 (punkts 31): Compilo koda fragmenti (supabase/migrations/20261213090000_v31_compilo_snippets_core.sql un _rls.sql)
+-- ============================================================
+-- anna (2) īpašniece, janis (3) cits lietotājs, adrians (1) globālais administrators. pg_temp.v31_as liek auth.uid().
+create or replace function pg_temp.v31_as(p_user text) returns void
+language sql as $$
+  select set_config('request.jwt.claim.sub', coalesce((select id::text from profiles where username = p_user), ''), true)
+$$;
+
+create or replace function pg_temp.v31_supabase() returns void
+language plpgsql as $$
+begin
+  perform pg_temp.v22_supabase();
+end $$;
+
+\echo '206. v31 īpašnieks: izveido, lasa, maina, dzēš savu fragmentu; updated_at mainās, created_at paliek'
+begin;
+select pg_temp.v31_supabase();
+\ir migrations/20261213090100_v31_compilo_snippets_rls.sql
+create temp table r206 (label text, state text);
+grant insert, select on r206 to anon, authenticated;
+select pg_temp.v31_as('anna');
+set local role authenticated;
+insert into r206 values
+  ('a_insert', pg_temp.v30_rows(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'python', 'Sveiki', 'print("sveiki")')));
+insert into r206 values ('b_select', (select count(*)::text from compilo_snippets));
+insert into r206 values
+  ('c_update', pg_temp.v30_rows($q$update compilo_snippets set title = 'Sveiki 2', is_shared = true, created_at = created_at where title = 'Sveiki'$q$));
+reset role;
+-- Laiku atpakaļ bez trigera (tas atjaunotu abus laikus), lai nākamais update parāda updated_at maiņu.
+set local session_replication_role = replica;
+update compilo_snippets set created_at = now() - interval '1 day', updated_at = now() - interval '1 day';
+set local session_replication_role = origin;
+select pg_temp.v31_as('anna');
+set local role authenticated;
+insert into r206 values ('d_update_again', pg_temp.v30_rows($q$update compilo_snippets set code = 'print(1)'$q$));
+reset role;
+select (select updated_at > created_at from compilo_snippets) as v31_times_ok \gset
+select pg_temp.v31_as('anna');
+set local role authenticated;
+insert into r206 values ('e_delete', pg_temp.v30_rows('delete from compilo_snippets'));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r206;
+select (select array_agg(state order by label) from r206) = array['1', '1', '42501', '1', '1'] as states_ok,
+       :'v31_times_ok'::boolean as updated_at_moves_ok,
+       not exists (select 1 from compilo_snippets) as deleted_ok;
+rollback;
+
+\echo '207. v31 svešs lietotājs nelasa, nemaina, nedzēš nekopīgotu fragmentu (0 rindu); globālais administrators lasa'
+begin;
+select pg_temp.v31_supabase();
+\ir migrations/20261213090100_v31_compilo_snippets_rls.sql
+insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000002', 'c', 'Privāts', 'int main(){}');
+create temp table r207 (label text, state text);
+grant insert, select on r207 to anon, authenticated;
+select pg_temp.v31_as('janis');
+set local role authenticated;
+insert into r207 values ('a_select', (select count(*)::text from compilo_snippets));
+insert into r207 values ('b_update', pg_temp.v30_rows($q$update compilo_snippets set title = 'Nozagts'$q$));
+insert into r207 values ('c_delete', pg_temp.v30_rows('delete from compilo_snippets'));
+reset role;
+select pg_temp.v31_as('adrians');
+set local role authenticated;
+insert into r207 values ('d_global_select', (select count(*)::text from compilo_snippets));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r207;
+select (select array_agg(state order by label) from r207) = array['0', '0', '0', '1'] as states_ok,
+       (select title from compilo_snippets) = 'Privāts' as unchanged_ok;
+rollback;
+
+\echo '208. v31 viesis (anon) lasa tikai kopīgoto fragmentu; ievietot nevar 42501'
+begin;
+select pg_temp.v31_supabase();
+\ir migrations/20261213090100_v31_compilo_snippets_rls.sql
+insert into compilo_snippets (user_id, language, title, code, is_shared) values
+  ('00000000-0000-0000-0000-000000000002', 'javascript', 'Kopīgots', 'console.log(1)', true),
+  ('00000000-0000-0000-0000-000000000002', 'javascript', 'Slēpts', 'console.log(2)', false);
+create temp table r208 (label text, state text);
+grant insert, select on r208 to anon, authenticated;
+select pg_temp.v31_as(null);
+set local role anon;
+insert into r208 values ('a_anon_titles', (select string_agg(title, ',') from compilo_snippets));
+insert into r208 values
+  ('b_anon_insert', pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'php', 'Viesis', '<?php echo 1;')));
+reset role;
+select pg_temp.v31_as('janis');
+set local role authenticated;
+insert into r208 values ('c_other_user_titles', (select string_agg(title, ',') from compilo_snippets));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r208;
+select (select array_agg(state order by label) from r208) = array['Kopīgots', '42501', 'Kopīgots'] as states_ok;
+rollback;
+
+\echo '209. v31 limits: 200 fragmenti der, 201. P0001; citam lietotājam limits atsevišķs'
+begin;
+insert into compilo_snippets (user_id, language, title, code)
+select '00000000-0000-0000-0000-000000000002', 'python', 'F' || g, 'pass' from generate_series(1, 200) g;
+select pg_temp.try_msg($q$insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000002', 'python', 'F201', 'pass')$q$)
+       = 'P0001 Saglabāt var līdz 200 koda fragmentiem. Vispirms izdzēs kādu.' as limit_201_ok,
+       pg_temp.try_sql($q$insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000003', 'python', 'F1', 'pass')$q$)
+       = 'ok' as other_user_ok,
+       (select count(*) from compilo_snippets where user_id = '00000000-0000-0000-0000-000000000002') = 200 as count_200_ok;
+rollback;
+
+\echo '210. v31 valoda un nosaukums: ruby, tukšs, ar malu atstarpēm, 81 zīme 23514; 6 valodas un 80 zīmes der'
+begin;
+create temp table r210 (label text, state text);
+insert into r210 values
+  ('a_ruby', pg_temp.try_sql($q$insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000002', 'ruby', 'R', 'puts 1')$q$)),
+  ('b_empty_title', pg_temp.try_sql($q$insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000002', 'c', '', 'x')$q$)),
+  ('c_padded_title', pg_temp.try_sql($q$insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000002', 'c', ' x ', 'x')$q$)),
+  ('d_title_81', pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'c', repeat('ā', 81), 'x'))),
+  ('e_title_80', pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'c', repeat('ā', 80), 'x'))),
+  ('f_update_to_ruby', pg_temp.try_sql($q$update compilo_snippets set language = 'ruby'$q$));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r210;
+select (select array_agg(state order by label) from r210) = array['23514', '23514', '23514', '23514', 'ok', '23514'] as states_ok,
+       (select count(*) from (values ('html'), ('javascript'), ('python'), ('php'), ('c'), ('cpp')) v(l)
+         where pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+           '00000000-0000-0000-0000-000000000002', l, l, 'x')) = 'ok') = 6 as six_languages_ok;
+rollback;
+
+\echo '211. v31 garumi: kods 100 000 der, 100 001 23514; stdin 10 000 der, 10 001 23514'
+begin;
+create temp table r211 (label text, state text);
+insert into r211 values
+  ('a_code_100000', pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'cpp', 'A', repeat('x', 100000)))),
+  ('b_code_100001', pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'cpp', 'B', repeat('x', 100001)))),
+  ('c_stdin_10000', pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code, stdin) values (%L, %L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'cpp', 'C', 'x', repeat('y', 10000)))),
+  ('d_stdin_10001', pg_temp.try_sql(format('insert into compilo_snippets (user_id, language, title, code, stdin) values (%L, %L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'cpp', 'D', 'x', repeat('y', 10001)))),
+  ('e_null_stdin', pg_temp.try_sql($q$insert into compilo_snippets (user_id, language, title, code, stdin) values ('00000000-0000-0000-0000-000000000002', 'cpp', 'E', 'x', null)$q$));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r211;
+select (select array_agg(state order by label) from r211) = array['ok', '23514', 'ok', '23514', '23502'] as states_ok;
+rollback;
+
+\echo '212. v31 īpašnieks: user_id maiņa trigeris P0001, pārlūkā 42501; ievietot citam lietotājam vai is_demo 42501'
+begin;
+select pg_temp.v31_supabase();
+\ir migrations/20261213090100_v31_compilo_snippets_rls.sql
+insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000002', 'php', 'Annas', '<?php');
+create temp table r212 (label text, state text);
+grant insert, select on r212 to anon, authenticated;
+insert into r212 values
+  ('a_owner_change_db', pg_temp.try_msg($q$update compilo_snippets set user_id = '00000000-0000-0000-0000-000000000003'$q$));
+select pg_temp.v31_as('anna');
+set local role authenticated;
+insert into r212 values
+  ('b_owner_change_rls', pg_temp.try_sql($q$update compilo_snippets set user_id = '00000000-0000-0000-0000-000000000003'$q$)),
+  ('c_insert_for_other', pg_temp.try_sql($q$insert into compilo_snippets (user_id, language, title, code) values ('00000000-0000-0000-0000-000000000003', 'php', 'Jāņa', 'x')$q$)),
+  ('d_insert_demo', pg_temp.try_sql($q$insert into compilo_snippets (user_id, language, title, code, is_demo) values ('00000000-0000-0000-0000-000000000002', 'php', 'Demo', 'x', true)$q$)),
+  ('e_set_demo', pg_temp.try_sql($q$update compilo_snippets set is_demo = true$q$));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r212;
+select (select array_agg(state order by label) from r212)
+       = array['P0001 Fragmenta īpašnieku mainīt nevar.', '42501', '42501', '42501', '42501'] as states_ok,
+       (select count(*) = 1 and bool_and(user_id = '00000000-0000-0000-0000-000000000002' and not is_demo) from compilo_snippets) as owner_kept_ok;
+rollback;
+
+\echo '213. v31 ziņot: par kopīgotu un savu fragmentu der; par svešu nekopīgotu un neesošu P0001; globālais par jebkuru'
+begin;
+insert into compilo_snippets (id, user_id, language, title, code, is_shared) values
+  ('31000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000002', 'python', 'Kopīgots', 'x', true),
+  ('31000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000000002', 'python', 'Privāts', 'x', false);
+create temp table r213 (label text, state text);
+insert into r213
+select label, pg_temp.try_msg(format('insert into reports (reporter_id, target_type, target_id, reason) values (%L, %L, %L, %L)',
+         reporter, 'compilo_snippet', target, 'v31 tests'))
+from (values
+  ('a_shared', '00000000-0000-0000-0000-000000000003', '31000000-0000-0000-0000-0000000000a1'),
+  ('b_foreign_private', '00000000-0000-0000-0000-000000000004', '31000000-0000-0000-0000-0000000000a2'),
+  ('c_own_private', '00000000-0000-0000-0000-000000000002', '31000000-0000-0000-0000-0000000000a2'),
+  ('d_missing', '00000000-0000-0000-0000-000000000005', '31000000-0000-0000-0000-0000000000ff'),
+  ('e_global_private', '00000000-0000-0000-0000-000000000001', '31000000-0000-0000-0000-0000000000a2')) v(label, reporter, target);
+select string_agg(label || '=' || state, ' | ' order by label) as states from r213;
+select (select array_agg(state order by label) from r213)
+       = array['ok', 'P0001 Koda fragments nav atrasts.', 'ok', 'P0001 Koda fragments nav atrasts.', 'ok'] as states_ok;
+rollback;
+
+\echo '214. v31 RLS ieslēgts pēc rls faila, trigeru funkcijām search_path ar pg_temp'
+begin;
+select pg_temp.v31_supabase();
+\ir migrations/20261213090100_v31_compilo_snippets_rls.sql
+select relrowsecurity as compilo_rls_enabled_ok from pg_class where relname = 'compilo_snippets' and relnamespace = 'public'::regnamespace;
+rollback;
+select count(*) = 0 as search_path_pg_temp_ok
+from pg_proc
+where pronamespace = 'public'::regnamespace
+  and proname in ('guard_compilo_snippet_insert', 'guard_compilo_snippet_update', 'guard_report_target')
+  and not exists (select 1 from unnest(proconfig) c where c like 'search_path=%pg_temp%');

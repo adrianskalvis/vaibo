@@ -1022,3 +1022,40 @@ Visas lomu tiesības ir apkopotas tabulā `docs/dokumentacijai/lomas.md`. Katrai
 - 162. attēls. Galvenās grupas iestatījumi globālajam administratoram telefonā, 390 px (`atteli/162-iestatijumi-galvena-390.png`).
 
 Attēlus uzņem `e2e/grupas-iestatijumi.spec.ts` ar testa grupu, kuru tīrīšana pēc testa izdzēš.
+
+## 29. Vaibo Compilo: koda palaišana pārlūkā
+
+### Ko tas dod lietotājam
+Kreisajā grupu joslā ir jauna poga ar koda zīmi, kas atver lapu "Vaibo Compilo" (`/compilo`). Telefonā tā ir grupu logā rindā "Vaibo Compilo". Lapā var uzrakstīt un palaist kodu bez konta, arī viesis. Uzbūve ir kā tiešsaistes kompilatoram: pa kreisi valodu saraksts, vidū redaktors ar rindu numuriem, pa labi izvade un lauks "Ievade". Telefonā tās ir viena zem otras.
+
+Valodas ir HTML ar CSS un JS, JavaScript, Python un PHP. Katrai ir sākuma piemērs, kas lasa vārdu no lauka "Ievade" un kaut ko izrēķina. Poga "Palaist" vai Cmd/Ctrl+Enter palaiž kodu, "Apturēt" to aptur, "Notīrīt" iztīra izvadi, "Atjaunot piemēru" ieliek sākuma piemēru atpakaļ. HTML valodā priekšskatījums mainās pats, kamēr raksti, un `console.log` parādās zem tā. Kļūdas rāda rindas numuru: JavaScript "Kļūda 2. rindā: ReferenceError", Python ar `File "main.py", line 3`, PHP ar `index.php on line 3`. Programma, kas darbojas ilgāk par 10 sekundēm, tiek apturēta ar paziņojumu. C un C++ ir sarakstā ar zīmi "drīz".
+
+Ienācis lietotājs var spiest "Saglabāt" (koda gabals ar nosaukumu, līdz 200) un "Dalīties", kas nokopē saiti `/compilo?k=...`. Saiti var atvērt arī viesis. Kopīgotam svešam kodam ir poga "Ziņot". Čatā katram koda blokam valodā, ko Compilo palaiž, ir poga "Palaist", kas atver šo kodu Compilo. Svešs HTML kods no saites vai čata pats netiek palaists: priekšskatījums sākas tikai pēc "Palaist" vai pēc labošanas.
+
+### Kā tas uzbūvēts
+- Smilškaste: lapa `/compilo-runner` (`app/compilo-runner/route.ts`, saturs `lib/compilo/runner-html.ts`) ir paslēpts iframe ar `sandbox="allow-scripts"` bez `allow-same-origin`. Tai ir tukša izcelsme, tāpēc kods netiek pie Vaibo sīkdatnēm, localStorage un lapas DOM. CSP galvene: `default-src 'none'`, `sandbox allow-scripts`, tīkls (`connect-src`) un skripti atļauti tikai no `/compilo-vendor/`. Lapa ir izslēgta no kopējām drošības galvenēm (`next.config.ts`).
+- Kods izpildās Web Worker iekšā smilškastē. "Apturēt" un 10 sekunžu limits izsauc `worker.terminate()`, tāpēc arī `while (true) {}` tiek apturēts, un lapa nesasalst. Laiks sāk skaitīties tikai pēc valodas ielādes.
+- Python: Pyodide 314.0.8 (MPL-2.0, ap 13 MB). PHP: `php-wasm` 0.2.0, PHP 8.4 (Apache-2.0, ap 12 MB). Abus `scripts/compilo-vendor.ts` nokopē uz `public/compilo-vendor/` pirms `npm run dev` un `npm run build`. Mape nav gitā. Faili ielādējas tikai tad, kad valodu palaiž pirmo reizi, un paliek pārlūka kešā.
+- HTML priekšskatījums ir otrs iframe ar `sandbox="allow-scripts"`. Dokumenta pirmajā rindā ir CSP `default-src 'none'` (`lib/compilo/languages.ts`, `previewDocument`), tāpēc lietotāja HTML nevar sūtīt pieprasījumus.
+- Saziņa ar smilškasti notiek ar `postMessage`. Lapa pieņem ziņas tikai no sava iframe loga (`components/compilo/useRunner.ts`), smilškaste tikai no vecāka loga. Izvadi krāj un ieliek lapā reizi 50 ms, līdz 200 000 zīmēm.
+- Koda gabali: migrācija v31 (`supabase/migrations/20261213090000_v31_compilo_snippets_core.sql` un `..._090100_v31_compilo_snippets_rls.sql`), tabula `compilo_snippets` (valoda, nosaukums līdz 80 zīmēm, kods līdz 100 000, ievade līdz 10 000, `is_shared`, `is_demo`). Trigeris atļauj 200 gabalus lietotājam un neļauj mainīt autoru. RLS: autors redz un maina savus, kopīgotos redz jebkurš, arī viesis, globālais administrators redz visus. `reports.target_type` papildināts ar `compilo_snippet`.
+- Servera darbības `lib/actions/compilo.ts` (`saveSnippet`, `setSnippetShared`, `deleteSnippet`), dati `lib/data/compilo.ts`, lapa `app/(app)/compilo/page.tsx`, komponentes `components/compilo/` (`Compilo`, `CodeEditor`, `LanguageList`, `OutputPanel`). Čata poga: `components/code/CodeBlock.tsx` nodod kodu caur `sessionStorage` (`lib/compilo/handoff.ts`).
+- Demo: 3 kopīgoti koda gabali (Python, JavaScript, PHP) no demo lietotājiem, `scripts/demo/seed-compilo.ts`.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 31 (Adriana lēmums 08.12. 09:20): Vaibo Compilo ar pogu grupu joslā, viesis palaiž kodu bez konta, uzbūve kā programiz.com, valodas HTML, JavaScript, Python un PHP, kļūdas ar rindas numuru, "Notīrīt", "Apturēt", 10 sekunžu limits, "Saglabāt", "Dalīties", poga "Palaist" čatā. NAKTS_CIKLS.md noteikums "Lietotāju kods darbojas tikai smilškastē". Maskots `kapuce` tukšajā izvadē (BACKLOG punkts 33). C un C++ vēl nav, tie nāk nākamajā ciklā.
+
+### Kā tas pārbaudīts
+- `e2e/compilo.spec.ts` (5 testi): viesis palaiž piemēru Python, JavaScript, PHP un HTML valodā un redz izvadi; kļūda rāda rindas numuru JavaScript un Python; `while (true) {}` aptur poga un 10 sekunžu limits, pēc tam smilškaste strādā tālāk; kods nevar nolasīt sīkdatni `compilo_secret`, vecāka lapu un sūtīt pieprasījumus ne JavaScript, ne HTML priekšskatījumā; C++ ir "drīz".
+- `e2e/compilo-saglabat.spec.ts`: Python koda bloks čatā, poga "Palaist", izvade Compilo, "Saglabāt", viesis neredz nekopīgotu kodu, "Dalīties", viesis atver saiti un palaiž kodu.
+- `lib/compilo/compilo.test.ts` (5 vienībtesti): valodu nosaukumi no koda bloka, piemēri, nodošanas pārbaude, priekšskatījuma CSP, smilškastes CSP.
+- `supabase/test.sql` 206 līdz 214 un `scripts/attack/cases-compilo.ts` (14 uzbrukumi): sveši nekopīgoti gabali nav lasāmi, viesis lasa tikai kopīgotos, 201. gabals neizdodas, autoru mainīt nevar.
+
+### Attēli
+- 163. un 164. attēls. Compilo pirmā atvēršana telefonā un datorā (`atteli/163-compilo-sakums-390.png`, `atteli/164-compilo-sakums-1440.png`).
+- 165. un 166. attēls. Python piemērs pēc palaišanas (`atteli/165-compilo-python-390.png`, `atteli/166-compilo-python-1440.png`).
+- 167. un 168. attēls. HTML ar dzīvu priekšskatījumu (`atteli/167-compilo-html-390.png`, `atteli/168-compilo-html-1440.png`).
+- 169. un 170. attēls. JavaScript kļūda ar rindas numuru (`atteli/169-compilo-kluda-390.png`, `atteli/170-compilo-kluda-1440.png`).
+- 171. un 172. attēls. PHP piemērs gaišajā režīmā (`atteli/171-compilo-php-gaiss-390.png`, `atteli/172-compilo-php-gaiss-1440.png`).
+
+Attēlus uzņem `scripts/docs/compilo-screens.ts` kā viesis.

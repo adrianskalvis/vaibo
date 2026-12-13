@@ -1,4 +1,4 @@
-import { BookmarkSimple, ChatsCircle, Compass, Gift, MagnifyingGlass, Plus, ShieldCheck, SignIn, Sparkle, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr";
+import { BookmarkSimple, ChatsCircle, Code, Compass, Gift, MagnifyingGlass, Plus, ShieldCheck, SignIn, Sparkle, UserCircle, UsersThree } from "@phosphor-icons/react/dist/ssr";
 import { SearchButton } from "@/components/search/SearchButton";
 import { RailLink } from "@/components/shell/RailLink";
 import { ClubRail } from "@/components/shell/rail/ClubRail";
@@ -31,6 +31,11 @@ export function ServerRail({ clubs, layout, guest, username, isAdmin, forumHref 
         <RailLink href={forumHref} match={forumHref} label="Forums" prefetch>
           <span className={`${roundTile} text-[var(--debess-ink)] hover:bg-debess hover:text-on-color`}>
             <ChatsCircle weight="fill" size={24} />
+          </span>
+        </RailLink>
+        <RailLink href="/compilo" match="/compilo" label="Vaibo Compilo">
+          <span className={`${roundTile} text-[var(--plume-ink)] hover:bg-plume hover:text-on-color`}>
+            <Code weight="fill" size={24} />
           </span>
         </RailLink>
         <RailLink href="/atklat" match="/atklat" label="Atrast grupas">

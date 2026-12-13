@@ -1,0 +1,99 @@
+"use client";
+
+// Izvade pa labi: HTML priekšskatījums (tikai HTML), konsole un ievades lauks programmām, kas lasa ievadi.
+import type { ReactNode } from "react";
+import { MascotSlot } from "@/components/ui/MascotSlot";
+import { cx } from "@/lib/cx";
+import type { LanguageId } from "@/lib/compilo/languages";
+import type { OutputLine, RunState } from "@/components/compilo/useRunner";
+
+const STATE_TEXT: Record<RunState, string> = {
+  idle: "Vēl nav palaists",
+  loading: "Ielādē",
+  running: "Darbojas",
+  finished: "Gatavs",
+};
+
+export function OutputPanel({
+  lang,
+  output,
+  state,
+  stdin,
+  onStdin,
+  onClear,
+  preview,
+  clearIcon,
+}: {
+  lang: LanguageId;
+  output: OutputLine[];
+  state: RunState;
+  stdin: string;
+  onStdin: (value: string) => void;
+  onClear: () => void;
+  preview: string | null;
+  clearIcon: ReactNode;
+}) {
+  const isHtml = lang === "html";
+  return (
+    <section aria-label="Izvade" className="flex min-h-[45vh] min-w-0 shrink-0 flex-1 flex-col md:min-h-0">
+      {isHtml && (
+        <div className="flex min-h-0 flex-[3] flex-col border-b border-line/50">
+          <h2 className="px-3 pt-2 pb-1 text-sm font-semibold text-muted">Priekšskatījums</h2>
+          {/* Lietotāja HTML: sandbox bez allow-same-origin, CSP bez tīkla (lib/compilo/languages.ts). */}
+          <iframe
+            id="compilo-preview"
+            title="HTML priekšskatījums"
+            sandbox="allow-scripts"
+            srcDoc={preview ?? ""}
+            className="min-h-48 w-full flex-1 bg-white"
+          />
+        </div>
+      )}
+      <div className="flex min-h-11 items-center gap-2 px-3 pt-2">
+        <h2 className="text-sm font-semibold text-muted">{isHtml ? "Konsole" : "Izvade"}</h2>
+        <span className="text-xs text-muted" aria-live="polite" data-state={state}>
+          {STATE_TEXT[state]}
+        </span>
+        <button
+          type="button"
+          onClick={onClear}
+          className="ml-auto flex min-h-11 items-center gap-1 rounded-[12px] px-2 text-sm text-muted hover:bg-raised hover:text-text md:min-h-9"
+        >
+          {clearIcon} Notīrīt
+        </button>
+      </div>
+      <pre
+        data-testid="compilo-output"
+        className="min-h-24 flex-[2] overflow-auto px-3 pb-3 font-mono text-[13px] leading-[1.6] whitespace-pre-wrap break-words"
+      >
+        {output.length === 0 && (
+          <span className="flex flex-col items-start gap-3 text-muted">
+            Spied &quot;Palaist&quot;, un te parādīsies tas, ko programma izdrukā.
+            {!isHtml && <MascotSlot mood="kapuce" size={96} />}
+          </span>
+        )}
+        {output.map((line, i) => (
+          <span
+            key={i}
+            className={cx(line.stream === "stderr" && "text-[var(--kirsis-ink)]", line.stream === "info" && "text-muted")}
+          >
+            {line.text}
+          </span>
+        ))}
+      </pre>
+      {!isHtml && (
+        <label className="block border-t border-line/50 px-3 py-2">
+          <span className="mb-1 block text-sm font-semibold text-muted">Ievade</span>
+          <textarea
+            value={stdin}
+            onChange={(e) => onStdin(e.target.value)}
+            rows={3}
+            spellCheck={false}
+            placeholder="Katra rinda ir viena atbilde uz input(), prompt() vai fgets(STDIN)."
+            className="w-full resize-y rounded-[8px] bg-bg p-2 font-mono text-base md:text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          />
+        </label>
+      )}
+    </section>
+  );
+}

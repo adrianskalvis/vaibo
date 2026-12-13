@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle, Copy, WarningCircle } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
+import { CheckCircle, Copy, Play, WarningCircle } from "@phosphor-icons/react";
 import { cx } from "@/lib/cx";
+import { findLanguage, languageFromFence } from "@/lib/compilo/languages";
+import { writeHandoff } from "@/lib/compilo/handoff";
 
 const COPIED_MS = 1500;
 
@@ -68,11 +71,31 @@ export function CodeBlock({ code, lang, label: title, tall = false }: { code: st
   const { state, copy } = useCopy(code);
   const label = title ?? (lang ? lang.toLowerCase() : "kods");
   const Icon = state === "copied" ? CheckCircle : state === "failed" ? WarningCircle : Copy;
+  const router = useRouter();
+  // Vaibo Compilo (BACKLOG 31): kodu valodā, ko Compilo jau palaiž, var atvērt ar pogu "Palaist".
+  const runnable = findLanguage(languageFromFence(lang));
+  function openInCompilo() {
+    if (!runnable) return;
+    writeHandoff({ language: runnable.id, code });
+    router.push(`/compilo?valoda=${runnable.id}`);
+  }
 
   return (
     <figure className="code-block my-1 max-w-full overflow-hidden rounded-[12px]">
       <figcaption className="flex items-center justify-between pr-1 pl-4 text-xs text-muted">
         <span className="font-mono">{label}</span>
+        <span className="flex items-center">
+        {runnable?.ready && (
+          <button
+            type="button"
+            onClick={openInCompilo}
+            aria-label={`Palaist Vaibo Compilo, ${runnable.name}`}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-[8px] px-3 font-semibold hover:text-text"
+          >
+            <Play weight="fill" size={16} aria-hidden />
+            Palaist
+          </button>
+        )}
         <button
           type="button"
           onClick={copy}
@@ -86,6 +109,7 @@ export function CodeBlock({ code, lang, label: title, tall = false }: { code: st
           <Icon weight="fill" size={16} aria-hidden />
           {COPY_LABEL[state]}
         </button>
+        </span>
       </figcaption>
       <span className="sr-only" aria-live="polite">
         {state === "idle" ? "" : COPY_ARIA[state]}

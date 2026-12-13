@@ -23,3 +23,6 @@ docs/nakts-log/
 
 # R konsoles vēsture
 .Rhistory
+
+# Compilo WASM faili (scripts/compilo-vendor.ts)
+/public/compilo-vendor/

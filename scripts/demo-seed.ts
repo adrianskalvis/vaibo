@@ -15,6 +15,7 @@ import { seedGifs } from "./demo/seed-gifs";
 import { seedFiles } from "./demo/seed-files";
 import { seedAvatars } from "./demo/seed-avatars";
 import { seedFriends } from "./demo/seed-friends";
+import { seedCompilo } from "./demo/seed-compilo";
 import { seedBackup, seedPastXp, seedPrizes, seedQuestHistory, seedQuests, seedRaffle, seedShips } from "./demo/seed-economy";
 import { resetRandom } from "./demo/rand";
 
@@ -52,6 +53,7 @@ async function seedAll(ctx: Ctx): Promise<void> {
   console.log(`Demo uzlīmju avatāri: ${await seedAvatars(ctx.db)}`);
   const friends = await seedFriends(ctx.db);
   console.log(`Demo draudzības: ${friends.accepted} apstiprinātas, ${friends.pending} gaida`);
+  console.log(`Compilo fragmenti: ${await seedCompilo(ctx.db)}`);
 }
 
 function optionalEnv(key: string): string | undefined {

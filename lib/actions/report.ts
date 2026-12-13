@@ -6,7 +6,7 @@ import { getSession } from "@/lib/data/me";
 import type { ActionResult } from "@/lib/types";
 
 const schema = z.object({
-  targetType: z.enum(["post", "comment", "profile", "ship", "message", "assignment", "submission", "club_tag"]),
+  targetType: z.enum(["post", "comment", "profile", "ship", "message", "assignment", "submission", "club_tag", "compilo_snippet"]),
   targetId: z.uuid(),
   reason: safeText({ min: 3, max: 500, multiline: true, minMessage: "Uzraksti, kas nav kārtībā." }),
 });
