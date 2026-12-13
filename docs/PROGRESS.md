@@ -419,7 +419,7 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 23. nodaļa, attēli 125 līdz 136 (arī gaišais režīms), `drosiba.md` sadaļa "Nakts 3 (13.12.), cikls 5". Skripts `scripts/docs/viewer-screens.ts`.
 - Adrianam nekas jauns nav jādara. Nākamais: cikls 6 ir K (sākt ar `emoji.spec.ts` un saišu derīguma laiku), pēc tam punkts 28.
 
-#### Cikls 6 un 7 (no 04:08 līdz 05:40): K cikls un punkts 28, projekta kods
+#### Cikls 6 un 7 (no 04:08 līdz 05:02): K cikls un punkts 28, projekta kods
 - Cikls 6 (K) beidzās bez commit. Cikls 7 to pārbaudīja, izlaboja un komitēja (`d99359e`), tad izdarīja punktu 28.
 - K: faila saite 15 minūtes ar pārparakstīšanu atvērtā čatā, minūtes limits saglabāšanai (30) un piespraušanai (60) ar v27 un v27b (abas uzliktas Supabase), `e2e/launi-ievaddati.spec.ts` punktiem 24 līdz 27, emoji tests gaida `aria-busy`. Izlabota kļūda: ziņas izvēlne aizvērās uzreiz, jo fokuss ritināja čatu (`preventScroll`).
 - Punkts 28: lapa `/projekts/[id]`, cilnes "Par projektu" un "Kods". Koks, izcelts kods ar rindu numuriem un `#L13` saitēm, README kā noformēts teksts, "Atvērt GitHub". Kešs 10 minūtes (`unstable_cache` apgrieztam kokam), 40 atvērumi minūtē, līdz 5000 rindām un 300 KB. Kartītē "Kods" tagad ved uz Vaibo lapu, "Atvērt GitHub" uz repozitoriju.
