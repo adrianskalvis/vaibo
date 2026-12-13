@@ -627,11 +627,24 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 35. nodaļa, attēls 190.
 - Adrianam nekas jauns nav jādara. Nākamais: punkts 21 (Stripe, `STRIPE_SECRET_KEY` ir `.env.local`).
 
+#### Nakts 4, cikls 6 (18:55 līdz 19:12): punkts 21, Stripe (daļēji, Vercel un Discord gaida)
+- Pirkums vienā solī: "Ieslēgt" uzreiz atver Stripe Checkout latviski, Vaibo krāsās (`branding_settings`, poga `#ffcb3d` kontrasta dēļ), tikai karte, ar testa kartes padomu (`CHECKOUT_LOOK` failā `lib/stripe.ts`).
+- Jauna lapa `/vaibo-plus/paldies`: Vaibiņš `mirklis`, "Vaibo+ ir ieslēgts", datums datīvā (`formatUntilDate`, 2 vienībtesti), poga "Atvērt Vaibo+". Lapa pati pārbauda Checkout sesiju Stripe, tāpēc Vaibo+ ieslēdzas arī bez webhook. Kopīgā funkcija `lib/stripe-sync.ts` (webhook un lapa).
+- "Pārvaldīt abonementu" (`openBillingPortal`) atver Stripe Customer Portal: rēķini, kartes maiņa, atcelšana perioda beigās, bez plāna maiņas. Abonentam mēneša poga vairs nerāda "Ieslēgt".
+- `STRIPE_WEBHOOK_SECRET` no `stripe listen --print-secret` ierakstīts `.env.local`. Webhook ar `stripe listen` atbildēja 200 uz `checkout.session.completed` un `invoice.paid`.
+- `scripts/test-cleanup.ts` atceļ testa abonementus Stripe un dzēš testa maksājumus (trigeris `protect_payments` izslēgts tikai tajā transakcijā).
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 170 no 170, `npm run db:test` 0 krītošu, e2e `stripe-pirkums` (ar webhook un bez tā), `vaibo-plus`, `flow` 4 no 4. Datubāze nav mainīta.
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs izlabots (portāls ņēma jebkuru konfigurāciju, tagad tikai `metadata.app = vaibo`), 4 zemi: izlabots `expectedUser` lapā `paldies`; atstāti `stripe_customer_id` atjaunošana (migrācija), Stripe izsaukumu limits lapai `paldies`, `test-cleanup` aizsardzība pret produkcijas bāzi (testi iet uz mākoņa bāzi).
+- `dizaina-qa` 4 vidēji un 3 zemi, izlaboti 5 (dubults abonements, pogas kontrasts, `PortalButton` telefonā, datuma locījums, `role="status"` virsrakstam). Atstāti: Stripe logo un portāla krāsas (Dashboard). `tekstu-redaktors` 6 teksti.
+- Neizdevās: Vercel, jo `npx vercel whoami` saka, ka nav ielogojies. Discord, jo nav `DISCORD_BOT_TOKEN`.
+- Piezīme: `stripe listen` izdrukāja lokālo webhook atslēgu sesijas žurnālā. Tā der tikai Stripe CLI pārsūtīšanai uz `localhost`, produkcijai vajag atsevišķu galapunktu ar savu atslēgu.
+- Dokumentācija: `IZMAINAS.md` 36. nodaļa, attēli 191 līdz 195 (`ATTELI=1 npx playwright test e2e/stripe-pirkums.spec.ts`).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
-- `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
-- Webhook lokāli: `stripe listen --forward-to localhost:3000/api/stripe/webhook`, izdrukāto `whsec_...` ieliec `.env.local` kā `STRIPE_WEBHOOK_SECRET`.
-- `npx vercel login`, ja gribi priekšskatījumu.
+- Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).
+- Stripe Dashboard (sandbox "New business sandbox"), Settings, Public details: uzņēmuma nosaukums "Vaibo" (tagad Checkout noteikumu tekstā un portālā redzams "New business sandbox"). Settings, Branding: ikona un logo Vaibiņš (`public/vaibins/pamats.svg` kā PNG), krāsas `#15172B` un `#FFCB3D`. Tas mainīs arī klientu portālu.
+- `npx vercel login`: bez tā punkts 21 nevar uzlikt Vercel priekšskatījumu, produkciju un Stripe webhook galapunktu.
 - Discord, GitHub, Google OAuth atslēgas pēc `docs/DISCORD_SETUP.md`. Callback: `https://elsqsvmolqmyyruogkau.supabase.co/auth/v1/callback`.
 - GitHub repozitorijā: secret `SUPABASE_DB_URL` (sesijas pooler, ar jauno paroli) un variable `BACKUP_ENABLED=true`, lai ieslēgtos ikdienas `pg_dump`.
 - Supabase Dashboard, Authentication, URL Configuration: pārbaudi, ka Redirect URLs sarakstā ir `http://localhost:3000/**`. Naktī to nevarēja nolasīt. Ja nav un Site URL ir `http://localhost:3000`, ienākšana strādā caur `/` rezerves ceļu.

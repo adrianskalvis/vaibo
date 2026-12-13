@@ -10,6 +10,7 @@ type Months = 1 | 3 | 12;
 
 interface PlusCheckoutProps {
   enabled: boolean;
+  subscribed?: boolean;
   signedIn: boolean;
   month: { price: string };
   year: { price: string; saving: string };
@@ -32,7 +33,7 @@ function PlanCard({ title, price, note, children }: { title: string; price: stri
 }
 
 // Plāns: mēneša abonements, gads kā 12 mēnešu kods sev un dāvana draugam.
-export function PlusCheckout({ enabled, signedIn, month, year, gifts }: PlusCheckoutProps) {
+export function PlusCheckout({ enabled, subscribed = false, signedIn, month, year, gifts }: PlusCheckoutProps) {
   const [months, setMonths] = useState<Months>(3);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -60,7 +61,7 @@ export function PlusCheckout({ enabled, signedIn, month, year, gifts }: PlusChec
       {signedIn && !enabled && <p className="rounded-[12px] bg-raised p-4 text-sm font-semibold">Pirkt vēl nevar, Stripe nav pieslēgts. Saņemtu dāvanas saiti vari atvērt jau tagad.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         <PlanCard title="Mēnesī" price={month.price} note="Stripe noraksta katru mēnesi, kamēr abonements ir ieslēgts.">
-          {action("Ieslēgt", { kind: "plus" })}
+          {subscribed ? <p className="text-center text-sm font-semibold">Abonements jau ir ieslēgts.</p> : action("Ieslēgt", { kind: "plus" })}
         </PlanCard>
         <PlanCard title="Gadā" price={year.price} note={`Viens maksājums, ${year.saving} lētāk nekā 12 mēneši pa vienam. Pēc apmaksas saņemsi saiti, atver to un spied “Paņemt”.`}>
           {action("Ieslēgt uz gadu", { kind: "gift", months: 12 }, true)}

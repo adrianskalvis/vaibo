@@ -9,6 +9,16 @@ export const formatDate = (iso: string) => dateFmt.format(new Date(iso));
 export const formatTime = (iso: string) => timeFmt.format(new Date(iso));
 export const formatLongDate = (iso: string) => longFmt.format(new Date(iso));
 
+// "līdz 13. janvārim": mēnesis datīvā (Intl dod tikai nominatīvu un ģenitīvu).
+const MONTHS_DATIVE = ["janvārim", "februārim", "martam", "aprīlim", "maijam", "jūnijam", "jūlijam", "augustam", "septembrim", "oktobrim", "novembrim", "decembrim"];
+const dayMonthFmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, day: "numeric", month: "numeric" });
+export function formatUntilDate(iso: string): string {
+  const parts = dayMonthFmt.formatToParts(new Date(iso));
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  const month = Number(parts.find((p) => p.type === "month")?.value ?? 1);
+  return `${day}. ${MONTHS_DATIVE[month - 1]}`;
+}
+
 export function timeAgo(iso: string) {
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
   if (diff < 60) return "tikko";

@@ -1229,3 +1229,20 @@ Pārējās lapas tagad: `/` 91 un 99, `/atklat` 90 un 99, balvas 89 un 100, Vaib
 
 **Attēli.**
 - 190. attēls. Skolotāja iesniegumu logs telefonā: uzdevuma nosaukums un skolēna iesniegums ar HTML ir parādīti kā teksts, garas rindas lūst (`atteli/190-klase-lomas-iesniegumi-html-390.png`).
+
+## 36. Vaibo+ pirkšana ar Stripe
+
+**Ko tas dod lietotājam.** Lietotājs Vaibo+ lapā spiež "Ieslēgt" un uzreiz nonāk Stripe apmaksas lapā. Lapa ir latviski, Vaibo krāsās un ar nosaukumu "Vaibo", un tajā prasa tikai e-pastu un karti. Pēc apmaksas lietotājs redz lapu ar Vaibiņu (noskaņa "mirklis"), tekstu "Vaibo+ ir ieslēgts", datumu, līdz kuram abonements ir spēkā, un pogu atpakaļ. Kad abonements ir, Vaibo+ lapas sadaļā "Cik tas maksā" parādās poga "Pārvaldīt abonementu". Tā atver Stripe klientu portālu: tur var atcelt abonementu, nomainīt karti un lejupielādēt rēķinus. Dāvināšana iet pa to pašu ceļu ar vienreizēju maksājumu.
+
+**Kā tas uzbūvēts.** Servera darbība `startCheckout` (`lib/actions/plus.ts`) izveido Stripe Checkout sesiju ar iestatījumiem no `CHECKOUT_LOOK` (`lib/stripe.ts`): `locale: "lv"`, tikai karte, `branding_settings` ar fona krāsu `#15172b` un pogas krāsu `#ffcb3d` (uz tās Stripe liek tumšu tekstu ar pietiekamu kontrastu), `custom_text` ar testa kartes padomu. Apmaksu ieraksta funkcija `recordPaidInvoice` (`lib/stripe-sync.ts`), kas sauc datubāzes funkciju `record_payment`. To sauc divas vietas. Pirmā ir webhook `/api/stripe/webhook`, kas pārbauda Stripe parakstu. Otrā ir jaunā lapa `/vaibo-plus/paldies`, kas pati paņem Checkout sesiju no Stripe un pārbauda, ka sesija pieder ienākušajam lietotājam un ir apmaksāta. Tāpēc Vaibo+ ieslēdzas arī tad, ja webhook vēl nav atnācis. Dubults ieraksts neko nemaina, jo `payments.stripe_id` ir unikāls. Darbība `openBillingPortal` ņem `stripe_customer_id` no lietotāja paša rindas tabulā `subscriptions` (RLS politika `own_subs`) un atver Stripe Customer Portal. Ja Stripe kontā portāla iestatījumu nav, darbība tos izveido vienreiz: rēķini, kartes maiņa, atcelšana perioda beigās. Datubāze nav mainīta.
+
+**Kuru prasību tas izpilda.** Klienta kartītes prasība par maksas abonementu un BACKLOG punkts 21 ar Adriana piezīmi 13.12. 13:54: viens solis līdz apmaksai, Vaibo krāsas, latviešu valoda, lapa ar Vaibiņu pēc apmaksas, atcelšana un rēķini ar vienu pogu.
+
+**Kādi testi to pārbauda.** `e2e/stripe-pirkums.spec.ts` iet uz īstu Stripe testa režīmā. Jauns lietotājs spiež "Ieslēgt", aizpilda Stripe formu ar karti 4242 4242 4242 4242, redz "Vaibo+ ir ieslēgts" un Vaibiņu, pēc tam spiež "Pārvaldīt abonementu" un nonāk Stripe portālā. Tests izdevās gan ar lokālo webhook (`stripe listen`), gan bez tā. Testa beigās `scripts/test-cleanup.ts` atceļ testa abonementu Stripe un izdzēš testa maksājumus. Tāpat palaisti `e2e/vaibo-plus.spec.ts` un `e2e/flow.spec.ts`.
+
+**Attēli.**
+- 191. attēls. Stripe apmaksas lapa ar Vaibo krāsām, datorā (`atteli/191-stripe-checkout-1440.png`).
+- 192. attēls. Lapa "Vaibo+ ir ieslēgts" ar Vaibiņu, datorā (`atteli/192-vaibo-plus-ieslegts-1440.png`).
+- 193. attēls. Tā pati lapa telefonā (`atteli/193-vaibo-plus-ieslegts-390.png`).
+- 194. attēls. Poga "Pārvaldīt abonementu" Vaibo+ lapā telefonā (`atteli/194-vaibo-plus-parvaldit-390.png`).
+- 195. attēls. Stripe klientu portāls ar abonementu un rēķiniem (`atteli/195-stripe-portals-1440.png`).

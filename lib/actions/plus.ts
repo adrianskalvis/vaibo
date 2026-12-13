@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getSession } from "@/lib/data/me";
 import { serverEnv } from "@/lib/env";
-import { GIFT_CENTS, PLUS_MONTH_CENTS, getStripe } from "@/lib/stripe";
+import { CHECKOUT_LOOK, GIFT_CENTS, PLUS_MONTH_CENTS, getStripe } from "@/lib/stripe";
 import type { ActionResult } from "@/lib/types";
 
 const checkoutSchema = z.discriminatedUnion("kind", [
@@ -22,7 +22,7 @@ export async function startCheckout(input: z.input<typeof checkoutSchema>): Prom
   if (!stripe) return { ok: false, error: "Maksājumi vēl nav ieslēgti." };
 
   const site = serverEnv.siteUrl;
-  const base = { client_reference_id: user.id, locale: "lv" as const, cancel_url: `${site}/vaibo-plus` };
+  const base = { ...CHECKOUT_LOOK, client_reference_id: user.id, cancel_url: `${site}/vaibo-plus#plans` };
   try {
     const session =
       parsed.data.kind === "plus"
@@ -39,7 +39,7 @@ export async function startCheckout(input: z.input<typeof checkoutSchema>): Prom
             ],
             metadata: { user_id: user.id, kind: "plus" },
             subscription_data: { metadata: { user_id: user.id } },
-            success_url: `${site}/vaibo-plus?ok=1`,
+            success_url: `${site}/vaibo-plus/paldies?s={CHECKOUT_SESSION_ID}`,
           })
         : await stripe.checkout.sessions.create({
             ...base,
@@ -81,4 +81,48 @@ export async function redeemGift(code: string): Promise<ActionResult<{ until: st
     return { ok: false, error: "Neizdevās. Pamēģini vēlreiz." };
   }
   return { ok: true, data: { until: String(data) } };
+}
+
+// Atcelšana, kartes maiņa un rēķini caur Stripe Customer Portal. Klientu ņem no paša abonementa rindas (RLS own_subs).
+export async function openBillingPortal(): Promise<ActionResult<{ url: string }>> {
+  const { sb, user } = await getSession();
+  if (!user) return { ok: false, error: "Vispirms ienāc." };
+  const stripe = getStripe();
+  if (!stripe) return { ok: false, error: "Maksājumi vēl nav ieslēgti." };
+  const { data: sub } = await sb.from("subscriptions").select("stripe_customer_id").eq("user_id", user.id).maybeSingle();
+  if (!sub?.stripe_customer_id) return { ok: false, error: "Tev vēl nav abonementa. Plānu izvēlies Vaibo+ lapā." };
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer: sub.stripe_customer_id as string,
+      locale: "lv",
+      return_url: `${serverEnv.siteUrl}/vaibo-plus#plans`,
+      configuration: await portalConfiguration(stripe),
+    });
+    return { ok: true, data: { url: session.url } };
+  } catch (e) {
+    console.error("openBillingPortal", e instanceof Error ? e.message : e);
+    return { ok: false, error: "Stripe neatbild. Pamēģini pēc brīža." };
+  }
+}
+
+let portalConfigId: string | null = null;
+
+// Portāla iestatījumi: rēķini, kartes maiņa, atcelšana perioda beigās. Plāna maiņas nav. Izveido vienreiz, ja kontā to nav.
+async function portalConfiguration(stripe: NonNullable<ReturnType<typeof getStripe>>): Promise<string> {
+  if (portalConfigId) return portalConfigId;
+  // Tikai Vaibo izveidotā konfigurācija: Stripe noklusējumā var būt ieslēgta plāna maiņa, ko record_payment negaida.
+  const existing = await stripe.billingPortal.configurations.list({ active: true, limit: 100 });
+  const config =
+    existing.data.find((c) => c.metadata?.app === "vaibo") ??
+    (await stripe.billingPortal.configurations.create({
+      metadata: { app: "vaibo" },
+      business_profile: { headline: "Vaibo+ abonements" },
+      features: {
+        invoice_history: { enabled: true },
+        payment_method_update: { enabled: true },
+        subscription_cancel: { enabled: true, mode: "at_period_end" },
+      },
+    }));
+  portalConfigId = config.id;
+  return config.id;
 }

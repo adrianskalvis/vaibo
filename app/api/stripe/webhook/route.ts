@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { flags, serverEnv } from "@/lib/env";
 import { GIFT_CENTS, getStripe } from "@/lib/stripe";
+import { recordPaidInvoice } from "@/lib/stripe-sync";
 
 const uuid = z.uuid();
 const months = z.enum(["1", "3", "12"]).transform((m) => Number(m) as 1 | 3 | 12);
@@ -24,7 +25,7 @@ export async function POST(req: NextRequest) {
 
   try {
     if (event.type === "checkout.session.completed") await handleGift(event.data.object);
-    if (event.type === "invoice.paid") await handleInvoice(event.data.object);
+    if (event.type === "invoice.paid") await recordPaidInvoice(event.data.object);
   } catch (e) {
     console.error("stripe webhook", event.type, e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "handler failed" }, { status: 500 });
@@ -43,26 +44,6 @@ async function handleGift(session: Stripe.Checkout.Session) {
     p_months: m,
     p_stripe_payment: session.id,
     p_amount: session.amount_total,
-  });
-  if (error) throw new Error(error.message);
-}
-
-// Abonements: katrs apmaksāts rēķins pagarina plus_until līdz perioda beigām.
-async function handleInvoice(invoice: Stripe.Invoice) {
-  const sub = invoice.parent?.subscription_details;
-  if (!sub || !invoice.id || invoice.amount_paid <= 0) return;
-  const user = uuid.parse(sub.metadata?.user_id);
-  const periodEnd = invoice.lines.data[0]?.period?.end;
-  if (!periodEnd) throw new Error("no period end");
-  const customer = typeof invoice.customer === "string" ? invoice.customer : (invoice.customer?.id ?? "");
-  const subscription = typeof sub.subscription === "string" ? sub.subscription : sub.subscription.id;
-  const { error } = await createAdminClient().rpc("record_payment", {
-    p_user: user,
-    p_stripe_payment: invoice.id,
-    p_amount: invoice.amount_paid,
-    p_customer: customer,
-    p_subscription: subscription,
-    p_period_end: new Date(periodEnd * 1000).toISOString(),
   });
   if (error) throw new Error(error.message);
 }

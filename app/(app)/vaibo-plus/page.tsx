@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { PlusPreview } from "@/components/plus/PlusPreview";
 import { PlusCheckout } from "@/components/plus/PlusCheckout";
 import { GiftLink } from "@/components/plus/GiftLink";
+import { PortalButton } from "@/components/plus/PortalButton";
 import { SectionNav } from "@/components/plus/story/SectionNav";
 import { StickyBar } from "@/components/plus/story/StickyBar";
 import { PerkCard } from "@/components/plus/story/PerkCard";
@@ -28,6 +29,12 @@ import { FREE_FILE_MB, FREE_GAME_SLOTS, PLUS_EARLY_HOURS, PLUS_FILE_MB, PLUS_GAM
 
 export const metadata: Metadata = { title: "Vaibo+" };
 
+async function hasSubscription(userId: string) {
+  const { sb } = await getSession();
+  const { data } = await sb.from("subscriptions").select("user_id").eq("user_id", userId).maybeSingle();
+  return Boolean(data);
+}
+
 async function getGiftCode(sessionId: string, userId: string) {
   const { sb } = await getSession();
   const { data } = await sb.from("gift_codes").select("code").eq("stripe_payment_id", sessionId).eq("buyer_id", userId).maybeSingle();
@@ -50,7 +57,11 @@ function Section({ id, title, children }: { id: string; title: [string, string];
 export default async function PlusPage({ searchParams }: PageProps<"/vaibo-plus">) {
   const sp = await searchParams;
   const me = await getMe();
-  const [cover, stickers] = await Promise.all([me ? getCover(me.id) : Promise.resolve([]), getAllStickers()]);
+  const [cover, stickers, subscribed] = await Promise.all([
+    me ? getCover(me.id) : Promise.resolve([]),
+    getAllStickers(),
+    me && flags.stripe ? hasSubscription(me.id) : Promise.resolve(false),
+  ]);
   const holo = stickers.find((s) => s.rarity === "holo") ?? stickers[0];
   const giftSession = typeof sp.dovana === "string" && sp.dovana.startsWith("cs_") ? sp.dovana : null;
   const giftCode = me && giftSession ? await getGiftCode(giftSession, me.id) : null;
@@ -64,11 +75,6 @@ export default async function PlusPage({ searchParams }: PageProps<"/vaibo-plus"
         <SectionNav />
         <div className="mx-auto w-full max-w-5xl">
           <section id="sakums" aria-labelledby="sakums-h" className="scroll-mt-16 pt-8">
-            {sp.ok === "1" && (
-              <p role="status" className="mb-6 rounded-[20px] bg-plume p-5 font-display text-xl font-bold text-on-color">
-                Vaibo+ ieslēgsies, tiklīdz Stripe apstiprinās maksājumu.
-              </p>
-            )}
             {giftSession && (
               <div className="mb-6 rounded-[20px] bg-surface p-5">
                 {giftCode ? <GiftLink url={`${serverEnv.siteUrl}/davana/${giftCode}`} /> : <p>Dāvanas kods vēl top. Atjauno lapu pēc dažām sekundēm.</p>}
@@ -147,7 +153,9 @@ export default async function PlusPage({ searchParams }: PageProps<"/vaibo-plus"
           </Section>
 
           <Section id="plans" title={["Cik tas", "maksā"]}>
+            {subscribed && <PortalButton />}
             <PlusCheckout
+              subscribed={subscribed}
               enabled={flags.stripe}
               signedIn={Boolean(me)}
               month={{ price: euro(PLUS_MONTH_CENTS) }}
