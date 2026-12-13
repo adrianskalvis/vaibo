@@ -1127,3 +1127,39 @@ Lighthouse Performance tagad (mediāna no 3). Pirms izmaiņām tika izmērītas 
 - 174. attēls. Pāreja uz čatu: josla grupas krāsā lapas augšā, iepriekšējā lapa vēl redzama (`atteli/174-pareja-1440.png`).
 - 175. attēls. Čats pēc ielādes, pēdējo ziņu attēli ir redzami uzreiz (`atteli/175-cats-ieladets-1440.png`).
 - 176. attēls. Forums telefonā. Saite apakšējā joslā ir iepriekšielādēta, tāpēc pāreja ir tūlītēja (`atteli/176-forums-ieladets-390.png`).
+
+## 32. Ātrums telefonā: čats un balvas
+
+**Ko tas dara lietotājam.** Telefonā čats atveras uzreiz pie jaunākajām ziņām. Agrāk pirms JavaScript ielādes bija redzamas vecākās ziņas, un pēc mirkļa saraksts nolēca uz leju. Pirmā ekrāna attēls ielādējas kopā ar lapu. GIF sākumā rāda nekustīgu kadru (apmēram 30 KB) un sāk kustēties, kad lapa ir ielādēta, tāpēc lielais kustīgais fails (līdz 1 MB) netraucē pārējai lapai. Balvu lapa vairs nerāda Vaibiņu ar "Ielādē", jo tā serverī ir gatava 0,2 līdz 0,4 sekundēs un uzreiz parāda virsrakstu.
+
+**Kā tas uzbūvēts.**
+- Čata dati 2 kārtās. `getChatData` (`lib/data/chat.ts`) ziņu vaicājumā iegulst autoru, GIF (`giphy_gifs!gif_id`) un faila rindu (`attachments!attachment_id`). Reakcijas, emoji reakcijas, pārsūtīto ziņu oriģināli un failu parakstītās saites nāk otrajā kārtā kopā. Agrāk bija 4 kārtas pēc kārtas. RLS darbojas arī iegultajām rindām: fails, ko lietotājs nedrīkst redzēt, atnāk kā tukšums.
+- Čats bez `Suspense`. Lapā `app/(app)/g/[slug]/[kanals]/page.tsx` čata saturs ir pirmajā HTML daļā. Pārējie kanāli joprojām straumējas aiz `Suspense`.
+- Attēla iepriekšielāde. `ChatChannel` ar React `preload()` ieliek lapas galvā `<link rel="preload" as="image">` pēdējo 6 ziņu attēliem, ar `fetchPriority="high"` un `referrerPolicy="no-referrer"`.
+- Saraksts sākas apakšā. Čata ritināmais bloks ir `flex-col-reverse` (`components/chat/ChatView.tsx`). Pārlūks to atver apakšā bez JavaScript. Šādā blokā `scrollTop` apakšā ir 0, tāpēc pārbaude "lietotājs ir pie apakšas" ir `Math.abs(scrollTop) < 120`.
+- Ielāde pēc lapas. Jaunā funkcija `afterLoad` (`lib/after-load.ts`) izsauc darbību pēc notikuma `load`, kad pārlūks ir brīvs. To lieto Supabase pārlūka klients (`useBrowserClient`), klātbūtne (`OnlinePresence`), koda iekrāsošana (`CodeBlock`) un kustīgais GIF (`GifImage`).
+- Balvas. Izdzēsts `app/(app)/balvas/loading.tsx`.
+- Mērīšana. `PERF_LCP_TRACE=1 npm run perf` telefona skatā ar 4 reizes lēnāku procesoru izdrukā katru lielākā elementa (LCP) kandidātu ar laiku un elementa klasi.
+
+**Mērījumi** (produkcijas būve, ienācis demo kapteinis).
+
+| Lapa | TTFB bija, ms | TTFB tagad, ms | Lighthouse 390 px bija | tagad | Lighthouse 1440 px bija | tagad |
+|---|---|---|---|---|---|---|
+| `/g/vtdt-web/cats` | 377 | 525 | 79 | 81 | 98 | 98 |
+| `/balvas` | 170 | 428 | 83 | 89 | 99 | 100 |
+
+Čata TTFB tagad ir lielāks nekā ar `Suspense`, jo serveris sūta lapu tikai tad, kad ziņas ir gatavas. Toties saturs ir redzams agrāk: telefona skatā ar lēnāku procesoru pirmais attēls parādās pēc 1,18 sekundēm.
+
+Lighthouse Performance visām lapām tagad (mediāna no 3): `/` 92 un 100, `/atklat` 96 un 99, forums 85 un 97, čats 81 un 98, pasākumi 86 un 99, balvas 89 un 100, Vaibo+ 87 un 99, Compilo 90 un 100.
+
+**Kas vēl nav izdarīts.** Čats telefonā Lighthouse simulācijā ir 81, nevis vismaz 85. Lighthouse lēnā 4G simulācija pieskaita lielākajam elementam visus skriptus, kas sākuši lādēties pirms tā (apmēram 360 līdz 460 KB). Pārbaudīts un neizdevās: attēls no tās pašas adreses (pārsūtīšana caur Next) rezultātu nemainīja.
+
+**Kuru prasību tas izpilda.** Adriana piezīme 13.12.: lietotne liekas lēna (BACKLOG punkts 34).
+
+**Kādi testi to pārbauda.** Pilns `npm run test:e2e` pārbauda čatu (ziņas, GIF, faili, piespraustās, ritināšana līdz ziņai), jo ritināmais bloks un datu ielāde mainījās. `npm run test:unit` 163 testi.
+
+**Attēli.**
+- 177. attēls. Čats telefonā ar izslēgtu JavaScript: servera HTML jau rāda jaunākās ziņas un attēlu (`atteli/177-cats-bez-js-390.png`).
+- 178. attēls. Tas pats čats datorā ar izslēgtu JavaScript (`atteli/178-cats-bez-js-1440.png`).
+- 179. attēls. Balvu lapa telefonā bez ielādes stāvokļa (`atteli/179-balvas-390.png`).
+- 180. attēls. Balvu lapa datorā (`atteli/180-balvas-1440.png`).

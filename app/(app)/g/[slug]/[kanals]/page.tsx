@@ -49,12 +49,13 @@ export default async function ChannelPage({ params, searchParams }: PageProps<"/
 
   // Kanāla saturs straumējas aiz Suspense: grupas josla un virsraksts ir redzami uzreiz (punkts 34).
   // loading.tsx te netiek lietots, jo tas aptvertu arī tēmas lapu [id], un neesoša tēma dotu 200, ne 404.
+  // Čats ir pirmajā HTML daļā bez Suspense: pirmais ziņas attēls ir lielākais elements (LCP), un pārlūks
+  // to sāk lādēt pirms JS. Aiz Suspense tas atnāca straumes beigās, un telefonā LCP bija 5,2 s.
+  const body = <ChannelBody kanals={kanals} club={club} channels={channels} me={me} sp={sp} />;
   return (
     <>
       {header}
-      <Suspense fallback={<AppLoading />}>
-        <ChannelBody kanals={kanals} club={club} channels={channels} me={me} sp={sp} />
-      </Suspense>
+      {kanals === "cats" ? body : <Suspense fallback={<AppLoading />}>{body}</Suspense>}
     </>
   );
 }

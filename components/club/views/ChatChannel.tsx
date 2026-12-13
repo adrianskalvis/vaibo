@@ -1,4 +1,7 @@
+import { preload } from "react-dom";
 import { ChatView } from "@/components/chat/ChatView";
+import { EAGER_TAIL } from "@/lib/data/chat-types";
+import { isImageMime } from "@/lib/files/inspect";
 import { ButtonLink } from "@/components/ui/Button";
 import { JoinButton } from "@/components/club/JoinButton";
 import { GroupWelcome } from "@/components/club/GroupWelcome";
@@ -6,6 +9,15 @@ import { getAllStickers, getChatData, getMyStickerIds } from "@/lib/data/chat";
 import type { ClubView } from "@/lib/data/clubs";
 import type { Me } from "@/lib/data/me";
 import type { Channel } from "@/lib/types";
+
+// Pirmā ekrāna attēli (pēdējās ziņas) kā <link rel="preload"> lapas galvā: pārlūks tos pieprasa,
+// pirms nonāk līdz ziņu sarakstam un pirms JS. Telefonā tas ir lielākais elements (LCP, punkts 34).
+function preloadTailImages(data: Awaited<ReturnType<typeof getChatData>>) {
+  for (const m of data.messages.slice(-EAGER_TAIL)) {
+    const file = m.attachment_id && !m.deleted_at ? data.attachments[m.attachment_id] : null;
+    if (file?.url && isImageMime(file.mime_type)) preload(file.url, { as: "image", fetchPriority: "high", referrerPolicy: "no-referrer" });
+  }
+}
 
 // Čats ir ienākušiem. Viesis publiskā grupā lasa forumu un pasākumus.
 export async function ChatChannel({ club, channels, me }: { club: ClubView; channels: Channel[]; me: Me | null }) {
@@ -31,6 +43,7 @@ export async function ChatChannel({ club, channels, me }: { club: ClubView; chan
   if (!chat) return <p className="p-6 text-muted">Šai grupai vēl nav čata.</p>;
 
   const [data, stickers, mine] = await Promise.all([getChatData(chat.id), getAllStickers(), getMyStickerIds()]);
+  preloadTailImages(data);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {!club.isMember && (

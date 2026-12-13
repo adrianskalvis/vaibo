@@ -95,10 +95,17 @@ async function serverTiming(path: string, cookieHeader: string) {
 
 // Izraksta sesiju no sīkdatnes faila (visas šī demo lietotāja sesijas), lai mērījumu tokeni vairs neder.
 async function signOut(file: string) {
-  let jar = readFileSync(file, "utf8")
+  const jar = readFileSync(file, "utf8")
     .split("; ")
     .filter(Boolean)
     .map((c) => ({ name: c.slice(0, c.indexOf("=")), value: c.slice(c.indexOf("=") + 1) }));
+  await signOutCookies(jar);
+  writeFileSync(file, "");
+}
+
+// Izraksta visas šī demo lietotāja sesijas, lai mērījuma tokeni vairs neder.
+async function signOutCookies(initial: { name: string; value: string }[]) {
+  let jar = initial;
   const sb = createServerClient(env("NEXT_PUBLIC_SUPABASE_URL"), env("NEXT_PUBLIC_SUPABASE_ANON_KEY"), {
     cookies: {
       getAll: () => jar,
@@ -109,7 +116,6 @@ async function signOut(file: string) {
   });
   const { error } = await sb.auth.signOut({ scope: "global" });
   if (error) throw new Error(`Izrakstīšanās neizdevās: ${error.message}`);
-  writeFileSync(file, "");
 }
 
 async function main() {
@@ -123,6 +129,10 @@ async function main() {
     return;
   }
   const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+  if (process.env.PERF_LCP_TRACE) {
+    await lcpTrace(cookies, pagesFor(user));
+    return signOutCookies(cookies);
+  }
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "lv-LV" });
   await context.addCookies(cookies.map((c): Cookie => ({ ...c, domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" })));
@@ -152,6 +162,37 @@ async function main() {
   }
   await browser.close();
   console.log(rows.join("\n"));
+}
+
+// PERF_LCP_TRACE=1: telefona skatā (390 px, 4x lēnāks CPU) izdrukā katru LCP kandidātu ar laiku un elementu.
+// Lighthouse LCP aprēķinā ņem visu, kas notika pirms pēdējā kandidāta, tāpēc vēls kandidāts maksā dārgi.
+async function lcpTrace(cookies: { name: string; value: string }[], paths: string[]) {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, locale: "lv-LV" });
+  await context.addCookies(cookies.map((c): Cookie => ({ ...c, domain: "localhost", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" })));
+  for (const path of paths) {
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.addInitScript(() => {
+      const w = window as unknown as { __lcpLog: string[] };
+      w.__lcpLog = [];
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as (PerformanceEntry & { element?: Element; size: number })[]) {
+          const el = e.element;
+          // Bez elementa teksta: tas var būt čata ziņa.
+          const label = el ? `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)}` : "?";
+          w.__lcpLog.push(`${Math.round(e.startTime)} ms, ${e.size} px2, ${label}`);
+        }
+      }).observe({ type: "largest-contentful-paint", buffered: true });
+    });
+    await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+    await page.waitForTimeout(500);
+    const log = await page.evaluate(() => (window as unknown as { __lcpLog: string[] }).__lcpLog);
+    console.log(`${path}\n  ${log.join("\n  ")}`);
+    await page.close();
+  }
+  await browser.close();
 }
 
 main().catch((e) => {

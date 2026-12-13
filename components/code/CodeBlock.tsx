@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle, Copy, Play, WarningCircle } from "@phosphor-icons/react";
 import { cx } from "@/lib/cx";
+import { afterLoad } from "@/lib/after-load";
 import { findLanguage, languageFromFence } from "@/lib/compilo/languages";
 import { writeHandoff } from "@/lib/compilo/handoff";
 
@@ -30,16 +31,20 @@ function useHighlight(code: string, lang: string | null) {
   const [result, setResult] = useState<Highlighted | null>(null);
   useEffect(() => {
     let alive = true;
-    import("@/lib/code/highlight")
-      .then(({ highlightCode }) => {
-        const html = highlightCode(code, lang);
-        if (alive && html !== null) setResult({ code, lang, html });
-      })
-      .catch(() => {
-        // Neielādējās iekrāsošanas fails (piemēram, tīkls). Kods paliek redzams bez krāsām.
-      });
+    // Iekrāsošana (~28 KB) sākas pēc lapas ielādes, lai telefonā nedalītu tīklu ar pirmo attēlu (punkts 34).
+    const cancel = afterLoad(() => {
+      import("@/lib/code/highlight")
+        .then(({ highlightCode }) => {
+          const html = highlightCode(code, lang);
+          if (alive && html !== null) setResult({ code, lang, html });
+        })
+        .catch(() => {
+          // Neielādējās iekrāsošanas fails (piemēram, tīkls). Kods paliek redzams bez krāsām.
+        });
+    });
     return () => {
       alive = false;
+      cancel();
     };
   }, [code, lang]);
   return result && result.code === code && result.lang === lang ? result.html : null;

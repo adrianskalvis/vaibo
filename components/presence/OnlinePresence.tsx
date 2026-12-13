@@ -2,8 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { loadBrowserClient, type BrowserClient } from "@/lib/supabase/client";
-
-const IDLE_TIMEOUT_MS = 3000;
+import { afterLoad } from "@/lib/after-load";
 
 const OnlineContext = createContext<ReadonlySet<string>>(new Set());
 
@@ -16,22 +15,18 @@ export function OnlinePresence({ meId, children }: { meId: string | null; childr
   const [sb, setSb] = useState<BrowserClient | null>(null);
   useEffect(() => {
     if (!meId) return;
-    // Klātbūtne nav lapas saturs: klients ielādējas, kad pārlūks ir brīvs, lai netraucē pirmajam attēlojumam.
+    // Klātbūtne nav lapas saturs: klients ielādējas pēc lapas, lai netraucē pirmajam attēlojumam.
     let live = true;
-    const load = () =>
+    const cancel = afterLoad(() => {
       loadBrowserClient()
         .then((client) => {
           if (live) setSb(client);
         })
         .catch((error: unknown) => console.error("OnlinePresence", error));
-    // Safari vecākās versijās requestIdleCallback nav, tad gaida IDLE_TIMEOUT_MS.
-    const onIdle = (window as Partial<Window>).requestIdleCallback;
-    const idle = onIdle ? window.requestIdleCallback(load, { timeout: IDLE_TIMEOUT_MS }) : null;
-    const timer = onIdle ? null : window.setTimeout(load, IDLE_TIMEOUT_MS);
+    });
     return () => {
       live = false;
-      if (idle !== null) window.cancelIdleCallback(idle);
-      if (timer !== null) window.clearTimeout(timer);
+      cancel();
     };
   }, [meId]);
 

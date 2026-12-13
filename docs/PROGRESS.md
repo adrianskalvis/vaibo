@@ -551,6 +551,35 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 31. nodaļa, attēli 174 līdz 176, skripts `scripts/docs/perf-screens.ts`.
 - Adrianam nekas jauns nav jādara. Nākamais: punkts 34 vēlreiz (telefona Lighthouse čatam un balvām).
 
+#### Nakts 4, cikls 2 (15:44 līdz 16:55): punkts 34, ātrums telefonā (daļēji)
+- Cēlonis balvām: `loading.tsx` parādīja Vaibiņu, un virsraksts nāca straumes beigās. Izdzēsts, Lighthouse 390 px 83 uz 89.
+- Cēlonis čatam: servera HTML rādīja vecākās ziņas, un saraksts nolēca uz leju tikai pēc JS. Tāpēc lielākais elements gaidīja visus skriptus. Tagad saraksts ir `flex-col-reverse` un atveras apakšā bez JS (attēls 177).
+- Čata dati 2 kārtās (bija 4): ziņu vaicājums iegulst `giphy_gifs` un `attachments`. Supabase kārtas visai čata lapai 4. TTFB `npm run perf` 718 uz 525 ms (bez `Suspense`).
+- Čats vairs nav aiz `Suspense`. Pēdējo 6 ziņu attēliem `preload` galvā ar `no-referrer`.
+- `lib/after-load.ts`: Supabase klients, klātbūtne, koda iekrāsošana un kustīgais GIF (948 KB demo čatā) ielādējas pēc `load`. Līdz tam GIF rāda nekustīgu kadru.
+- `PERF_LCP_TRACE=1 npm run perf` izdrukā LCP kandidātus telefona skatā.
+
+| Lapa | Lighthouse 390 px bija | tagad | 1440 px bija | tagad |
+|---|---|---|---|---|
+| `/` | 95 | 92 | 100 | 100 |
+| `/atklat` | 90 | 96 | 99 | 99 |
+| `/g/vaibo/forums` | 86 | 85 | 97 | 97 |
+| `/g/vtdt-web/cats` | 79 | 81 | 98 | 98 |
+| `/g/vtdt-web/pasakumi` | 86 | 86 | 99 | 99 |
+| `/balvas` | 83 | 89 | 99 | 100 |
+| `/vaibo-plus` | 87 | 87 | 99 | 99 |
+| `/compilo` | 90 | 90 | 100 | 100 |
+
+- Neizdevās: čats telefonā 81, mērķis 85. Lighthouse lēnā 4G simulācija pieskaita attēlam visus skriptus, kas sākuši lādēties pirms tā (360 līdz 460 KB). Pārbaudīts un atmests: attēli caur tās pašas adreses pārsūtīšanu (`/faili/`) rezultātu nemainīja, eksperiments atcelts. Reālā mērījumā ar 4 reizes lēnāku CPU attēls parādās pēc 1,18 s. Nākamais solis: mazāk JS čata lapā (kanālu skati un `Composer` daļas ar `dynamic`), tad mērīt vēlreiz.
+- Lēmums: čata TTFB ar `Suspense` bija 377 ms, bez tā 525 ms. Atstāts bez `Suspense`, jo saturs ir redzams agrāk un nav ielādes ekrāna.
+- Lēmums: `/` 95 uz 92 un forums 86 uz 85 ir Lighthouse svārstību robežās (līdz 8 punktiem), šo lapu kods nav mainīts.
+- Neizdevās pirmajā reizē: vecais `next start` palika portā 3100, un viens mērījums bija ar veco būvi. Tagad serveri aptur pēc porta.
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs, 2 zemi, visi izlaboti (`preload` ar `no-referrer`, LCP izdrukā nav elementa teksta, `PERF_LCP_TRACE` izraksta sesiju). Jaunu saskarnes tekstu nav, `tekstu-redaktors` nav vajadzīgs.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 163 no 163, pilns `npm run test:e2e` 75 no 75 (13,1 min). Datubāze nav mainīta.
+- Dokumentācija: `IZMAINAS.md` 32. nodaļa, attēli 177 līdz 180, skripts `scripts/docs/perf-phone-screens.ts`.
+- `dizaina-qa` 0 obligātu no šīm izmaiņām. Atrasta vecāka kļūda: balvu kartītē poga "Paņemt balvu" ir tajā pašā krāsā kā kartīte un izskatās pēc teksta (`RedeemButton.tsx`). Labot nākamajā K ciklā ar variantu `onRaised`. Vietturis telefonā nogriezts, to noteica Adrians, nemainīts.
+- Adrianam nekas jauns nav jādara. Nākamais: cikls 3 ir K (sākt ar balvu pogu, 9 datubāzes kļūdu teksti). Punkts 34 paliek atvērts čatam telefonā.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

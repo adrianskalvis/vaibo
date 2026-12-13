@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { createBrowserClient } from "@supabase/ssr";
+import { afterLoad } from "@/lib/after-load";
 
 export type BrowserClient = ReturnType<typeof createBrowserClient>;
 
@@ -19,18 +20,23 @@ export function loadBrowserClient(): Promise<BrowserClient> {
   return pending;
 }
 
-// Klients komponentei: null, kamēr bibliotēka ielādējas.
+// Klients komponentei: null, kamēr lapa ielādējas un bibliotēka ielādējas.
+// Realtime un klātbūtne nav pirmā attēlojuma daļa, tāpēc ielāde sākas pēc `load` (lib/after-load.ts).
+// Ziņas, kas atnāk pa to laiku, čats paņem ar catchUp no `loadedAt`.
 export function useBrowserClient(): BrowserClient | null {
   const [client, setClient] = useState<BrowserClient | null>(null);
   useEffect(() => {
     let live = true;
-    loadBrowserClient()
-      .then((sb) => {
-        if (live) setClient(sb);
-      })
-      .catch((error: unknown) => console.error("loadBrowserClient", error));
+    const cancel = afterLoad(() => {
+      loadBrowserClient()
+        .then((sb) => {
+          if (live) setClient(sb);
+        })
+        .catch((error: unknown) => console.error("loadBrowserClient", error));
+    });
     return () => {
       live = false;
+      cancel();
     };
   }, []);
   return client;

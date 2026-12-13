@@ -35,3 +35,6 @@ export interface ChatEmojiReaction {
 }
 
 export const MESSAGE_COLUMNS = "id, channel_id, author_id, body, sticker_id, gif_id, attachment_id, reply_to, forwarded_from, created_at, edited_at, deleted_at";
+
+// Tik pēdējo ziņu attēli lādējas uzreiz un ar augstu prioritāti: čats atveras apakšā, un tās ir pirmajā ekrānā (punkts 34).
+export const EAGER_TAIL = 6;

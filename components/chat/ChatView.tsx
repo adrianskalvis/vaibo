@@ -19,7 +19,7 @@ import { deleteMessage, toggleReaction } from "@/lib/actions/chat";
 import { editMessage, forwardMessages, setPinned, toggleSaved } from "@/lib/actions/messages";
 import { copyText, messageLink, toggleSelection } from "@/lib/messages/menu";
 import { plural } from "@/lib/format";
-import { MESSAGE_COLUMNS, type ChatAuthor, type ChatEmojiReaction, type ChatMessage, type ChatReaction } from "@/lib/data/chat-types";
+import { EAGER_TAIL, MESSAGE_COLUMNS, type ChatAuthor, type ChatEmojiReaction, type ChatMessage, type ChatReaction } from "@/lib/data/chat-types";
 import type { Gif } from "@/lib/gif";
 import type { Sticker } from "@/lib/types";
 
@@ -47,8 +47,6 @@ interface ChatViewProps {
   canWrite: boolean;
 }
 
-// Tik pēdējo ziņu attēli lādējas uzreiz: čats atveras apakšā, un tās ir pirmajā ekrānā (punkts 34).
-const EAGER_TAIL = 6;
 // Cik ziņu ielasa pēc abonēšanas, ja tās atnāca, kamēr lapa ielādējās.
 const CATCH_UP_LIMIT = 50;
 const GROUP_GAP_MS = 5 * 60 * 1000;
@@ -116,7 +114,7 @@ export function ChatView(props: ChatViewProps) {
   const myStickers = useMemo(() => stickers.filter((s) => myStickerIds.includes(s.id)), [stickers, myStickerIds]);
 
   const scrollToEnd = useCallback(() => {
-    requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
+    requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0 }));
   }, []);
 
   useEffect(scrollToEnd, [scrollToEnd]);
@@ -170,7 +168,7 @@ export function ChatView(props: ChatViewProps) {
       void ensureAttachment(msg.attachment_id);
       void ensureOriginal(msg.forwarded_from);
       const list = listRef.current;
-      if (list && list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX) scrollToEnd();
+      if (list && Math.abs(list.scrollTop) < NEAR_BOTTOM_PX) scrollToEnd();
     };
     // Ziņas, kas atnāca starp servera renderēšanu un abonēšanu: tās Realtime vairs neatsūtīs.
     const catchUp = async () => {
@@ -390,9 +388,13 @@ export function ChatView(props: ChatViewProps) {
             <span className="min-w-0 flex-1 truncate text-muted">{textOf(pinnedViews[0].message) ?? ""}</span>
           </button>
         )}
-        <div ref={listRef} className="flex-1 overflow-y-auto px-2 py-4 thin-scroll md:px-4">
+        {/* flex-col-reverse: saraksts atveras apakšā jau no servera HTML, bez JS ritināšanas (punkts 34).
+            Agrāk telefonā pirms JS redzēja vecākās ziņas, un jaunākais attēls parādījās tikai pēc hidratācijas.
+            Šādā konteinerā scrollTop apakšā ir 0, augšup negatīvs. */}
+        <div ref={listRef} className="flex flex-1 flex-col-reverse overflow-y-auto px-2 py-4 thin-scroll md:px-4">
+          <div className={messages.length === 0 ? "flex flex-1 flex-col" : undefined}>
           {messages.length === 0 ? (
-            <div className="grid h-full place-items-center p-6 text-center">
+            <div className="grid flex-1 place-items-center p-6 text-center">
               <div>
                 <p className="font-display text-xl font-bold">Te vēl klusums.</p>
                 <p className="mt-1 text-muted">{canWrite ? "Uzraksti pirmais." : "Ienāc grupā, lai rakstītu."}</p>
@@ -448,6 +450,7 @@ export function ChatView(props: ChatViewProps) {
               })}
             </ol>
           )}
+          </div>
         </div>
         {(reactError || notice) && (
           <p className={notice ? "px-4 pb-1 text-sm font-medium" : "px-4 pb-1 text-sm text-[var(--kirsis-ink)]"} role={notice ? "status" : "alert"}>
