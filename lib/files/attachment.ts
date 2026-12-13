@@ -1,6 +1,7 @@
 // Faila dati, ko rāda ziņā, tēmā un atbildē. Kopīgi serverim un pārlūkam.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ATTACHMENT_BUCKET } from "@/lib/files/inspect";
+import { SIGNED_TTL_S } from "@/lib/files/signed-url";
 
 export interface Attachment {
   id: string;
@@ -14,9 +15,6 @@ export interface Attachment {
 }
 
 export const ATTACHMENT_COLUMNS = "id, path, file_name, mime_type, size_bytes, width, height";
-
-// Parakstīta saite derīga 6 stundas: čats var būt atvērts visu vakaru.
-const SIGNED_TTL_S = 6 * 60 * 60;
 
 // Saites izsniedz tas pats klients, kas lasīja rindas, tāpēc Storage politika pārbauda tiesības vēlreiz.
 // Saite ir skatīšanai (failu skatītājs, punkts 27). Lejupielādes saiti būvē `downloadUrl` (lib/files/preview.ts).

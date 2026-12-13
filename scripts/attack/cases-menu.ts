@@ -2,7 +2,7 @@
 // Lietotājs m izveido privātu grupu (m ir administrators), uzbrucējs tajā ir parasts biedrs. m ziņa ir piesprausta un saglabāta.
 // m raksta arī uzbrucēja grupā, lai pārbaudītu, ka grupas administrators svešu tekstu nepārraksta.
 // Tīrīšana nav vajadzīga: grupas slug sākas ar PREFIX, m ir created.userIds, saved_items iet līdzi profiliem.
-import { readBlocked, writeBlocked, type Attempt } from "./check";
+import { callBlocked, errorText, readBlocked, writeBlocked, type Attempt, type Outcome } from "./check";
 import { createUser, one, PREFIX, type Created, type Fixture } from "./fixtures";
 
 const SAVED = "saved_items";
@@ -12,6 +12,34 @@ const PINS_STATE = "select message_id from channel_pins where channel_id = $1 or
 const FORWARDS_STATE = "select id, channel_id from messages where forwarded_from = $1 order by 1";
 const MESSAGE_STATE = "select body, deleted_at from messages where id = $1";
 const POST_STATE = "select body, edited_at from posts where id = $1";
+// v27: minūtes limits. Žurnāls skaita arī izdzēstās rindas, tāpēc cikls ievieto un dzēš to neapiet.
+const RATE_LIMIT_TEXT = "Pārāk ātri";
+const SAVE_LOOP = 31;
+const PIN_LOOP = 61;
+
+type ApiResult = PromiseLike<{ error: { code?: string; message: string } | null }>;
+
+// Ievieto un uzreiz dzēš. Atteikums der tikai ar ātruma limita tekstu, tikai pēdējā ievietošanā un bez atlikušas rindas.
+async function insertDeleteLoop(
+  f: Fixture,
+  times: number,
+  insert: () => ApiResult,
+  remove: () => ApiResult,
+  leftSql: string,
+  leftParams: readonly unknown[],
+): Promise<Outcome> {
+  for (let n = 1; n <= times; n += 1) {
+    const { error } = await insert();
+    if (error) {
+      const left = await f.db.query<{ n: number }>(leftSql, [...leftParams]);
+      const limited = n === times && error.message.includes(RATE_LIMIT_TEXT) && left.rows[0]?.n === 0;
+      return { refused: limited, got: `insert ${n}: ${errorText(error)}` };
+    }
+    const removed = await remove();
+    if (removed.error) return { refused: false, got: `delete ${n}: ${errorText(removed.error)}` };
+  }
+  return { refused: false, got: `${times} inserts accepted` };
+}
 
 type MenuFixture = { clubId: string; chatId: string; messageId: string; postId: string; foreignInOwnId: string; foreignPostInOwnId: string };
 
@@ -140,5 +168,41 @@ export async function menuAttempts(f: Fixture, created: Created): Promise<Attemp
     },
     { group: g, name: "anon read channel_pins", expected: "0 rows or error", run: () => readBlocked(f.anon.from(PINS).select("*")) },
     { group: g, name: "anon read saved_items", expected: "0 rows or error", run: () => readBlocked(f.anon.from(SAVED).select("*")) },
+    { group: g, name: "attacker read menu_action_log", expected: "0 rows or error", run: () => readBlocked(f.attacker.from("menu_action_log").select("*")) },
+    {
+      group: g,
+      name: "attacker rpc vaibo_menu_rate_check",
+      expected: "error",
+      run: () => callBlocked(() => f.attacker.rpc("vaibo_menu_rate_check", { p_user: f.victimId, p_kind: "save", p_limit: 0 })),
+    },
+    // Pēdējie divi: cikli iedarbina uzbrucēja saglabāšanas un piespraušanas limitu uz minūti.
+    {
+      group: g,
+      name: `save/unsave loop ${SAVE_LOOP} times`,
+      expected: `rate limit at save ${SAVE_LOOP}`,
+      run: () =>
+        insertDeleteLoop(
+          f,
+          SAVE_LOOP,
+          () => f.attacker.from(SAVED).insert({ user_id: f.attackerId, message_id: f.ownClub.messageId }),
+          () => f.attacker.from(SAVED).delete().eq("user_id", f.attackerId).eq("message_id", f.ownClub.messageId),
+          "select count(*)::int n from saved_items where user_id = $1 and message_id = $2",
+          [f.attackerId, f.ownClub.messageId],
+        ),
+    },
+    {
+      group: g,
+      name: `club admin attacker pin/unpin loop ${PIN_LOOP} times`,
+      expected: `rate limit at pin ${PIN_LOOP}`,
+      run: () =>
+        insertDeleteLoop(
+          f,
+          PIN_LOOP,
+          () => f.attacker.from(PINS).insert({ message_id: f.ownClub.messageId, channel_id: f.ownClub.chatId }),
+          () => f.attacker.from(PINS).delete().eq("message_id", f.ownClub.messageId),
+          "select count(*)::int n from channel_pins where message_id = $1",
+          [f.ownClub.messageId],
+        ),
+    },
   ];
 }

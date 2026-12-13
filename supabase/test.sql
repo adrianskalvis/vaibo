@@ -3264,7 +3264,7 @@ select string_agg(label || '=' || state, ' | ' order by label) as states from r1
 select (select array_agg(state order by label) from r176)
        = array['P0001 Labot var tikai savu ziņu', 'ok', '0', 'ok'] as states_ok,
        (select deleted_at is not null and body is null and edited_at is not null from messages where id = pg_temp.v25('m1')) as deleted_by_admin_ok,
-       (select body from moderation_archive where target_id = pg_temp.v25('m1')) = 'Labots teksts' as author_edit_archived_ok;
+       exists (select 1 from moderation_archive where target_id = pg_temp.v25('m1') and body = 'Labots teksts') as author_edit_archived_ok;
 rollback;
 
 \echo '177. v25 rpc_edit_forum_item: autors labo savu tēmu un atbildi (edited_at); svešu tēmu un atbildi P0001, arī grupas administrators; tukšs teksts un nepareizs veids P0001; viesis 42501'
@@ -3314,4 +3314,77 @@ from v26, (values ('video/mp4', 'mp4'), ('video/webm', 'webm'), ('audio/mpeg', '
 select string_agg(mime || '=' || state, ' | ' order by mime) as states from r178;
 select (select array_agg(state order by mime) from r178)
        = array['ok', 'ok', 'ok', '23514', '23514', 'ok', 'ok'] as states_ok;
+rollback;
+
+-- v27: saglabāšanas un piespraušanas minūtes limits. Cikls ievieto un dzēš, žurnāls skaita arī izdzēstās.
+-- Palīgs: n reizes ievieto un uzreiz izdzēš, atgriež pirmo kļūdu kā 'k: kods teksts' vai 'ok'.
+create or replace function pg_temp.v27_loop(p_n integer, p_insert text, p_delete text) returns text
+language plpgsql as $$
+declare
+  v_state text;
+begin
+  for k in 1..p_n loop
+    v_state := pg_temp.try_msg(p_insert);
+    if v_state <> 'ok' then
+      return k || ': ' || v_state;
+    end if;
+    execute p_delete;
+  end loop;
+  return 'ok';
+end $$;
+
+\echo '179. v27 saved_items minūtes limits: 30 saglabāšanas ar dzēšanu pēc kārtas der, 31. P0001; cits lietotājs saglabā; žurnāls pārlūkam 42501'
+begin;
+select pg_temp.v25_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213030100_v25_message_menu_rls.sql
+\ir migrations/20261213050100_v27_menu_rate_limit_rls.sql
+create temp table r179 (label text, state text);
+grant insert, select on r179 to anon, authenticated;
+select pg_temp.v25_as('mem');
+set local role authenticated;
+insert into r179 values
+  ('a_30_saves', pg_temp.v27_loop(30,
+     format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('mem'), pg_temp.v25('m3')),
+     format('delete from saved_items where user_id = %L', pg_temp.v25('mem')))),
+  ('b_save_31', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('mem'), pg_temp.v25('m3')))),
+  ('c_log_read', pg_temp.try_sql('select * from menu_action_log'));
+reset role;
+select pg_temp.v25_as('out');
+set local role authenticated;
+insert into r179 values
+  ('d_other_user', pg_temp.try_msg(format('insert into saved_items (user_id, message_id) values (%L, %L)', pg_temp.v25('out'), pg_temp.v25('m3'))));
+reset role;
+select string_agg(label || '=' || state, ' | ' order by label) as states from r179;
+select (select array_agg(state order by label) from r179)
+       = array['ok', 'P0001 Pārāk ātri. Pagaidi minūti.', '42501', 'ok'] as states_ok,
+       not exists (select 1 from saved_items where user_id = pg_temp.v25('mem')) as limited_row_absent_ok,
+       (select count(*) from menu_action_log where user_id = pg_temp.v25('mem') and kind = 'save') = 30 as log_counts_deleted_ok;
+rollback;
+
+\echo '180. v27 channel_pins minūtes limits: 60 piespraušanas ar atspraušanu pēc kārtas der, 61. P0001; serviss bez JWT piesprauž; žurnāls pārlūkam 42501'
+begin;
+select pg_temp.v25_fixture();
+select pg_temp.v25_supabase();
+\ir migrations/20261213030100_v25_message_menu_rls.sql
+\ir migrations/20261213050100_v27_menu_rate_limit_rls.sql
+create temp table r180 (label text, state text);
+grant insert, select on r180 to anon, authenticated;
+select pg_temp.v25_as('adm');
+set local role authenticated;
+insert into r180 values
+  ('a_60_pins', pg_temp.v27_loop(60,
+     format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m2'), pg_temp.v25('p1')),
+     format('delete from channel_pins where message_id = %L', pg_temp.v25('m2')))),
+  ('b_pin_61', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m2'), pg_temp.v25('p1')))),
+  ('c_log_read', pg_temp.try_sql('select * from menu_action_log'));
+reset role;
+select pg_temp.v25_as('nobody');
+insert into r180 values
+  ('d_service_pin', pg_temp.try_msg(format('insert into channel_pins (message_id, channel_id) values (%L, %L)', pg_temp.v25('m2'), pg_temp.v25('p1'))));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r180;
+select (select array_agg(state order by label) from r180)
+       = array['ok', 'P0001 Pārāk ātri. Pagaidi minūti.', '42501', 'ok'] as states_ok,
+       (select pinned_by is null from channel_pins where message_id = pg_temp.v25('m2')) as service_pin_no_owner_ok,
+       (select count(*) from menu_action_log where user_id = pg_temp.v25('adm') and kind = 'pin') = 60 as log_counts_unpinned_ok;
 rollback;

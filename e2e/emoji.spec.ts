@@ -71,7 +71,8 @@ test("emoji čatā un forumā: izvēlne, pabeigšana, reakcijas", async ({ page 
     // Pēdējā lietotā emoji ir pirmā ātrajās reakcijās.
     await row.hover();
     await row.getByRole("button", { name: "Reaģēt ar 🚀" }).click();
-    await expect(row.getByRole("button", { name: "🚀: 1" })).toBeVisible();
+    // aria-busy="false": serveris ierakstu ir apstiprinājis, pārlāde to vairs nepārtrauc.
+    await expect(row.getByRole("button", { name: "🚀: 1" })).toHaveAttribute("aria-busy", "false");
   });
 
   await test.step("reakcija paliek pēc pārlādes", async () => {
@@ -100,6 +101,7 @@ test("emoji čatā un forumā: izvēlne, pabeigšana, reakcijas", async ({ page 
     await dialog.getByLabel("Meklēt emoji").fill("svētki");
     await dialog.getByRole("button", { name: "svētki", exact: true }).click();
     await expect(postReactions().getByRole("button", { name: /^🎉: \d+$/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(postReactions().getByRole("button", { name: /^🎉: \d+$/ })).toHaveAttribute("aria-busy", "false");
     await page.reload();
     await expect(postReactions().getByRole("button", { name: /^🎉: \d+$/ })).toHaveAttribute("aria-pressed", "true");
   });

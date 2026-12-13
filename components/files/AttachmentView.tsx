@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   DownloadSimple,
   FileArchive,
@@ -12,6 +12,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { FileViewer } from "@/components/files/FileViewer";
+import { useFreshUrl } from "@/components/files/useFreshUrl";
 import type { Attachment } from "@/lib/files/attachment";
 import { extensionOf, formatBytes, imageBox, isImageMime } from "@/lib/files/inspect";
 import { downloadUrl, previewKind } from "@/lib/files/preview";
@@ -39,21 +40,45 @@ export function AttachmentView({
   viewable?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const canView = viewable && Boolean(a.url) && previewKind(a.mime_type, a.file_name) !== "none";
-  const viewer = canView && <FileViewer attachment={a} open={open} onClose={() => setOpen(false)} />;
+  const live = useFreshUrl(a);
+  const retried = useRef(false);
+  const url = live.url;
+  const canView = viewable && Boolean(url) && previewKind(a.mime_type, a.file_name) !== "none";
+  // Skatītājs atveras ar svaigu saiti: 15 minūšu paraksts varēja beigties, kamēr čats bija atvērts.
+  const [gone, setGone] = useState(false);
+  const openViewer = () =>
+    void live.fresh().then((next) => {
+      setGone(!next);
+      if (next) setOpen(true);
+    });
+  // Piekļuve atņemta (izņemts no grupas) vai fails izdzēsts: Storage jaunu saiti vairs nedod.
+  const goneNote = gone && (
+    <p role="status" className="mt-1 text-sm text-muted">
+      Šis fails vairs nav pieejams.
+    </p>
+  );
+  const viewer = canView && (
+    <FileViewer attachment={{ ...a, url }} guardClick={live.guardClick} open={open} onClose={() => setOpen(false)} />
+  );
 
   if (isImageMime(a.mime_type)) {
     const box = imageBox(a.width ?? 0, a.height ?? 0, compact ? 160 : 360, compact ? 120 : 320);
-    if (!a.url) return <p className="text-sm text-muted">Attēls neielādējās. Pārlādē lapu.</p>;
+    if (!url) return <p className="text-sm text-muted">Attēls neielādējās. Pārlādē lapu.</p>;
     const img = (
       // eslint-disable-next-line @next/next/no-img-element -- parakstīta Supabase saite, Next attēlu optimizācija to nevar kešot
       <img
-        src={a.url}
+        src={url}
         alt={a.file_name}
         width={box.width}
         height={box.height}
         loading="lazy"
         referrerPolicy="no-referrer"
+        // Attēls lejā čatā sāk lādēties tikai pēc ritināšanas, kad saite jau var būt novecojusi. Pārparaksta vienreiz.
+        onError={() => {
+          if (retried.current) return;
+          retried.current = true;
+          void live.refresh();
+        }}
         className="block rounded-[8px] bg-raised object-cover"
         // Šaurā kolonnā attēls sarūk proporcionāli, nevis tiek apgriezts.
         style={{ width: box.width, maxWidth: "100%", height: "auto", aspectRatio: `${box.width} / ${box.height}` }}
@@ -64,12 +89,13 @@ export function AttachmentView({
       <>
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={openViewer}
           className={cx("block max-w-full cursor-zoom-in rounded-[8px]", !compact && "mt-1")}
           aria-label={`Atvērt attēlu ${a.file_name}`}
         >
           {img}
         </button>
+        {goneNote}
         {viewer}
       </>
     );
@@ -89,32 +115,36 @@ export function AttachmentView({
     </>
   );
   return (
-    <div className={cx("mt-1 flex max-w-sm items-center gap-3 rounded-[12px] bg-raised p-2 pl-3", compact && "mt-0", !viewable && "pr-9")}>
-      {canView ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="-my-2 -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-[12px] py-2 pl-3 hover:bg-line"
-          aria-label={`Atvērt ${a.file_name}`}
-        >
-          {label}
-        </button>
-      ) : (
-        label
-      )}
-      {viewable && a.url && (
-        <a
-          href={downloadUrl(a.url, a.file_name)}
-          rel="noopener noreferrer"
-          referrerPolicy="no-referrer"
-          className="grid size-11 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text"
-          aria-label={`Lejupielādēt ${a.file_name}`}
-        >
-          <DownloadSimple size={22} weight="fill" />
-        </a>
-      )}
-      {viewer}
-    </div>
+    <>
+      <div className={cx("mt-1 flex max-w-sm items-center gap-3 rounded-[12px] bg-raised p-2 pl-3", compact && "mt-0", !viewable && "pr-9")}>
+        {canView ? (
+          <button
+            type="button"
+            onClick={openViewer}
+            className="-my-2 -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-[12px] py-2 pl-3 hover:bg-line"
+            aria-label={`Atvērt ${a.file_name}`}
+          >
+            {label}
+          </button>
+        ) : (
+          label
+        )}
+        {viewable && url && (
+          <a
+            href={downloadUrl(url, a.file_name)}
+            onClick={live.guardClick((next) => downloadUrl(next, a.file_name), false)}
+            rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
+            className="grid size-11 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text"
+            aria-label={`Lejupielādēt ${a.file_name}`}
+          >
+            <DownloadSimple size={22} weight="fill" />
+          </a>
+        )}
+        {viewer}
+      </div>
+      {goneNote}
+    </>
   );
 }
 

@@ -6,6 +6,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import type { Attachment } from "@/lib/files/attachment";
 import { formatBytes } from "@/lib/files/inspect";
 import { downloadUrl, previewKind, type PreviewKind } from "@/lib/files/preview";
+import type { useFreshUrl } from "./useFreshUrl";
 import { ImagePreview } from "./viewers/ImagePreview";
 import { Loading } from "./viewers/states";
 
@@ -18,8 +19,18 @@ const ACTION =
   "inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] bg-raised px-2 text-[13px] font-semibold hover:bg-line sm:flex-none sm:px-3 sm:text-sm";
 
 // Failu skatītājs virs lapas (BACKLOG punkts 27): attēls, PDF, Markdown, kods, video, audio.
-// Saite ir parakstīta un derīga 6 h, tāpēc privātās grupas fails netiek pie neviena, kam tā netika izsniegta.
-export function FileViewer({ attachment: a, open, onClose }: { attachment: Attachment; open: boolean; onClose: () => void }) {
+// Saite ir parakstīta un derīga 15 minūtes. Novecojušu saiti pogas pārparaksta (`guardClick` no useFreshUrl).
+export function FileViewer({
+  attachment: a,
+  guardClick,
+  open,
+  onClose,
+}: {
+  attachment: Attachment;
+  guardClick: ReturnType<typeof useFreshUrl>["guardClick"];
+  open: boolean;
+  onClose: () => void;
+}) {
   if (!a.url) return null;
   const kind = previewKind(a.mime_type, a.file_name);
 
@@ -27,11 +38,24 @@ export function FileViewer({ attachment: a, open, onClose }: { attachment: Attac
     <Sheet open={open} onClose={onClose} title={a.file_name} size="xl">
       <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="file-viewer">
         <span className="w-full text-sm text-muted sm:mr-auto sm:w-auto">{formatBytes(a.size_bytes)}</span>
-        <a href={a.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className={ACTION}>
+        <a
+          href={a.url}
+          onClick={guardClick((next) => next, true)}
+          target="_blank"
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+          className={ACTION}
+        >
           <ArrowSquareOut size={18} weight="fill" aria-hidden />
           Atvērt jaunā cilnē
         </a>
-        <a href={downloadUrl(a.url, a.file_name)} rel="noopener noreferrer" referrerPolicy="no-referrer" className={ACTION}>
+        <a
+          href={downloadUrl(a.url, a.file_name)}
+          onClick={guardClick((next) => downloadUrl(next, a.file_name), false)}
+          rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
+          className={ACTION}
+        >
           <DownloadSimple size={18} weight="fill" aria-hidden />
           Lejupielādēt
         </a>

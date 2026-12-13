@@ -11,13 +11,15 @@ export interface ReactionCount {
   emoji: string;
   n: number;
   mine: boolean;
+  // Raksts vēl iet uz serveri. Poga ar aria-busy, lai pārlāde to nepārtrauc nemanot (e2e gaida aria-busy="false").
+  pending?: boolean;
 }
 
 // Telefonā vismaz 36 px pieskārienam, datorā 32 px kā uzlīmju reakcijām.
 const chipClass = "inline-flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-[8px] px-1.5 text-xs font-semibold md:min-h-8";
 
 // Viena emoji ar skaitu. Skaitlis palec, kad mainās (DIZAINS.md "Kustība").
-export function EmojiChip({ emoji, n, mine, onToggle }: ReactionCount & { onToggle?: () => void }) {
+export function EmojiChip({ emoji, n, mine, pending = false, onToggle }: ReactionCount & { onToggle?: () => void }) {
   const body = (
     <>
       <span className="text-xl leading-none" aria-hidden>
@@ -43,18 +45,23 @@ export function EmojiChip({ emoji, n, mine, onToggle }: ReactionCount & { onTogg
       className={cx(chipClass, mine ? "bg-raised text-text ring-2 ring-accent" : "bg-raised text-muted hover:text-text")}
       aria-label={`${emoji}: ${n}`}
       aria-pressed={mine}
+      aria-busy={pending}
     >
       {body}
     </motion.button>
   );
 }
 
+// Pagaidu ID ("tmp-") ir optimistiskai reakcijai, kamēr serveris vēl nav atbildējis.
+export const PENDING_ID_PREFIX = "tmp-";
+
 // Saskaita atsevišķas reakcijas pa emoji, pirmā pievienotā pirmā.
-export function countEmoji(rows: Array<{ emoji: string; user_id: string }>, meId?: string): ReactionCount[] {
+export function countEmoji(rows: Array<{ emoji: string; user_id: string; id?: string }>, meId?: string): ReactionCount[] {
   const map = new Map<string, ReactionCount>();
   for (const r of rows) {
-    const c = map.get(r.emoji) ?? { emoji: r.emoji, n: 0, mine: false };
-    map.set(r.emoji, { ...c, n: c.n + 1, mine: c.mine || r.user_id === meId });
+    const c = map.get(r.emoji) ?? { emoji: r.emoji, n: 0, mine: false, pending: false };
+    const pending = c.pending || Boolean(r.id?.startsWith(PENDING_ID_PREFIX));
+    map.set(r.emoji, { ...c, n: c.n + 1, mine: c.mine || r.user_id === meId, pending });
   }
   return [...map.values()];
 }
@@ -79,12 +86,18 @@ export function EmojiReactions({ kind, targetId, initial, canReact }: EmojiReact
   const [counts, setCounts] = useState(initial);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inFlight, setInFlight] = useState<readonly string[]>([]);
 
   const toggle = (emoji: string) => {
     const before = counts;
     setCounts(applyToggle(counts, emoji));
     setError(null);
+    setInFlight((prev) => [...prev, emoji]);
     void toggleEmojiReaction({ kind, targetId, emoji }).then((res) => {
+      setInFlight((prev) => {
+        const at = prev.indexOf(emoji);
+        return at < 0 ? prev : [...prev.slice(0, at), ...prev.slice(at + 1)];
+      });
       if (res.ok) return;
       setCounts(before);
       setError(res.error ?? "Reakcija neaizgāja. Pamēģini vēlreiz.");
@@ -97,7 +110,7 @@ export function EmojiReactions({ kind, targetId, initial, canReact }: EmojiReact
     <div className="mt-3">
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Reakcijas">
         {counts.map((c) => (
-          <EmojiChip key={c.emoji} {...c} onToggle={canReact ? () => toggle(c.emoji) : undefined} />
+          <EmojiChip key={c.emoji} {...c} pending={inFlight.includes(c.emoji)} onToggle={canReact ? () => toggle(c.emoji) : undefined} />
         ))}
         {canReact && (
           <button

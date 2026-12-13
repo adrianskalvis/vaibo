@@ -150,6 +150,33 @@ test("failu skatītājs: Markdown, Python, PNG, PDF un HTML kā kods", async ({ 
     await expect(dialog).toBeHidden();
   });
 
+  await test.step("saite derīga 15 minūtes, novecojusi saite tiek pārparakstīta", async () => {
+    const dialog = await sendAndOpen(page, { name: "saite.txt", mimeType: "text/plain", buffer: Buffer.from("teksts\n") }, "Atvērt saite.txt");
+    const link = dialog.getByRole("link", { name: "Atvērt jaunā cilnē" });
+    const first = (await link.getAttribute("href")) ?? "";
+    const exp = JSON.parse(Buffer.from(new URL(first).searchParams.get("token")!.split(".")[1], "base64url").toString()).exp as number;
+    expect(exp * 1000 - Date.now()).toBeLessThanOrEqual(16 * 60 * 1000);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    // Pārlūka pulkstenis 20 minūtes uz priekšu: atverot skatītāju, saite tiek parakstīta no jauna.
+    await page.evaluate(() => {
+      const w = window as unknown as { __realNow?: () => number };
+      w.__realNow = Date.now.bind(Date);
+      Date.now = () => w.__realNow!() + 20 * 60 * 1000;
+    });
+    const resign = page.waitForRequest((r) => r.url().includes("/storage/v1/object/sign/attachments/") && r.method() === "POST");
+    await page.locator("ol").first().getByRole("button", { name: "Atvērt saite.txt", exact: true }).last().click();
+    await resign;
+    await expect(dialog.getByTestId("file-viewer")).toBeVisible();
+    await expect(link).not.toHaveAttribute("href", first);
+    await expect(dialog.getByText("teksts")).toBeVisible();
+    await page.evaluate(() => {
+      Date.now = (window as unknown as { __realNow: () => number }).__realNow;
+    });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
   await test.step("HTML fails ir kods, netiek izpildīts", async () => {
     const dialog = await sendAndOpen(page, { name: "index.html", mimeType: "text/html", buffer: Buffer.from(HTML) }, "Atvērt index.html");
     await expect(dialog.getByText("Virsraksts no HTML").first()).toBeVisible();

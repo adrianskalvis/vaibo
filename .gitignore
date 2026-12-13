@@ -20,3 +20,6 @@ docs/screens/refs
 .pgdata
 
 docs/nakts-log/
+
+# R konsoles vēsture
+.Rhistory

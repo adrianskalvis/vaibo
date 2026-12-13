@@ -9,6 +9,7 @@ import type { ContentParts } from "@/components/chat/MessageContent";
 import { PinnedSheet } from "@/components/chat/PinnedSheet";
 import { SelectionBar } from "@/components/chat/SelectionBar";
 import { ForwardSheet } from "@/components/messages/ForwardSheet";
+import { PENDING_ID_PREFIX } from "@/components/emoji/EmojiReactions";
 import { ATTACHMENT_COLUMNS, signAttachments, type Attachment } from "@/lib/files/attachment";
 import { toggleEmojiReaction } from "@/lib/actions/reactions";
 import { DEFAULT_QUICK } from "@/lib/emoji";
@@ -213,7 +214,7 @@ export function ChatView(props: ChatViewProps) {
     if (!me) return;
     const key = { message_id: messageId, user_id: me.id, emoji };
     const had = emojiReactions.find((x) => sameEmoji(x, key));
-    const temp = { ...key, id: `tmp-${messageId}-${emoji}` };
+    const temp = { ...key, id: `${PENDING_ID_PREFIX}${messageId}-${emoji}` };
     setEmojiReactions((prev) => (had ? prev.filter((x) => !sameEmoji(x, key)) : [...prev, temp]));
     setReactError(null);
     if (!had) rememberEmoji(emoji);

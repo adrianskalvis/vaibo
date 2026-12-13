@@ -68,7 +68,8 @@ export function MessageMenu({ items, onOpenChange, onSheetOpen, buttonClassName,
       top: below ? b.bottom + GAP : Math.max(GAP, b.top - GAP - h),
       left: Math.max(GAP, Math.min(b.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - GAP)),
     });
-    listRef.current.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    // Bez ritināšanas: pozīcija vēl nav uzlikta, un fokuss ritinātu čatu, kas izvēlni uzreiz aizvērtu.
+    listRef.current.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
