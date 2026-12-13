@@ -653,6 +653,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 37. nodaļa, attēli 196 līdz 201 (`npx tsx scripts/docs/compilo-c-screens.ts`).
 - Adrianam nekas jauns nav jādara. Nākamais: punkts 32 (Compilo SQL ar PGlite). Punkts 21 gaida `npx vercel login` un Discord atslēgas.
 
+#### Nakts 4, cikls 8 (19:43 līdz 19:58): punkts 32 Compilo SQL (daļēji)
+- Punkts 21 joprojām gaida: `npx vercel whoami` saka "Logged out", `DISCORD_BOT_TOKEN` nav. Tāpēc ņemts punkts 32.
+- SQL valoda Compilo: PGlite 0.6.3 (PostgreSQL 17 WASM, Apache-2.0), 15 faili, 16 MB `public/compilo-vendor/pglite/`. Darbinieks `lib/compilo/runner-sql.ts` tajā pašā smilškastē, CSP nav mainīts.
+- Lēmums: smilškastei nav krātuves, tāpēc datubāze ir atmiņā. Pēc izdevušās palaišanas `dumpDataDir("gzip")` (ap 4,4 MB) iet uz lapu, lapa glabā IndexedDB ar lietotāja id (`lib/compilo/sql-store.ts`). Kļūdaina palaišana neko nesaglabā.
+- Rezultātu tabula (līdz 500 rindām, 100 kolonnām, 1000 zīmēm šūnā), PostgreSQL kļūda ar "Sīkāk", sadaļa "Tabulas" ar PK un FK, funkcijas, "Atiestatīt datubāzi". PGlite `affectedRows` vairākiem vaicājumiem summējas, tāpēc skarto rindu skaitu nerāda.
+- Migrācija v36: `compilo_snippets.language` atļauj `sql`. Uzlikta mākonī ar `db:apply`, DB tests 230.
+- `drosibas-audits` 0 kritisku, 0 augstu, 1 vidējs izlabots: JS vai Python kods varēja sūtīt viltotu `sql` ziņu un pārrakstīt SQL datubāzi. Tagad smilškaste pārsūta tikai no SQL darbinieka, lapa pieņem tikai SQL palaišanā un pārbauda formu. Izlaboti 2 zemi: svešs SQL no saites darbojas pagaidu datubāzē, tabulas ieskaita izvades limitā. Atstāti 2 zemi: datubāze paliek IndexedDB pēc izrakstīšanās, migrācijā `drop` un `add` bez `begin` (`db:apply` katru failu laiž transakcijā).
+- `dizaina-qa` 4 obligāti, izlaboti 3: shēma telefonā zem izvades, SQL cilne telefonā redzama (`min-w-12`), rinda "Tabulas" 44 px. Ieteikumi izlaboti: "Kļūda:" un "Sīkāk:", šūnām tikai apakšējā līnija. Atstāts: gaišā režīma attēli, latvisks paskaidrojums kļūdai 23503. `tekstu-redaktors` 2 teksti, arī "21 rinda".
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 173 no 173, `npm run db:test` 0 krītošu, e2e `compilo-sql`, `compilo`, `compilo-smilskaste`, `compilo-saglabat`, `flow` 13 no 13.
+- Dokumentācija: `IZMAINAS.md` 38. nodaļa, attēli 202 līdz 205 (`npx tsx scripts/docs/compilo-sql-screens.ts`).
+- Palika no punkta 32: Supabase Storage kopija, "Vēsture", eksports un imports, ER shēma, skolotāja skats, SQL uzdevumi. Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

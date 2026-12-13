@@ -10,7 +10,9 @@ import { ReportButton } from "@/components/ReportButton";
 import { CodeEditor } from "@/components/compilo/CodeEditor";
 import { LanguageList } from "@/components/compilo/LanguageList";
 import { OutputPanel } from "@/components/compilo/OutputPanel";
-import { useRunner } from "@/components/compilo/useRunner";
+import { useRunner, type SqlResult } from "@/components/compilo/useRunner";
+import { deleteSqlSnapshot, loadSqlSnapshot, saveSqlSnapshot } from "@/lib/compilo/sql-store";
+import type { SqlSchema } from "@/lib/compilo/runner-sql";
 import { findLanguage, LANGUAGES, previewDocument, type LanguageId } from "@/lib/compilo/languages";
 import { readHandoff } from "@/lib/compilo/handoff";
 import { saveSnippet, setSnippetShared } from "@/lib/actions/compilo";
@@ -19,7 +21,8 @@ import type { Snippet } from "@/lib/data/compilo";
 const DRAFT_KEY = "compilo:draft:";
 const PREVIEW_DELAY_MS = 500;
 
-type Props = { signedIn: boolean; initial: Snippet | null; initialLanguage: LanguageId | null };
+// owner: lietotāja id vai "viesis". Pēc tā IndexedDB glabā katra konta SQL datubāzi atsevišķi.
+type Props = { signedIn: boolean; owner: string; initial: Snippet | null; initialLanguage: LanguageId | null };
 
 function loadDraft(id: LanguageId): string {
   const lang = findLanguage(id)!;
@@ -30,7 +33,7 @@ function loadDraft(id: LanguageId): string {
   }
 }
 
-export function Compilo({ signedIn, initial, initialLanguage }: Props) {
+export function Compilo({ signedIn, owner, initial, initialLanguage }: Props) {
   const startLang = (initial ? (initial.language as LanguageId) : initialLanguage) ?? "python";
   const [lang, setLang] = useState<LanguageId>(startLang);
   const [code, setCode] = useState(initial?.code ?? findLanguage(startLang)!.example);
@@ -41,7 +44,17 @@ export function Compilo({ signedIn, initial, initialLanguage }: Props) {
   // Svešs kods (kopīgota saite vai čats) netiek palaists pats: HTML priekšskatījums tikai pēc "Palaist" vai labošanas.
   const [trusted, setTrusted] = useState(!initial || initial.isMine);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const runner = useRunner(frameRef);
+  const [schema, setSchema] = useState<SqlSchema | null>(null);
+  const foreignSql = useRef(false);
+  const onSql = useCallback(
+    ({ schema: next, snapshot }: SqlResult) => {
+      setSchema(next);
+      // Svešs SQL (kopīgota saite) darbojas pagaidu datubāzē un lietotāja datubāzi nemaina.
+      if (snapshot && !foreignSql.current) saveSqlSnapshot(owner, snapshot).catch(() => setStatus("Datubāzi neizdevās saglabāt šajā pārlūkā."));
+    },
+    [owner],
+  );
+  const runner = useRunner(frameRef, onSql);
   const language = findLanguage(lang)!;
 
   // Pirmajā ielādē: kods no čata pogas "Palaist" vai iepriekšējais melnraksts.
@@ -83,8 +96,51 @@ export function Compilo({ signedIn, initial, initialLanguage }: Props) {
       runner.setState("finished");
       return;
     }
+    if (lang === "sql") {
+      runSql(code);
+      return;
+    }
     runner.run(lang, code, stdin);
+    // runSql ir zemāk un mainās kopā ar runner un owner.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, lang, language.ready, runner, stdin]);
+
+  // SQL: smilškaste saņem saglabāto datubāzi katru reizi, jo pēc apturēšanas darbinieks sāk no jauna.
+  function runSql(sql: string) {
+    if (snippet && !snippet.isMine) {
+      if (!foreignSql.current) runner.resetSql();
+      foreignSql.current = true;
+      runner.run("sql", sql, "", null);
+      return;
+    }
+    if (foreignSql.current) runner.resetSql();
+    foreignSql.current = false;
+    loadSqlSnapshot(owner)
+      .catch(() => null)
+      .then((snapshot) => runner.run("sql", sql, "", snapshot));
+  }
+
+  // Atverot SQL, sānjosla uzreiz parāda saglabātās tabulas.
+  const schemaLoaded = useRef(false);
+  useEffect(() => {
+    if (lang !== "sql" || schemaLoaded.current) return;
+    schemaLoaded.current = true;
+    runSql("");
+    // Tikai pirmo reizi, kad atver SQL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  async function resetSql() {
+    if (!window.confirm("Izdzēst visas tabulas un datus šajā SQL datubāzē?")) return;
+    runner.resetSql();
+    runner.clear();
+    await deleteSqlSnapshot(owner).catch(() => undefined);
+    setSchema(null);
+    schemaLoaded.current = false;
+    runSql("");
+    schemaLoaded.current = true;
+    setStatus("Datubāze atiestatīta.");
+  }
 
   // HTML priekšskatījums atjaunojas pats, kad raksti.
   useEffect(() => {
@@ -204,6 +260,11 @@ export function Compilo({ signedIn, initial, initialLanguage }: Props) {
           <button type="button" onClick={resetExample} className="min-h-11 rounded-[12px] px-2 hover:bg-raised hover:text-text md:min-h-9">
             Atjaunot piemēru
           </button>
+          {lang === "sql" && (
+            <button type="button" onClick={resetSql} className="min-h-11 rounded-[12px] px-2 hover:bg-raised hover:text-text md:min-h-9">
+              Atiestatīt datubāzi
+            </button>
+          )}
           <span className="ml-auto hidden md:inline">Cmd vai Ctrl + Enter palaiž</span>
         </div>
       </section>
@@ -218,6 +279,7 @@ export function Compilo({ signedIn, initial, initialLanguage }: Props) {
         onClear={runner.clear}
         preview={preview}
         clearIcon={<Trash weight="fill" size={16} />}
+        schema={lang === "sql" ? schema : null}
       />
       {/* Smilškaste: tukša izcelsme, bez sīkdatnēm un bez piekļuves šai lapai. */}
       <iframe ref={frameRef} src="/compilo-runner" sandbox="allow-scripts" title="Compilo smilškaste" className="hidden" onLoad={runner.onFrameLoad} />

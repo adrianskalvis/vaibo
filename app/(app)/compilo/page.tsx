@@ -23,7 +23,7 @@ export default async function CompiloPage({ searchParams }: { searchParams: Prom
           Šo kodu nevar atvērt. Tas ir izdzēsts vai nav kopīgots.
         </p>
       )}
-      <Compilo key={snippet?.id ?? initialLanguage ?? "new"} signedIn={!!me} initial={snippet} initialLanguage={initialLanguage} />
+      <Compilo key={snippet?.id ?? initialLanguage ?? "new"} signedIn={!!me} owner={me?.id ?? "viesis"} initial={snippet} initialLanguage={initialLanguage} />
     </>
   );
 }

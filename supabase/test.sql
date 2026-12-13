@@ -5039,3 +5039,19 @@ select has_function_privilege('service_role', 'record_payment(uuid, text, intege
                where oid = 'record_payment(uuid, text, integer, text, text, timestamptz)'::regprocedure
                  and c like 'search_path=%pg_temp%') as search_path_pg_temp_ok;
 rollback;
+
+\echo '230. v36 compilo_snippets.language: sql der; ruby nē (23514); vecās valodas der'
+begin;
+create temp table r230 (label text, state text);
+insert into r230 values
+  ('a_sql', pg_temp.v30_rows(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'sql', 'Vaicājums', 'select 1'))),
+  ('b_ruby', pg_temp.v30_rows(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'ruby', 'Rubīns', 'puts 1'))),
+  ('c_cpp', pg_temp.v30_rows(format('insert into compilo_snippets (user_id, language, title, code) values (%L, %L, %L, %L)',
+    '00000000-0000-0000-0000-000000000002', 'cpp', 'C++', 'int main(){}')));
+select string_agg(label || '=' || state, ' | ' order by label) as states from r230;
+select (select state from r230 where label = 'a_sql') = '1'
+   and (select state from r230 where label = 'b_ruby') like '%23514%'
+   and (select state from r230 where label = 'c_cpp') = '1' as language_check_ok;
+rollback;

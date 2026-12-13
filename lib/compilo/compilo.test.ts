@@ -4,17 +4,19 @@ import { findLanguage, languageFromFence, previewDocument, PREVIEW_CSP, LANGUAGE
 import { parseHandoff } from "./handoff";
 import { runnerCsp, runnerHtml } from "./runner-html";
 import { CLANG_BASE } from "./runner-clang";
+import { parseSqlSchema, parseSqlTable } from "./runner-sql";
 
 test("koda bloka valoda kļūst par Compilo valodu", () => {
   assert.equal(languageFromFence("py"), "python");
   assert.equal(languageFromFence(" JS "), "javascript");
   assert.equal(languageFromFence("c++"), "cpp");
+  assert.equal(languageFromFence("postgresql"), "sql");
   assert.equal(languageFromFence("rust"), null);
   assert.equal(languageFromFence(null), null);
 });
 
-test("katrai valodai ir sākuma piemērs, visas 6 ir gatavas", () => {
-  assert.equal(LANGUAGES.length, 6);
+test("katrai valodai ir sākuma piemērs, visas 7 ir gatavas", () => {
+  assert.equal(LANGUAGES.length, 7);
   for (const l of LANGUAGES) assert.ok(l.example.length > 20, l.id);
   assert.ok(LANGUAGES.every((l) => l.ready));
   assert.equal(findLanguage("python")?.ready, true);
@@ -56,4 +58,19 @@ test("C un C++: CSP atļauj tikai vienas Clang versijas mapi, darbinieks ir abā
   const html = runnerHtml("https://vaibo.lv/compilo-vendor/");
   assert.ok(!html.includes("__CLANG__") && !html.includes("__SIZE__"));
   assert.ok(html.includes("c: \"") && html.includes("cpp: \""));
+});
+
+// __VENDOR__ smilškaste aizstāj ar /compilo-vendor/ adresi, palaižot darbinieku (runnerScript, spawn).
+test("SQL darbinieks ielādē PGlite tikai no /compilo-vendor/", () => {
+  const html = runnerHtml("https://vaibo.test/compilo-vendor/");
+  assert.ok(html.includes("__VENDOR__pglite/index.js"));
+  assert.ok(!html.includes("__SQL__"));
+});
+
+test("SQL: vecāks pieņem tikai pareizas formas tabulu un shēmu", () => {
+  assert.deepEqual(parseSqlTable({ columns: ["a"], rows: [["1"]], total: 1, ms: 2 }), { columns: ["a"], rows: [["1"]], total: 1, ms: 2 });
+  assert.equal(parseSqlTable({ columns: [{}], rows: [], total: 0, ms: 0 }), null);
+  assert.equal(parseSqlTable({ columns: ["a"], rows: [[{ $$typeof: 1 }]], total: 1, ms: 0 }), null);
+  assert.equal(parseSqlSchema({ tables: [{ name: "t", columns: [{ name: "id", type: "integer", pk: true, fk: null }] }], functions: [] })?.tables.length, 1);
+  assert.equal(parseSqlSchema({ tables: "x", functions: [] }), null);
 });

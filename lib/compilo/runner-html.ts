@@ -4,6 +4,7 @@
 // un vienas @yowasp/clang versijas mapi jsDelivr (C un C++ kompilators).
 import { RUN_TIMEOUT_MS } from "@/lib/compilo/languages";
 import { CLANG_BASE, CLANG_WORKER } from "@/lib/compilo/runner-clang";
+import { SQL_WORKER } from "@/lib/compilo/runner-sql";
 
 const JS_WORKER = String.raw`
 let input = [];
@@ -102,7 +103,7 @@ self.onmessage = async (e) => {
 const RUNNER_SCRIPT = String.raw`
 const TIMEOUT = __TIMEOUT__;
 const VENDOR_BASE = __VENDOR_BASE__;
-const SOURCES = { javascript: __JS__, python: __PY__, php: __PHP__, c: __CLANG__, cpp: __CLANG__ };
+const SOURCES = { javascript: __JS__, python: __PY__, php: __PHP__, c: __CLANG__, cpp: __CLANG__, sql: __SQL__ };
 // Klasiski darbinieki: modulis no blob: tukšā izcelsmē Chrome neielādējas. Pyodide un PHP nāk ar import().
 const MODULE = {};
 const pool = {};
@@ -139,6 +140,10 @@ function run(msg) {
     else if (data.type === "loading") send({ type: "loading", id: msg.id, what: data.what });
     else if (data.type === "progress") send({ type: "progress", id: msg.id, done: Number(data.done) || 0, total: Number(data.total) || 0 });
     else if (data.type === "out") send({ type: "out", id: msg.id, stream: data.stream, text: String(data.text) });
+    // SQL: rezultātu tabula un shēma ar datubāzes momentuzņēmumu (Blob), ko vecāks glabā IndexedDB.
+    // Tikai SQL darbinieks: JavaScript un Python kods arī var izsaukt postMessage.
+    else if (data.type === "table" && key === "sql") send({ type: "table", id: msg.id, table: data.table });
+    else if (data.type === "sql" && key === "sql") send({ type: "sql", id: msg.id, schema: data.schema, snapshot: data.snapshot instanceof Blob ? data.snapshot : null });
     else if (data.type === "done") {
       send({ type: "exit", id: msg.id, ok: !!data.ok });
       // JavaScript taimeri vēl var rakstīt, tāpēc darbinieks paliek līdz laika beigām vai nākamajai palaišanai.
@@ -151,13 +156,16 @@ function run(msg) {
     send({ type: "exit", id: msg.id, ok: false });
     finish("quiet");
   };
-  worker.postMessage({ lang, code: String(msg.code), stdin: String(msg.stdin || "") });
+  const snapshot = lang === "sql" && msg.snapshot instanceof Blob ? msg.snapshot : null;
+  worker.postMessage({ lang, code: String(msg.code), stdin: String(msg.stdin || ""), snapshot });
 }
 window.addEventListener("message", (e) => {
   if (e.source !== parent) return;
   const msg = e.data || {};
   if (msg.type === "run") run(msg);
   else if (msg.type === "ping") send({ type: "ready" });
+  // "Atiestatīt" SQL: datubāze atmiņā pazūd kopā ar darbinieku.
+  else if (msg.type === "reset-sql") { if (current && current.key === "sql") finish("quiet"); if (pool.sql) { pool.sql.terminate(); delete pool.sql; } }
   else if (msg.type === "stop" && current) finish(current.finished ? "quiet" : "stopped");
 });
 send({ type: "ready" });
@@ -169,6 +177,7 @@ export function runnerScript(vendorBase: string): string {
     .replace("__PY__", JSON.stringify(PY_WORKER))
     .replace("__PHP__", JSON.stringify(PHP_WORKER))
     .replaceAll("__CLANG__", () => JSON.stringify(CLANG_WORKER))
+    .replace("__SQL__", () => JSON.stringify(SQL_WORKER))
     .replace("__VENDOR_BASE__", JSON.stringify(vendorBase));
 }
 

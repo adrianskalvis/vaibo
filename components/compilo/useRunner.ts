@@ -3,8 +3,10 @@
 // Saziņa ar Compilo smilškasti (/compilo-runner iframe). Ziņas pieņem tikai no šī iframe loga.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { LanguageId } from "@/lib/compilo/languages";
+import { parseSqlSchema, parseSqlTable, SQL_MAX_SNAPSHOT_BYTES, type SqlSchema, type SqlTable } from "@/lib/compilo/runner-sql";
 
-export type OutputLine = { stream: "stdout" | "stderr" | "info"; text: string };
+export type OutputLine = { stream: "stdout" | "stderr" | "info"; text: string } | { stream: "table"; text: ""; table: SqlTable };
+export type SqlResult = { schema: SqlSchema; snapshot: Blob | null };
 export type RunState = "idle" | "loading" | "running" | "finished";
 export type LoadProgress = { done: number; total: number };
 
@@ -13,7 +15,9 @@ type RunnerMessage =
   | { type: "loading"; id: number; what: string }
   | { type: "progress"; id: number; done: number; total: number }
   | { type: "started"; id: number }
-  | { type: "out"; id: number; stream: "stdout" | "stderr"; text: string }
+  | { type: "out"; id: number; stream: "stdout" | "stderr" | "info"; text: string }
+  | { type: "table"; id: number; table: SqlTable }
+  | { type: "sql"; id: number; schema: SqlSchema; snapshot: Blob | null }
   | { type: "exit"; id: number; ok: boolean }
   | { type: "done" | "timeout" | "stopped"; id: number };
 
@@ -35,13 +39,18 @@ function mergeLines(prev: OutputLine[], lines: OutputLine[]): OutputLine[] {
   const next = [...prev];
   for (const line of lines) {
     const last = next[next.length - 1];
-    if (last && last.stream === line.stream) next[next.length - 1] = { stream: last.stream, text: last.text + line.text };
+    if (last && last.stream === line.stream && last.stream !== "table" && line.stream !== "table")
+      next[next.length - 1] = { stream: last.stream, text: last.text + line.text };
     else next.push(line);
   }
   return next;
 }
 
-export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
+export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>, onSql?: (result: SqlResult) => void) {
+  const onSqlRef = useRef(onSql);
+  useEffect(() => {
+    onSqlRef.current = onSql;
+  }, [onSql]);
   const [output, setOutput] = useState<OutputLine[]>([]);
   const [state, setState] = useState<RunState>("idle");
   // C un C++ kompilatora ielāde baitos (104 MB), citām valodām null.
@@ -50,6 +59,8 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
   const [failed, setFailed] = useState(false);
   const loadingText = useRef<string | null>(null);
   const runId = useRef(0);
+  // Tabulas un momentuzņēmumu pieņem tikai SQL palaišanai.
+  const runLang = useRef<LanguageId | null>(null);
   const size = useRef(0);
   // Smilškaste var vēl ielādēties (piemēram, pēc pogas "Palaist" čatā). Līdz tam palaišana gaida rindā.
   const ready = useRef(false);
@@ -89,7 +100,7 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
   const append = useCallback(
     (line: OutputLine) => {
       if (size.current > MAX_OUTPUT_CHARS) return;
-      size.current += line.text.length;
+      size.current += line.stream === "table" ? line.table.rows.reduce((n, r) => n + r.join("").length, 0) : line.text.length;
       const capped = size.current > MAX_OUTPUT_CHARS ? { stream: "info" as const, text: "Izvade pārsniedz 200 000 zīmju. Tālāk to nerādām.\n" } : line;
       batch.current.push(capped);
       if (!flushTimer.current) flushTimer.current = setTimeout(flush, FLUSH_MS);
@@ -128,7 +139,16 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
         setProgress(null);
         dropLoadingLine();
         setState("running");
-      } else if (msg.type === "out") append({ stream: msg.stream === "stderr" ? "stderr" : "stdout", text: String(msg.text) });
+      } else if (msg.type === "out")
+        append({ stream: msg.stream === "stderr" ? "stderr" : msg.stream === "info" ? "info" : "stdout", text: String(msg.text) });
+      else if (msg.type === "table" && runLang.current === "sql") {
+        const table = parseSqlTable(msg.table);
+        if (table) append({ stream: "table", text: "", table });
+      } else if (msg.type === "sql" && runLang.current === "sql") {
+        const schema = parseSqlSchema(msg.schema);
+        const snapshot = msg.snapshot instanceof Blob && msg.snapshot.size <= SQL_MAX_SNAPSHOT_BYTES ? msg.snapshot : null;
+        if (schema) onSqlRef.current?.({ schema, snapshot });
+      }
       else if (msg.type === "exit") {
         dropLoadingLine();
         setFailed(!msg.ok);
@@ -149,8 +169,9 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
   }, [frameRef, append, onFrameLoad, dropLoadingLine]);
 
   const run = useCallback(
-    (lang: LanguageId, code: string, stdin: string) => {
+    (lang: LanguageId, code: string, stdin: string, snapshot: Blob | null = null) => {
       runId.current += 1;
+      runLang.current = lang;
       size.current = 0;
       batch.current = [];
       setOutput([]);
@@ -158,7 +179,7 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
       setFailed(false);
       loadingText.current = null;
       setState("loading");
-      post({ type: "run", id: runId.current, lang, code, stdin });
+      post({ type: "run", id: runId.current, lang, code, stdin, snapshot });
     },
     [post],
   );
@@ -178,5 +199,7 @@ export function useRunner(frameRef: RefObject<HTMLIFrameElement | null>) {
     setOutput([]);
   }, []);
 
-  return { output, state, progress, failed, run, stop, clear, append, setState, onFrameLoad };
+  const resetSql = useCallback(() => post({ type: "reset-sql" }), [post]);
+
+  return { output, state, progress, failed, run, stop, clear, append, setState, onFrameLoad, resetSql };
 }

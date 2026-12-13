@@ -11,6 +11,7 @@ const BADGE: Record<LanguageId, string> = {
   php: "PHP",
   c: "C",
   cpp: "C++",
+  sql: "SQL",
 };
 
 export function LanguageList({
@@ -34,7 +35,7 @@ export function LanguageList({
               aria-label={l.name}
               title={l.name}
               className={cx(
-                "flex min-h-11 min-w-14 flex-col items-center justify-center rounded-[12px] px-2 py-1 md:w-full",
+                "flex min-h-11 min-w-12 md:min-w-14 flex-col items-center justify-center rounded-[12px] px-2 py-1 md:w-full",
                 l.id === active ? "bg-raised text-text" : "text-muted hover:bg-raised hover:text-text",
               )}
             >

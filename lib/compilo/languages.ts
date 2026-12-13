@@ -4,7 +4,7 @@ export const RUN_TIMEOUT_MS = 10_000;
 export const MAX_CODE_CHARS = 100_000;
 export const MAX_STDIN_CHARS = 10_000;
 
-export type LanguageId = "html" | "javascript" | "python" | "php" | "c" | "cpp";
+export type LanguageId = "html" | "javascript" | "python" | "php" | "c" | "cpp" | "sql";
 
 export type Language = {
   id: LanguageId;
@@ -134,6 +134,32 @@ int main() {
 }
 `,
   },
+  {
+    id: "sql",
+    name: "SQL",
+    file: "query.sql",
+    highlight: "sql",
+    ready: true,
+    example: `-- PostgreSQL datubāze glabājas tavā pārlūkā. Tabulas paliek arī pēc pārlādes.
+create table if not exists klases (
+  id serial primary key,
+  nosaukums text not null unique
+);
+
+create table if not exists skoleni (
+  id serial primary key,
+  vards text not null,
+  klase_id int not null references klases(id)
+);
+
+insert into klases (nosaukums) values ('2.P') on conflict do nothing;
+insert into skoleni (vards, klase_id)
+select 'Vaibiņš', id from klases where nosaukums = '2.P';
+
+select s.vards, k.nosaukums as klase
+from skoleni s join klases k on k.id = s.klase_id;
+`,
+  },
 ];
 
 export function findLanguage(id: string | null | undefined): Language | null {
@@ -155,6 +181,10 @@ const ALIASES: Record<string, LanguageId> = {
   cpp: "cpp",
   "c++": "cpp",
   cc: "cpp",
+  sql: "sql",
+  postgres: "sql",
+  postgresql: "sql",
+  psql: "sql",
 };
 
 export function languageFromFence(lang: string | null | undefined): LanguageId | null {

@@ -6,6 +6,9 @@ import { MascotSlot } from "@/components/ui/MascotSlot";
 import { cx } from "@/lib/cx";
 import type { LanguageId } from "@/lib/compilo/languages";
 import type { LoadProgress, OutputLine, RunState } from "@/components/compilo/useRunner";
+import type { SqlSchema as Schema } from "@/lib/compilo/runner-sql";
+import { SqlResultTable } from "@/components/compilo/SqlResultTable";
+import { SqlSchema } from "@/components/compilo/SqlSchema";
 
 const STATE_TEXT: Record<RunState, string> = {
   idle: "Vēl nav palaists",
@@ -34,6 +37,7 @@ export function OutputPanel({
   onClear,
   preview,
   clearIcon,
+  schema = null,
 }: {
   lang: LanguageId;
   output: OutputLine[];
@@ -45,8 +49,11 @@ export function OutputPanel({
   onClear: () => void;
   preview: string | null;
   clearIcon: ReactNode;
+  schema?: Schema | null;
 }) {
   const isHtml = lang === "html";
+  const isSql = lang === "sql";
+  const OutputBox = isSql ? "div" : "pre";
   return (
     <section aria-label="Izvade" className="flex min-h-[45vh] min-w-0 shrink-0 flex-1 flex-col md:min-h-0">
       {isHtml && (
@@ -62,6 +69,7 @@ export function OutputPanel({
           />
         </div>
       )}
+      {isSql && <SqlSchema schema={schema} />}
       <div className="flex min-h-11 items-center gap-2 px-3 pt-2">
         <h2 className="text-sm font-semibold text-muted">{isHtml ? "Konsole" : "Izvade"}</h2>
         <span className="text-xs text-muted tabular-nums" aria-live="polite" data-state={state}>
@@ -75,26 +83,31 @@ export function OutputPanel({
           {clearIcon} Notīrīt
         </button>
       </div>
-      <pre
+      {/* SQL rezultātu tabulas nevar būt <pre> iekšā, tāpēc SQL izvade ir <div> ar to pašu izskatu. */}
+      <OutputBox
         data-testid="compilo-output"
         className="min-h-24 flex-[2] overflow-auto px-3 pb-3 font-mono text-[13px] leading-[1.6] whitespace-pre-wrap break-words"
       >
         {output.length === 0 && (
           <span className="flex flex-col items-start gap-3 text-muted">
-            Spied &quot;Palaist&quot;, un te parādīsies tas, ko programma izdrukā.
+            {isSql ? "Spied \"Palaist\", un te parādīsies vaicājuma rezultāts." : "Spied \"Palaist\", un te parādīsies tas, ko programma izdrukā."}
             {!isHtml && <MascotSlot mood="kapuce" size={96} />}
           </span>
         )}
-        {output.map((line, i) => (
+        {output.map((line, i) =>
+          line.stream === "table" ? (
+            <SqlResultTable key={i} table={line.table} />
+          ) : (
           <span
             key={i}
             className={cx(line.stream === "stderr" && "text-[var(--kirsis-ink)]", line.stream === "info" && "text-muted")}
           >
             {line.text}
           </span>
-        ))}
-      </pre>
-      {!isHtml && (
+          ),
+        )}
+      </OutputBox>
+      {!isHtml && !isSql && (
         <label className="block border-t border-line/50 px-3 py-2">
           <span className="mb-1 block text-sm font-semibold text-muted">Ievade</span>
           <textarea

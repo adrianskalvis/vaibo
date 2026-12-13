@@ -9,7 +9,7 @@ import type { ActionResult } from "@/lib/types";
 // Vaibo Compilo koda gabali (BACKLOG 31). Tiesības un limitus (200 lietotājam) pārbauda datubāze (migrācija v31).
 
 const P0001 = "P0001";
-const LANGUAGE_IDS = ["html", "javascript", "python", "php", "c", "cpp"] as const;
+const LANGUAGE_IDS = ["html", "javascript", "python", "php", "c", "cpp", "sql"] as const;
 
 const saveSchema = z.object({
   id: z.uuid().nullable(),
