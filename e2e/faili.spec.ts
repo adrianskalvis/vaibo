@@ -70,7 +70,7 @@ test("faili čatā: attēls, koda fails, aizliegts tips, ielīmēts kods", async
 
   await test.step("aizliegts tips netiek augšupielādēts", async () => {
     await page.getByTestId("chat-file-input").setInputFiles({ name: "virus.exe", mimeType: "application/octet-stream", buffer: Buffer.from("MZ") });
-    await expect(page.getByRole("alert").filter({ hasText: "Šāds faila tips nav atļauts" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Šādu failu te nevar pievienot" })).toBeVisible();
     await expect(page.getByTestId("attachment-draft")).toBeHidden();
   });
 

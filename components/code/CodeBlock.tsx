@@ -62,10 +62,11 @@ function useCopy(code: string) {
   return { state, copy };
 }
 
-export function CodeBlock({ code, lang }: { code: string; lang: string | null }) {
+// `tall`: failu skatītājā bloks aizņem visu loga augstumu, nevis 24 rindas.
+export function CodeBlock({ code, lang, label: title, tall = false }: { code: string; lang: string | null; label?: string; tall?: boolean }) {
   const html = useHighlight(code, lang);
   const { state, copy } = useCopy(code);
-  const label = lang ? lang.toLowerCase() : "kods";
+  const label = title ?? (lang ? lang.toLowerCase() : "kods");
   const Icon = state === "copied" ? CheckCircle : state === "failed" ? WarningCircle : Copy;
 
   return (
@@ -89,7 +90,12 @@ export function CodeBlock({ code, lang }: { code: string; lang: string | null })
       <span className="sr-only" aria-live="polite">
         {state === "idle" ? "" : COPY_ARIA[state]}
       </span>
-      <pre className="thin-scroll max-h-[calc(24lh+12px)] overflow-auto px-4 pb-3 font-mono text-[13px] leading-[1.5]">
+      <pre
+        className={cx(
+          "thin-scroll overflow-auto px-4 pb-3 font-mono text-[13px] leading-[1.5]",
+          tall ? "max-h-[70dvh]" : "max-h-[calc(24lh+12px)]",
+        )}
+      >
         {html === null ? (
           <code>{code}</code>
         ) : (

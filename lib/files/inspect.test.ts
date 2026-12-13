@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanFileName, hasExif, imageBox, nameForMime, parseAttachmentPath, sniffMime } from "./inspect";
+import { hasLocationData } from "./media-meta";
 
 const bytes = (...parts: Array<number[] | string>): Uint8Array =>
   Uint8Array.from(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
@@ -92,4 +93,37 @@ test("cleanFileName noņem virziena zīmes, nameForMime liek paplašinājumu pē
   assert.equal(nameForMime("bilde.jpeg", "image/jpeg"), "bilde.jpeg");
   assert.equal(nameForMime("index.html", "text/plain"), "index.html");
   assert.equal(nameForMime("projekts", "application/zip"), "projekts.zip");
+});
+
+test("sniffMime nosaka video un audio pēc konteinera galvas (punkts 27)", () => {
+  assert.equal(sniffMime(bytes([0, 0, 0, 0x20], "ftypisom"), "klips.webm"), "video/mp4");
+  assert.equal(sniffMime(bytes([0x1a, 0x45, 0xdf, 0xa3]), "klips.webm"), "video/webm");
+  assert.equal(sniffMime(bytes("ID3", [4, 0]), "dziesma.mp3"), "audio/mpeg");
+  assert.equal(sniffMime(bytes([0xff, 0xfb, 0x90, 0x00]), "dziesma.mp3"), "audio/mpeg");
+  assert.equal(sniffMime(bytes("OggS", [0]), "skana.ogg"), "audio/ogg");
+  assert.equal(sniffMime(bytes("RIFF", [0, 0, 0, 0], "WAVE"), "skana.wav"), "audio/wav");
+  // JPEG sākas ar FF D8: tas nav MP3 kadrs.
+  assert.equal(sniffMime(bytes([0xff, 0xd8, 0xff, 0xe0]), "x.mp3"), "image/jpeg");
+});
+
+test("nameForMime video un audio failiem uzliek pareizu paplašinājumu", () => {
+  assert.equal(nameForMime("klips.mp4", "video/mp4"), "klips.mp4");
+  assert.equal(nameForMime("dziesma.exe", "audio/mpeg"), "dziesma.mp3");
+});
+
+test("hasLocationData atsaka video un audio ar koordinātām, pārējos pieņem", () => {
+  const box = (type: string, body: number[] = []) => {
+    const size = 8 + body.length;
+    return [(size >>> 24) & 255, (size >>> 16) & 255, (size >>> 8) & 255, size & 255, ...[...type].map((c) => c.charCodeAt(0)), ...body];
+  };
+  const ftyp = box("ftyp", [..."isom"].map((c) => c.charCodeAt(0)));
+  const xyz = box("©xyz", [...Array.from("+56.9496+024.1052/", (c) => c.charCodeAt(0))]);
+  const withGps = bytes(ftyp, box("moov", box("udta", xyz)), box("mdat", [1, 2, 3]));
+  const clean = bytes(ftyp, box("moov", box("udta", box("name", [65]))), box("mdat", [0xa9, 0x78, 0x79, 0x7a]));
+  assert.equal(hasLocationData(withGps, "video/mp4"), true);
+  // ©xyz baiti mdat datos nav atoms: fails pieņemts.
+  assert.equal(hasLocationData(clean, "video/mp4"), false);
+  assert.equal(hasLocationData(bytes("ID3", "TXXX", "exif:GPSLatitude"), "audio/mpeg"), true);
+  assert.equal(hasLocationData(bytes("ID3", "TIT2", "Dziesma"), "audio/mpeg"), false);
+  assert.equal(hasLocationData(bytes("GPSLatitude"), "image/png"), false);
 });

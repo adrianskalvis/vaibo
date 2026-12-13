@@ -407,6 +407,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 22. nodaļa, attēli 115 līdz 124, `drosiba.md` sadaļa "Nakts 3 (13.12.), cikls 4". Skripts `scripts/docs/menu-screens.ts`.
 - Adrianam nekas jauns nav jādara. Nākamais: punkts 27 (failu priekšskatījums).
 
+#### Cikls 5 (no 03:29 līdz 04:05): punkts 27, failu skatītājs
+- Klikšķis uz pielikuma čatā, forumā un uzdevumos atver skatītāju virs lapas (`Sheet` izmērs `xl`). Attēls ar tuvināšanu līdz 400%, PDF ar `pdfjs-dist` 6.5.438 uz canvas (līdz 30 lapām), Markdown ar `react-markdown` un `remark-gfm`, kods ar izcelšanu un "Kopēt", video un audio. Pogas "Atvērt jaunā cilnē" un "Lejupielādēt".
+- Jauni tipi MP4, WebM, MP3, OGG, WAV līdz 10 MB: atpazīšana pēc baitiem, migrācija v26 (CHECK un Storage spainis) uzlikta Supabase. Fails ar atrašanās vietas datiem tiek atteikts (`lib/files/media-meta.ts`).
+- Parakstītā saite tagad ir skatīšanai visiem failiem, lejupielādes saiti būvē `downloadUrl`. CSP papildināts ar `media-src`.
+- Atrasta un izlabota iepriekšēja kļūda visos koda blokos: `highlight.js` iekrāsoja `in` vārdā `mēģinājumi`. `unwrapInsideWords` noņem iekrāsojumu vārda iekšpusē.
+- `drosibas-audits` 0 kritisku, 1 augsts, 1 vidējs, 4 zemi. Augstais (koordinātas video un audio) un 3 zemie izlaboti. Vidējais (saite 6 h) un 1 zemais (Supabase bez `nosniff`) aprakstīti `drosiba.md`. `tekstu-redaktors` 3 teksti. `dizaina-qa` 5 obligāti, visi izlaboti, 3 no 5 gaumes ieteikumiem izdarīti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 141 no 141, `npm run db:test` 178 testi 0 kļūdu, `npm run db:attack` 421 no 421, `e2e/failu-skatitajs.spec.ts` izturēts. Pilns `npm run test:e2e` 48 no 49 (11,6 min): `emoji.spec.ts` krita 2 reizes (reakcija pēc pārlādes nebija vietā), pēc tam izturēja 3 reizes no 3, arī uz iepriekšējā commit. Tas ir laika atkarīgs tests, nākamajā K ciklā jāskatās, vai reakcija tiek saglabāta pirms pārlādes.
+- Neizdevās pirmajā reizē: e2e atvēra demo `README.md`, jo jaunā ziņa vēl nebija sarakstā. Tests tagad gaida, līdz pogu skaits pieaug par 1. PDF skatītājam vispirms bija paredzēts iframe, bet CSP `frame-src 'none'` un headless Chromium bez PDF spraudņa, tāpēc pdf.js.
+- Lēmums: ZIP skatītājs neatver, tikai lejupielāde. Demo video un audio failu nav. PDF ekrānuzņēmumam ekrānu lietotājs augšupielādē `python-cikli.pdf`, tīrīšana to izdzēš.
+- Dokumentācija: `IZMAINAS.md` 23. nodaļa, attēli 125 līdz 136 (arī gaišais režīms), `drosiba.md` sadaļa "Nakts 3 (13.12.), cikls 5". Skripts `scripts/docs/viewer-screens.ts`.
+- Adrianam nekas jauns nav jādara. Nākamais: cikls 6 ir K (sākt ar `emoji.spec.ts` un saišu derīguma laiku), pēc tam punkts 28.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.

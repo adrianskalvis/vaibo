@@ -13,6 +13,12 @@ export const MIME_TYPES = [
   "text/plain",
   "application/zip",
   "application/json",
+  // Video un audio (BACKLOG punkts 27): skatītājs tos atskaņo. Pārlūks tos neparkodē, serveris pārbauda pēc baitiem.
+  "video/mp4",
+  "video/webm",
+  "audio/mpeg",
+  "audio/ogg",
+  "audio/wav",
 ] as const;
 export type AttachmentMime = (typeof MIME_TYPES)[number];
 
@@ -25,6 +31,11 @@ export const EXTENSION: Record<AttachmentMime, string> = {
   "text/plain": "txt",
   "application/zip": "zip",
   "application/json": "json",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "audio/mpeg": "mp3",
+  "audio/ogg": "ogg",
+  "audio/wav": "wav",
 };
 
 // Teksta faili ar koda paplašinājumu: glabājas kā text/plain, nosaukums paliek (main.py, index.html).
@@ -36,10 +47,14 @@ export const TEXT_EXTENSIONS = [
 
 export const ACCEPT_ATTRIBUTE = [
   "image/png", "image/jpeg", "image/webp", "image/gif", ".pdf", ".zip", ".json",
+  ".mp4", ".webm", ".mp3", ".ogg", ".wav",
   ...TEXT_EXTENSIONS.map((e) => `.${e}`),
 ].join(",");
 
+export const FILE_TYPE_ERROR = "Šādu failu te nevar pievienot. Der PNG, JPG, GIF un WebP attēli, video, audio, PDF, ZIP, teksta un koda faili.";
+
 export const isImageMime = (mime: string): boolean => mime.startsWith("image/");
+export const isMediaMime = (mime: string): boolean => mime.startsWith("video/") || mime.startsWith("audio/");
 
 export function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -70,10 +85,23 @@ export function sniffMime(bytes: Uint8Array, fileName: string): AttachmentMime |
   if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP") return "image/webp";
   if (ascii(bytes, 0, 5) === "%PDF-") return "application/pdf";
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) return "application/zip";
+  const media = sniffMedia(bytes);
+  if (media) return media;
   if (bytes.length === 0 || !isUtf8Text(bytes)) return null;
   const ext = extensionOf(fileName);
   if (ext === "json") return "application/json";
   return (TEXT_EXTENSIONS as readonly string[]).includes(ext) ? "text/plain" : null;
+}
+
+// Video un audio pēc konteinera galvas. MP3 bez ID3 sākas ar kadra sinhronizāciju: 11 vieninieku biti.
+function sniffMedia(bytes: Uint8Array): AttachmentMime | null {
+  if (ascii(bytes, 4, 8) === "ftyp") return "video/mp4";
+  if (startsWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])) return "video/webm";
+  if (ascii(bytes, 0, 4) === "OggS") return "audio/ogg";
+  if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WAVE") return "audio/wav";
+  if (ascii(bytes, 0, 3) === "ID3") return "audio/mpeg";
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return "audio/mpeg";
+  return null;
 }
 
 // Vai attēlā ir EXIF vai cits metadatu bloks (tur var būt atrašanās vieta).

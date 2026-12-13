@@ -4,7 +4,17 @@
 import { getBrowserClient } from "@/lib/supabase/client";
 import { newAttachmentPath, registerAttachment } from "@/lib/actions/files";
 import type { Attachment } from "@/lib/files/attachment";
-import { ATTACHMENT_BUCKET, MAX_FILE_BYTES, TEXT_EXTENSIONS, extensionOf, type AttachmentMime } from "@/lib/files/inspect";
+import {
+  ATTACHMENT_BUCKET,
+  EXTENSION,
+  FILE_TYPE_ERROR,
+  MAX_FILE_BYTES,
+  MIME_TYPES,
+  TEXT_EXTENSIONS,
+  extensionOf,
+  isMediaMime,
+  type AttachmentMime,
+} from "@/lib/files/inspect";
 
 const MAX_SIDE = 4096;
 const JPEG_QUALITY = 0.9;
@@ -19,12 +29,20 @@ interface Prepared {
   height?: number;
 }
 
+// Video un audio pēc pārlūka tipa vai paplašinājuma (.mp3 pārlūki sauc arī "audio/mp3", .wav arī "audio/x-wav").
+function mediaMimeFor(type: string, ext: string): AttachmentMime | null {
+  const known = MIME_TYPES.find((m) => isMediaMime(m) && (m === type || EXTENSION[m] === ext));
+  return known ?? null;
+}
+
 function mimeFor(file: File): AttachmentMime | null {
   const ext = extensionOf(file.name);
   if (["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) return file.type as AttachmentMime;
   if (file.type === "application/pdf" || ext === "pdf") return "application/pdf";
   if (file.type === "application/zip" || file.type === "application/x-zip-compressed" || ext === "zip") return "application/zip";
   if (ext === "json") return "application/json";
+  const media = mediaMimeFor(file.type, ext);
+  if (media) return media;
   if ((TEXT_EXTENSIONS as readonly string[]).includes(ext)) return "text/plain";
   return null;
 }
@@ -76,7 +94,7 @@ async function prepare(file: File): Promise<Prepared | { error: string }> {
   if (file.size === 0) return { error: "Fails ir tukšs. Izvēlies citu." };
   if (file.size > MAX_FILE_BYTES) return { error: "Fails ir lielāks par 10 MB. Izvēlies mazāku." };
   const mime = mimeFor(file);
-  if (!mime) return { error: "Šāds faila tips nav atļauts. Der attēli, PDF, ZIP un koda faili." };
+  if (!mime) return { error: FILE_TYPE_ERROR };
   if (mime === "image/gif") return { blob: new Blob([file], { type: mime }), mime, name: file.name, ...(await gifSize(file)) };
   if (mime.startsWith("image/")) {
     const out = await reencode(file, mime);
@@ -104,7 +122,7 @@ export async function uploadAttachment(file: File, clubId: string): Promise<Uplo
       return { ok: false, error: "Failus var sūtīt tikai grupas biedri, līdz 20 failiem 10 minūtēs. Ja esi biedrs, pagaidi pāris minūtes." };
     }
     if (msg.includes("size")) return { ok: false, error: "Fails ir lielāks par 10 MB. Izvēlies mazāku." };
-    if (msg.includes("mime")) return { ok: false, error: "Šāds faila tips nav atļauts. Der attēli, PDF, ZIP un koda faili." };
+    if (msg.includes("mime")) return { ok: false, error: FILE_TYPE_ERROR };
     return { ok: false, error: "Fails neaugšupielādējās. Pamēģini vēlreiz." };
   }
 

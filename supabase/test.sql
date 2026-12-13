@@ -3299,3 +3299,19 @@ select (select array_agg(state order by label) from r177)
        (select body = 'Biedra labotais tēmas teksts' and edited_at is not null from posts where id = pg_temp.v25('post')) as post_edited_ok,
        (select body = 'Administratora labotā atbilde' and edited_at is not null from comments where id = pg_temp.v25('cmt')) as comment_edited_ok;
 rollback;
+
+\echo '178. v26 video un audio: mp4, webm, mp3, ogg, wav pieņemti; text/html un image/svg+xml 23514'
+begin;
+create temp table v26 as select
+  (select id from clubs where slug = 'vtdt-web') as club,
+  '00000000-0000-0000-0000-000000000002'::uuid as anna;
+create temp table r178 (mime text, state text);
+insert into r178
+select m, pg_temp.try_sql(format($$insert into attachments (uploader_id, club_id, path, file_name, mime_type, size_bytes)
+         values (%L, %L, %L, %L, %L, 10)$$, anna, club, club || '/' || anna || '/' || gen_random_uuid() || '.' || e, 'f.' || e, m))
+from v26, (values ('video/mp4', 'mp4'), ('video/webm', 'webm'), ('audio/mpeg', 'mp3'), ('audio/ogg', 'ogg'),
+                  ('audio/wav', 'wav'), ('text/html', 'html'), ('image/svg+xml', 'svg')) as t(m, e);
+select string_agg(mime || '=' || state, ' | ' order by mime) as states from r178;
+select (select array_agg(state order by mime) from r178)
+       = array['ok', 'ok', 'ok', '23514', '23514', 'ok', 'ok'] as states_ok;
+rollback;

@@ -1,26 +1,54 @@
 "use client";
 
-import { DownloadSimple, File as FileIcon, FileArchive, FileCode, FilePdf, X } from "@phosphor-icons/react";
+import { useState } from "react";
+import {
+  DownloadSimple,
+  FileArchive,
+  FileAudio,
+  FileCode,
+  File as FileIcon,
+  FilePdf,
+  FileVideo,
+  X,
+} from "@phosphor-icons/react";
+import { FileViewer } from "@/components/files/FileViewer";
 import type { Attachment } from "@/lib/files/attachment";
 import { extensionOf, formatBytes, imageBox, isImageMime } from "@/lib/files/inspect";
+import { downloadUrl, previewKind } from "@/lib/files/preview";
 import { cx } from "@/lib/cx";
 
 function FileGlyph({ mime, name }: { mime: string; name: string }) {
   if (mime === "application/pdf") return <FilePdf size={28} weight="fill" aria-hidden />;
   if (mime === "application/zip") return <FileArchive size={28} weight="fill" aria-hidden />;
+  if (mime.startsWith("video/")) return <FileVideo size={28} weight="fill" aria-hidden />;
+  if (mime.startsWith("audio/")) return <FileAudio size={28} weight="fill" aria-hidden />;
   if (mime === "text/plain" && extensionOf(name) !== "txt") return <FileCode size={28} weight="fill" aria-hidden />;
   if (mime === "application/json") return <FileCode size={28} weight="fill" aria-hidden />;
   return <FileIcon size={28} weight="fill" aria-hidden />;
 }
 
-// Fails ziņā, tēmā vai atbildē. Attēls ir priekšskatījums, kas atveras pilnā izmērā. Pārējiem ir kartīte ar lejupielādi.
-export function AttachmentView({ attachment: a, compact = false }: { attachment: Attachment; compact?: boolean }) {
+// Fails ziņā, tēmā vai atbildē. Klikšķis atver skatītāju virs lapas (punkts 27), ZIP tikai lejupielādē.
+// `viewable={false}`: melnraksts formā, kur fails vēl nav nosūtīts.
+export function AttachmentView({
+  attachment: a,
+  compact = false,
+  viewable = true,
+}: {
+  attachment: Attachment;
+  compact?: boolean;
+  viewable?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const canView = viewable && Boolean(a.url) && previewKind(a.mime_type, a.file_name) !== "none";
+  const viewer = canView && <FileViewer attachment={a} open={open} onClose={() => setOpen(false)} />;
+
   if (isImageMime(a.mime_type)) {
     const box = imageBox(a.width ?? 0, a.height ?? 0, compact ? 160 : 360, compact ? 120 : 320);
+    if (!a.url) return <p className="text-sm text-muted">Attēls neielādējās. Pārlādē lapu.</p>;
     const img = (
       // eslint-disable-next-line @next/next/no-img-element -- parakstīta Supabase saite, Next attēlu optimizācija to nevar kešot
       <img
-        src={a.url ?? undefined}
+        src={a.url}
         alt={a.file_name}
         width={box.width}
         height={box.height}
@@ -31,36 +59,61 @@ export function AttachmentView({ attachment: a, compact = false }: { attachment:
         style={{ width: box.width, maxWidth: "100%", height: "auto", aspectRatio: `${box.width} / ${box.height}` }}
       />
     );
-    if (!a.url) return <p className="text-sm text-muted">Attēls neielādējās. Pārlādē lapu.</p>;
-    return compact ? (
-      img
-    ) : (
-      <a href={a.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block" aria-label={`Atvērt attēlu ${a.file_name}`}>
-        {img}
-      </a>
+    if (!canView) return img;
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className={cx("block max-w-full cursor-zoom-in rounded-[8px]", !compact && "mt-1")}
+          aria-label={`Atvērt attēlu ${a.file_name}`}
+        >
+          {img}
+        </button>
+        {viewer}
+      </>
     );
   }
-  return (
-    <div className={cx("mt-1 flex max-w-sm items-center gap-3 rounded-[12px] bg-raised p-2 pl-3", compact && "mt-0 pr-9")}>
+
+  const label = (
+    <>
       <span className="text-accent-ink">
         <FileGlyph mime={a.mime_type} name={a.file_name} />
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold" title={a.file_name}>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block truncate text-sm font-semibold" title={a.file_name}>
           {a.file_name}
-        </p>
-        <p className="text-xs text-muted">{formatBytes(a.size_bytes)}</p>
-      </div>
-      {!compact && a.url && (
+        </span>
+        <span className="block text-xs text-muted">{formatBytes(a.size_bytes)}</span>
+      </span>
+    </>
+  );
+  return (
+    <div className={cx("mt-1 flex max-w-sm items-center gap-3 rounded-[12px] bg-raised p-2 pl-3", compact && "mt-0", !viewable && "pr-9")}>
+      {canView ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="-my-2 -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-[12px] py-2 pl-3 hover:bg-line"
+          aria-label={`Atvērt ${a.file_name}`}
+        >
+          {label}
+        </button>
+      ) : (
+        label
+      )}
+      {viewable && a.url && (
         <a
-          href={a.url}
+          href={downloadUrl(a.url, a.file_name)}
           rel="noopener noreferrer"
+          referrerPolicy="no-referrer"
           className="grid size-11 shrink-0 place-items-center rounded-[8px] text-muted hover:bg-line hover:text-text"
           aria-label={`Lejupielādēt ${a.file_name}`}
         >
           <DownloadSimple size={22} weight="fill" />
         </a>
       )}
+      {viewer}
     </div>
   );
 }
@@ -86,7 +139,7 @@ export function AttachmentDraft({
   if (!attachment) return null;
   return (
     <div className="relative inline-block" data-testid="attachment-draft">
-      <AttachmentView attachment={attachment} compact />
+      <AttachmentView attachment={attachment} compact viewable={false} />
       <button type="button" onClick={onRemove} className="group absolute -top-3 -right-3 grid size-11 place-items-center" aria-label="Noņemt failu">
         <span className="grid size-8 place-items-center rounded-full bg-text text-bg group-hover:bg-muted">
           <X size={14} weight="bold" />

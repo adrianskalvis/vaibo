@@ -29,6 +29,8 @@ export function buildCsp(supabaseUrl: string | undefined, isDev: boolean): strin
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:", ...IMAGE_HOSTS, supabase],
     "font-src": ["'self'"],
+    // Video un audio failu skatītājā (punkts 27) nāk no Supabase Storage ar parakstītu saiti.
+    "media-src": ["'self'", supabase],
     "connect-src": ["'self'", supabase, supabaseWs, ...(isDev ? ["ws://localhost:*"] : [])],
     "worker-src": ["'self'", "blob:"],
     "frame-src": ["'none'"],

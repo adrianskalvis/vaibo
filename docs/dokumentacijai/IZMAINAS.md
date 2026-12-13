@@ -790,3 +790,48 @@ Cikla laikā atrasta un izlabota kļūda, kas bija jau iepriekš: telefonā pies
 - 122. attēls. Lapa "Saglabātās" datorā, 1440 px (`atteli/122-saglabatas-1440.png`).
 - 123. attēls. Izvēlne foruma tēmā telefonā, 390 px (`atteli/123-foruma-izvelne-390.png`).
 - 124. attēls. Izvēlne foruma tēmā datorā, 1440 px (`atteli/124-foruma-izvelne-1440.png`).
+
+## 23. Failu skatītājs vietnē
+
+### Ko tas dara lietotājam
+Klikšķis uz pielikuma čatā, foruma tēmā, atbildē vai uzdevumā vairs neatver failu jaunā cilnē un nesāk lejupielādi. Tā vietā virs lapas atveras skatītājs. Datorā tas ir plats logs līdz 1024 px, telefonā tas iebrauc no apakšas. Logu aizver ar Esc, ar krustiņu, ar klikšķi ārpusē vai, telefonā, pavelkot to uz leju.
+
+Skatītājs saprot sešus failu veidus. Attēlu var tuvināt ar pogām līdz 400% vai ar klikšķi uz attēla. PDF parāda visas lapas pēc kārtas, līdz 30 lapām. Markdown failu, piemēram `README.md`, rāda kā noformētu tekstu ar virsrakstiem, sarakstiem, tabulām un koda blokiem. Teksta un koda failus rāda ar krāsainu izcelšanu un pogu "Kopēt". Video un audio failus var atskaņot turpat. Augšā vienmēr ir faila izmērs un pogas "Atvērt jaunā cilnē" un "Lejupielādēt".
+
+Čatā tagad var sūtīt arī video (MP4, WebM) un audio (MP3, OGG, WAV) līdz 10 MB. Ja telefons failā ierakstījis atrašanās vietu, serveris failu nepieņem un pasaka, kā to novērst. ZIP failu skatītājs neatver, to var tikai lejupielādēt.
+
+Cikla laikā izlabota kļūda, kas bija jau iepriekš visos koda blokos: izcelšana iekrāsoja daļu no latviskiem vārdiem, piemēram `in` vārdā `mēģinājumi`. Bibliotēka `highlight.js` vārda robežu nosaka tikai pēc latīņu burtiem. Tagad `lib/code/highlight.ts` noņem iekrāsojumu, ja tam blakus ir jebkurš burts.
+
+### Kā tas uzbūvēts
+- `components/files/FileViewer.tsx` ir skatītāja logs. Tas lieto esošo `Sheet` ar jaunu izmēru `xl`. Pēc faila veida tas izvēlas vienu no skatiem mapē `components/files/viewers/`.
+- `ImagePreview.tsx` rāda attēlu ar tuvināšanu (100%, 150%, 200%, 300%, 400%). `TextPreview.tsx` ielādē teksta failu un rāda to ar `CodeBlock` vai `MarkdownView`. `PdfPreview.tsx` zīmē PDF lapas uz `canvas` ar bibliotēku `pdfjs-dist` (Apache-2.0), kas strādā savā Web Worker. `useFileContent.ts` ielādē failu no parakstītās saites.
+- `MarkdownView.tsx` lieto `react-markdown` un `remark-gfm` (abas MIT). HTML no faila netiek ievietots lapā, tas ir redzams kā teksts. Saites drīkst būt tikai `https` un `mailto`. Uzdevumu saraksta rūtiņas ir ikonas. Attēli no svešiem serveriem netiek ielādēti, to vietā ir saite.
+- Teksta un PDF skats ielādējas tikai tad, kad skatītāju atver (`next/dynamic`). Tāpēc lapas sākotnējā ielāde nekļūst smagāka.
+- `lib/files/preview.ts` satur tīrās funkcijas: `previewKind` izvēlas skatu pēc servera noteiktā tipa un paplašinājuma, `languageFor` izvēlas izcelšanas valodu, `downloadUrl` no skatīšanās saites izveido lejupielādes saiti, `safeMarkdownHref` pārbauda saites.
+- `lib/files/media-meta.ts` funkcija `hasLocationData` meklē koordinātas video un audio failos (MP4 atomi `©xyz` un `loci`, Apple atslēga un XMP `exif:GPS`). `lib/actions/files.ts` šādu failu atsaka.
+- `lib/files/attachment.ts` paraksta vienu saiti skatīšanai. Agrāk ne-attēliem saite bija tikai lejupielādei.
+- `lib/files/inspect.ts` atpazīst video un audio pēc pirmajiem baitiem (`ftyp`, WebM galva, `OggS`, `RIFF WAVE`, `ID3` vai MP3 kadrs). Paziņojums par neatļautu tipu tagad ir vienā vietā (`FILE_TYPE_ERROR`).
+- Migrācija v26 (`supabase/migrations/20261213040000_v26_media_files_core.sql` un `..._rls.sql`) papildina tabulas `attachments` tipu noteikumu un Storage spaiņa `attachments` atļauto tipu sarakstu ar 5 video un audio tipiem. HTML un SVG joprojām nav atļauti.
+- `lib/security-headers.ts`: CSP papildināts ar `media-src`, lai video un audio var ielādēt no Supabase Storage. `frame-src` un `object-src` paliek `'none'`.
+
+### Kuru prasību tas izpilda
+`docs/BACKLOG.md` punkts 27 (Adriana apskate 08.12.). Adriana mērķis, lai Vaibo aizstāj daļu GitHub: projekta `README.md` un kodu var izlasīt turpat čatā. Noteikums par nepilngadīgajiem: skatītājs neizpilda skriptus no failiem, un privātās grupas faili joprojām ir pieejami tikai ar parakstītu saiti, ko izsniedz grupas biedram.
+
+### Kā tas pārbaudīts
+- `e2e/failu-skatitajs.spec.ts`. Tests augšupielādē 5 failus īstā Supabase Storage un katru atver skatītājā. `README.md` ir virsraksts, tabula un koda bloks. Tajā pašā failā ir `<script>`, `<img onerror>` un `javascript:` saite: tests pārbauda, ka skatītājā nav neviena `script` un `img` elementa, ka saite nav spiežama un ka skripts nav izpildījies. `main.py` ir izcelts kods ar "Kopēt", un lejupielādes saitē ir faila nosaukums. `foto.png` tuvinās uz 150%. `darbs.pdf` parāda "1 lapa" un uzzīmētu tekstu uz `canvas`. `index.html` ir kods, nevis lapa.
+- `lib/files/preview.test.ts`, 4 vienībtesti: skata izvēle, valoda, lejupielādes saite un bīstamas saites. `lib/files/inspect.test.ts` papildināts ar 3 testiem video un audio atpazīšanai un koordinātām. `lib/code/highlight.test.ts`, 3 testi latviešu vārdu izcelšanai.
+- `supabase/test.sql` tests 178: 5 jaunie tipi tiek pieņemti, `text/html` un `image/svg+xml` tiek atteikti.
+
+### Attēli
+- 125. attēls. `README.md` skatītājā telefonā, 390 px (`atteli/125-skatitajs-markdown-390.png`).
+- 126. attēls. `README.md` skatītājā datorā, 1440 px (`atteli/126-skatitajs-markdown-1440.png`).
+- 127. attēls. Python fails ar izcelšanu telefonā, 390 px (`atteli/127-skatitajs-kods-390.png`).
+- 128. attēls. Python fails ar izcelšanu datorā, 1440 px (`atteli/128-skatitajs-kods-1440.png`).
+- 129. attēls. Tuvināts attēls telefonā, 390 px (`atteli/129-skatitajs-attels-390.png`).
+- 130. attēls. Tuvināts attēls datorā, 1440 px (`atteli/130-skatitajs-attels-1440.png`).
+- 131. attēls. PDF fails telefonā, 390 px (`atteli/131-skatitajs-pdf-390.png`).
+- 132. attēls. PDF fails datorā, 1440 px (`atteli/132-skatitajs-pdf-1440.png`).
+- 133. attēls. `README.md` gaišajā režīmā telefonā, 390 px (`atteli/133-skatitajs-markdown-gaiss-390.png`).
+- 134. attēls. `README.md` gaišajā režīmā datorā, 1440 px (`atteli/134-skatitajs-markdown-gaiss-1440.png`).
+- 135. attēls. PDF fails gaišajā režīmā telefonā, 390 px (`atteli/135-skatitajs-pdf-gaiss-390.png`).
+- 136. attēls. PDF fails gaišajā režīmā datorā, 1440 px (`atteli/136-skatitajs-pdf-gaiss-1440.png`).

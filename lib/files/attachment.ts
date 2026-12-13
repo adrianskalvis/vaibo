@@ -1,6 +1,6 @@
 // Faila dati, ko rāda ziņā, tēmā un atbildē. Kopīgi serverim un pārlūkam.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ATTACHMENT_BUCKET, isImageMime } from "@/lib/files/inspect";
+import { ATTACHMENT_BUCKET } from "@/lib/files/inspect";
 
 export interface Attachment {
   id: string;
@@ -19,7 +19,8 @@ export const ATTACHMENT_COLUMNS = "id, path, file_name, mime_type, size_bytes, w
 const SIGNED_TTL_S = 6 * 60 * 60;
 
 // Saites izsniedz tas pats klients, kas lasīja rindas, tāpēc Storage politika pārbauda tiesības vēlreiz.
-// Attēliem saite ir skatīšanai, pārējiem lejupielādei ar oriģinālo nosaukumu (HTML fails netiek atvērts kā lapa).
+// Saite ir skatīšanai (failu skatītājs, punkts 27). Lejupielādes saiti būvē `downloadUrl` (lib/files/preview.ts).
+// HTML fails netiek atvērts kā lapa: Storage to atdod kā text/plain, un tas ir cits domēns.
 export async function signAttachments(
   sb: SupabaseClient,
   rows: ReadonlyArray<Omit<Attachment, "url">>,
@@ -28,7 +29,7 @@ export async function signAttachments(
     rows.map(async (row) => {
       const { data, error } = await sb.storage
         .from(ATTACHMENT_BUCKET)
-        .createSignedUrl(row.path, SIGNED_TTL_S, isImageMime(row.mime_type) ? undefined : { download: row.file_name });
+        .createSignedUrl(row.path, SIGNED_TTL_S);
       if (error) console.error("signAttachments", error.message);
       return [row.id, { ...row, url: data?.signedUrl ?? null }] as const;
     }),

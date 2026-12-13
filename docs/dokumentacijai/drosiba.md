@@ -431,3 +431,27 @@ Aģents `drosibas-audits` pārbaudīja migrāciju v22, Classroom moduli, atgrie�
 ### Testi
 - `supabase/test.sql` testi 173 līdz 177 (saglabātās, piespraušana, pārsūtīšana, ziņas labošana, foruma labošana), tests 120 papildināts ar labojuma arhīvu. Kopā 177 testi, 0 kļūdu.
 - `npm run db:attack`: 421 mēģinājums (bija 407), visi 421 izturēti. Jauni 14 failā `scripts/attack/cases-menu.ts`.
+
+## Nakts 3 (13.12.), cikls 5: failu skatītājs (punkts 27)
+
+### Kas pārbaudīts
+- Markdown fails tiek parādīts ar `react-markdown` bez `rehype-raw`. HTML no faila ir redzams kā teksts, `<script>` un `<img onerror>` lapā nenonāk. Saites drīkst būt tikai `https` un `mailto`, `javascript:` un `data:` kļūst par tekstu. Attēli no svešiem serveriem netiek ielādēti.
+- HTML fails tiek rādīts kā izcelts kods. `highlight.js` aizvieto visas HTML rakstzīmes, `dangerouslySetInnerHTML` saņem tikai tā `<span class="hljs-*">`.
+- PDF zīmē `pdfjs-dist` 6.5.438 Web Worker iekšā. CVE-2024-4367 izlabota 4.2.67 versijā, 6.x kodā nav `new Function` fontiem. PDF skripti un XFA formas netiek izpildīti.
+- CSP: jauns tikai `media-src 'self'` un Supabase. `frame-src` un `object-src` paliek `'none'`, tāpēc PDF nerāda pārlūka spraudnis.
+- Jaunie tipi (MP4, WebM, MP3, OGG, WAV) ir atļauti trīs vietās: `sniffMime` pēc baitiem, tabulas `attachments` CHECK un Storage spaiņa saraksts (migrācija v26). HTML un SVG nav atļauti nevienā.
+
+### Atrasts un izlabots šajā ciklā
+- Augsts (`drosibas-audits`): video un audio failus pārlūks nepārkodē, tāpēc tajos varēja palikt telefona ierakstītās koordinātas (`©xyz`, `loci`, Apple `com.apple.quicktime.location`, XMP `exif:GPS`). `lib/files/media-meta.ts` `hasLocationData` tos atrod, un serveris šādu failu atsaka. MP4 atomus pārbauda tikai `moov`, `udta`, `trak`, `meta` un `ilst` iekšā, lai nejauši baiti video datos nedod kļūdainu atteikumu.
+- Zems: Markdown koda blokam nebija garuma robežas iekrāsošanai. Tagad virs 200 000 zīmēm tas ir parasts teksts.
+- Zems: ļoti gara PDF lapa varēja izveidot milzīgu `canvas`. Tagad viena lapa ir ne lielāka par 16 miljoniem pikseļu.
+- Zems: Markdown saites ar `http:` tagad ir teksts.
+
+### Atstāts
+- Vidējs (`drosibas-audits`): parakstītā saite ir derīga 6 stundas. Poga "Atvērt jaunā cilnē" to parāda, un ar to failu var atvērt arī bez konta. Tā pati saite jau iepriekš bija attēla `src` lapā, tāpēc skatītājs jaunu noplūdes ceļu neatver. Saīsināt saiti līdz 15 minūtēm nozīmē pārparakstīt saites atvērtā čatā, tas ir atsevišķs darbs nākamajā K ciklā.
+- Zems: Supabase Storage atbildē nav `X-Content-Type-Options: nosniff` (pārbaudīts ar `index.html` demo failu: `content-type: text/plain`). Mūsdienu pārlūki `text/plain` neatver kā HTML, un fails ir citā domēnā nekā Vaibo sīkdatnes.
+
+### Testi
+- `e2e/failu-skatitajs.spec.ts`: skripts Markdown failā un HTML failā netiek izpildīts (`window.__xss` paliek tukšs, `script` un `img` elementu skatītājā nav).
+- `lib/files/preview.test.ts` (bīstamas saites) un `lib/files/inspect.test.ts` (video un audio atpazīšana, koordinātas MP4 un MP3).
+- `supabase/test.sql` tests 178: `text/html` un `image/svg+xml` tiek atteikti arī pēc v26.

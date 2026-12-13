@@ -11,10 +11,12 @@ interface SheetProps {
   title: string;
   children: ReactNode;
   // "lg" līdz 720 px: profila vidējais logs (BACKLOG punkts 25).
-  size?: "md" | "lg";
+  // "xl": failu skatītājs (punkts 27), platāks un augstāks.
+  size?: "md" | "lg" | "xl";
 }
 
-const WIDTHS = { md: "max-w-lg", lg: "max-w-[720px]" } as const;
+const WIDTHS = { md: "max-w-lg", lg: "max-w-[720px]", xl: "max-w-5xl" } as const;
+const BODY_HEIGHTS = { md: "max-h-[70vh]", lg: "max-h-[70vh]", xl: "max-h-[82dvh]" } as const;
 
 const spring = { type: "spring", stiffness: 420, damping: 36 } as const;
 
@@ -117,7 +119,7 @@ export function Sheet({ open, onClose, title, children, size = "md" }: SheetProp
             <div className="touch-none" onPointerDown={(e) => dragControls.start(e)}>
               <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-raised sm:hidden" aria-hidden />
               <div className="flex items-center justify-between px-5 pt-3 pb-2">
-                <h2 id={titleId} className="font-display text-lg font-bold">
+                <h2 id={titleId} className="min-w-0 truncate font-display text-lg font-bold">
                   {title}
                 </h2>
                 <button
@@ -129,7 +131,7 @@ export function Sheet({ open, onClose, title, children, size = "md" }: SheetProp
                 </button>
               </div>
             </div>
-            <div className="max-h-[70vh] overflow-y-auto px-5 thin-scroll">{children}</div>
+            <div className={`${BODY_HEIGHTS[size]} overflow-y-auto px-5 thin-scroll`}>{children}</div>
           </motion.div>
         </div>
       )}

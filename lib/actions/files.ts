@@ -6,9 +6,11 @@ import { getSession } from "@/lib/data/me";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { signAttachments, type Attachment } from "@/lib/files/attachment";
+import { hasLocationData } from "@/lib/files/media-meta";
 import {
   ATTACHMENT_BUCKET,
   EXTENSION,
+  FILE_TYPE_ERROR,
   MAX_FILE_BYTES,
   cleanFileName,
   hasExif,
@@ -18,6 +20,9 @@ import {
   sniffMime,
 } from "@/lib/files/inspect";
 import type { ActionResult } from "@/lib/types";
+
+const MEDIA_LOCATION_ERROR =
+  "Failā ir atrašanās vietas dati. Izslēdz atrašanās vietu kameras vai diktofona lietotnē vai sūti citu failu.";
 
 // 20 faili minūtē cilvēkam. Storage politika atsevišķi ļauj 20 failus 10 minūtēs.
 const allowRegister = createRateLimiter(20, 60_000);
@@ -33,7 +38,7 @@ const registerSchema = z.object({
 export async function newAttachmentPath(clubId: string, mime: string): Promise<ActionResult<{ path: string }>> {
   if (!z.uuid().safeParse(clubId).success) return { ok: false, error: "Nepareizi dati." };
   const ext = EXTENSION[mime as keyof typeof EXTENSION];
-  if (!ext) return { ok: false, error: "Šāds faila tips nav atļauts. Der attēli, PDF, ZIP un koda faili." };
+  if (!ext) return { ok: false, error: FILE_TYPE_ERROR };
   const { user } = await getSession();
   if (!user) return { ok: false, error: "Vispirms ienāc." };
   return { ok: true, data: { path: `${clubId}/${user.id}/${randomUUID()}.${ext}` } };
@@ -81,10 +86,11 @@ export async function registerAttachment(input: z.input<typeof registerSchema>):
   const declared = blob.type.split(";")[0].trim();
   // Storage atdod failu ar tipu, ko norādīja pārlūks. Ja tas nesakrīt ar saturu, fails netiek pieņemts.
   if (!mime || mime !== declared || EXTENSION[mime] !== where.ext) {
-    return rejectUpload(parsed.data.path, "Šāds faila tips nav atļauts. Der attēli, PDF, ZIP un koda faili.");
+    return rejectUpload(parsed.data.path, FILE_TYPE_ERROR);
   }
   const shownName = nameForMime(fileName, mime);
   if (hasExif(bytes, mime)) return rejectUpload(parsed.data.path, "Attēlā palika atrašanās vietas dati. Pamēģini vēlreiz.");
+  if (hasLocationData(bytes, mime)) return rejectUpload(parsed.data.path, MEDIA_LOCATION_ERROR);
 
   const image = isImageMime(mime) && parsed.data.width && parsed.data.height;
   const { data: saved, error: insertError } = await admin
