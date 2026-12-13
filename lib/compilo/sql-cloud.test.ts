@@ -28,3 +28,9 @@ test("mākonis: pirmā kopija un atiestatīšana citā datorā", () => {
 test("mākonis: ceļš ir lietotāja mape un viens fails", () => {
   assert.equal(cloudPath("11111111-2222-3333-4444-555555555555"), "11111111-2222-3333-4444-555555555555/main.tar.gz");
 });
+
+test("mākonis: katrai datubāzei savs fails", () => {
+  assert.equal(cloudPath("u", "main"), "u/main.tar.gz");
+  assert.equal(cloudPath("u", "db2"), "u/db2.tar.gz");
+  assert.equal(cloudPath("u", "db3"), "u/db3.tar.gz");
+});

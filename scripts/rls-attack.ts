@@ -23,6 +23,7 @@ import { classesAttempts } from "./attack/cases-classes";
 import { forumAttempts } from "./attack/cases-forum";
 import { clubAdminAttempts } from "./attack/cases-club-admin";
 import { compiloAttempts } from "./attack/cases-compilo";
+import { cleanupCompiloSqlFixture, compiloSqlAttempts, type CompiloSqlCreated } from "./attack/cases-compilo-sql";
 import { clubBanAttempts } from "./attack/cases-club-bans";
 import { cleanupFixture, createFixture, type Created } from "./attack/fixtures";
 
@@ -65,6 +66,7 @@ async function main(): Promise<number> {
   const gifCreated: GifCreated = { messageId: null, fixtureGifInserted: false };
   const filesCreated: FilesCreated = { paths: [] };
   const avatarsCreated: AvatarsCreated = { paths: [] };
+  const compiloSqlCreated: CompiloSqlCreated = { paths: [] };
   let failures = 0;
   try {
     const fixture = await createFixture(created);
@@ -104,6 +106,8 @@ async function main(): Promise<number> {
       ...(await clubBanAttempts(fixture)),
       // Compilo fragmenti (v31): svešs nekopīgots fragments, sveša rinda, user_id un is_demo maiņa, 201. fragments.
       ...(await compiloAttempts(fixture)),
+      // Compilo SQL kopijas (v41): tikai savas vietas main, db2, db3. Cits nosaukums, sveša mape, sveša db3.
+      ...(await compiloSqlAttempts(fixture, compiloSqlCreated)),
       // Pēc visiem: emoji cikls iedarbina uzbrucēja ātruma limitu.
       ...emojiAttempts(fixture),
       // Ziņojumu un grupu plūdi atstāj rindas, tāpēc pašās beigās.
@@ -123,6 +127,7 @@ async function main(): Promise<number> {
     const errors = [
       ...(await cleanupFilesFixture(created.admin ? { admin: created.admin } : null, filesCreated)),
       ...(await cleanupAvatarsFixture(created.admin ? { admin: created.admin } : null, avatarsCreated)),
+      ...(await cleanupCompiloSqlFixture(created.admin ? { admin: created.admin } : null, compiloSqlCreated)),
       ...(await cleanupGifFixture(created.db, gifCreated)),
       ...(await cleanupFixture(created)),
     ];

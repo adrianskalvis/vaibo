@@ -4,6 +4,8 @@ import type { Client } from "pg";
 import { adminClient, connectDb, describeError, envValue } from "./demo/env";
 
 const TEST_EMAILS = ["e2e-%@dev.vaibo.test", "ekrana-kapteinis@dev.vaibo.test"];
+// Compilo SQL vietas spainī compilo-sql (v41): <user_id>/<vieta>.tar.gz.
+const COMPILO_SQL_SLOTS = ["main", "db2", "db3"] as const;
 
 // Testa pirkuma abonementu (e2e/stripe-pirkums.spec.ts) Stripe sandbox kontā atceļ uzreiz, lai tas nekrājas.
 async function cancelTestSubscriptions(db: Client): Promise<void> {
@@ -58,9 +60,9 @@ export async function cleanupTestUsers(): Promise<number> {
         if (error) console.error("test-cleanup avatars", error.message);
       }
     }
-    // Compilo SQL mākoņa kopija: viens fails <user_id>/main.tar.gz (migrācija v38).
+    // Compilo SQL mākoņa kopijas: līdz 3 failiem <user_id>/{main,db2,db3}.tar.gz (migrācijas v38, v41).
     if (users.rows.length) {
-      const paths = users.rows.map(({ id }) => `${id}/main.tar.gz`);
+      const paths = users.rows.flatMap(({ id }) => COMPILO_SQL_SLOTS.map((slot) => `${id}/${slot}.tar.gz`));
       const { error } = await adminClient().storage.from("compilo-sql").remove(paths);
       if (error) console.error("test-cleanup compilo-sql", error.message);
     }

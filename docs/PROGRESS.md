@@ -726,6 +726,18 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Dokumentācija: `IZMAINAS.md` 43. nodaļa, attēli 214 līdz 217.
 - Adrianam nekas jauns nav jādara. Nākamais: "Jauna datubāze" un mācību ieteikums.
 
+#### Nakts 4, cikls 14 (21:22 līdz 21:47): punkts 32 Compilo SQL pabeigts, vairākas datubāzes un ieteikums
+- Punkts 21 joprojām gaida: `npx vercel whoami` saka "Logged out", `DISCORD_BOT_TOKEN` un `DISCORD_GUILD_ID` nav.
+- Compilo SQL josla "Galvenā", "Datubāze 2", "Datubāze 3", "Jauna datubāze" un "Dzēst datubāzi". Labajā pusē "Ieteikums" (tabula, primārā atslēga, ārējā atslēga, JOIN un funkcija, skats) ar lietotāja tabulu nosaukumiem.
+- Lēmums: vietas ir fiksētas (`main`, `db2`, `db3`), lai citā datorā sarakstu var atjaunot no mākoņa failu nosaukumiem. Galvenās datubāzes atslēgas nemainās, vecie dati paliek.
+- Lēmums: klases skolotājs redz tikai galveno datubāzi. Paziņojums skolēnam to pasaka.
+- Migrācija v41 (`compilo_sql_own_path` atļauj 3 failus, kopā līdz 60 MB kontam), uzlikta mākonī. `db:attack` 501 no 501 PASS (6 jauni mēģinājumi, iepriekšējās 11 fikstūru kļūmes vairs neparādās).
+- `drosibas-audits`: 2 vidēji izlaboti (svešs koda gabals pārslēgšanās laikā varēja ierakstīt rezultātu lietotāja datubāzē, viesa saraksts localStorage). Atstāti 2 zemi: "Dzēst" laikā jau sākta augšupielāde var atstāt failu mākonī, viesa galvenā datubāze IndexedDB paliek nākamajam viesim (tā bija arī pirms šī cikla).
+- `dizaina-qa` 2 obligāti izlaboti (poga "Dzēst" 390 px tikai ar ikonu un josla bez pārlaušanas, "Ieteikums" ar trīsstūri), 3 ieteikumi izlaboti. `tekstu-redaktors` 9 teksti.
+- Pārbaudes: `npm run build` bez kļūdām, `npm run lint` 0, `npm run test:unit` 214 no 214, `npm run db:test` 0 krītošu, e2e `compilo-sql-datubazes`, `compilo-sql-makonis`, `compilo-sql`, `compilo-sql-klase`, `compilo-sql-uzdevums`, `compilo-launi`, `flow` 18 no 18 (`compilo-sql-uzdevums` vienreiz krita kopējā palaišanā, atsevišķi 4 no 4).
+- Dokumentācija: `IZMAINAS.md` 44. nodaļa, attēli 218 līdz 221.
+- Adrianam nekas jauns nav jādara. Nākamais: punkts 9a (privātās ziņas).
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - Stripe lokāli strādā. Webhook lokāli: `stripe listen --api-key <testa atslēga> --forward-to localhost:3000/api/stripe/webhook` (atslēga `.env.local` jau ir).

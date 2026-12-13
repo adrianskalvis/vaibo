@@ -17,6 +17,10 @@ import { useSqlStatus } from "@/components/compilo/useSqlStatus";
 import { deleteSqlSnapshot, loadSqlSnapshot, saveSqlSnapshot } from "@/lib/compilo/sql-store";
 import { prepareSqlImport, SQL_MAX_IMPORT_BYTES, type SqlSchema } from "@/lib/compilo/runner-sql";
 import { addToHistory, loadHistory, saveHistory } from "@/lib/compilo/sql-history";
+import { addSlot, DEFAULT_DB_STATE, loadDbState, mergeRemoteSlots, removeSlot, saveDbState, slotKey, slotLabel, type SqlDbState, type SqlSlot } from "@/lib/compilo/sql-databases";
+import { nextSqlTip } from "@/lib/compilo/sql-tips";
+import { SqlDatabases } from "@/components/compilo/SqlDatabases";
+import { SqlTipCard } from "@/components/compilo/SqlTipCard";
 import { findLanguage, LANGUAGES, previewDocument, type LanguageId } from "@/lib/compilo/languages";
 import { readHandoff } from "@/lib/compilo/handoff";
 import { saveSnippet, setSnippetShared } from "@/lib/actions/compilo";
@@ -80,6 +84,27 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
   const cloud = useSqlCloud(owner, signedIn, setStatus);
   const classStatus = useSqlStatus(signedIn && inClass);
   const historyRef = useRef<string[]>([]);
+  // Aktīvā SQL datubāze (līdz 3). Ref vajag onSql un runSql, state vajag joslai.
+  const [dbState, setDbStateValue] = useState<SqlDbState>(DEFAULT_DB_STATE);
+  const slotRef = useRef<SqlSlot>("main");
+  const setDbState = useCallback(
+    (next: SqlDbState) => {
+      slotRef.current = next.active;
+      setDbStateValue(next);
+      saveDbState(owner, next);
+    },
+    [owner],
+  );
+  // Palaišanas konteksts tiek piesaistīts brīdī, kad SQL aiziet uz smilškasti: kura datubāze un vai tā ir lietotāja paša.
+  // Tā pārslēgšana vai svešs koda gabals neieraksta rezultātu citas datubāzes vietā.
+  const runCtx = useRef<{ slot: SqlSlot; own: boolean }>({ slot: "main", own: true });
+  // Datubāzes atvēršana (mākoņa salīdzināšana un tabulu nolasīšana). Tikmēr palaist un pārslēgt nevar.
+  const [preparing, setPreparingState] = useState(false);
+  const preparingRef = useRef(false);
+  const setPreparing = useCallback((value: boolean) => {
+    preparingRef.current = value;
+    setPreparingState(value);
+  }, []);
   const onSql = useCallback(
     ({ schema: next, snapshot, dump }: SqlResult) => {
       setSchema(next);
@@ -96,18 +121,21 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
         setStatus(`${action.name} importēts.`);
         setPending(null);
       }
+      const { slot, own } = runCtx.current;
+      const key = slotKey(owner, slot);
       const query = pendingQuery.current;
       pendingQuery.current = null;
       if (query) {
         historyRef.current = addToHistory(historyRef.current, query);
-        saveHistory(owner, historyRef.current);
+        saveHistory(key, historyRef.current);
         setHistory(historyRef.current);
       }
       // Svešs SQL (kopīgota saite) darbojas pagaidu datubāzē un lietotāja datubāzi nemaina.
-      if (snapshot && !foreignSql.current) {
-        saveSqlSnapshot(owner, snapshot).catch(() => setStatus("Datubāzi neizdevās saglabāt šajā pārlūkā."));
-        if (changesDb.current) cloud.remember(snapshot);
-        if (next) classStatus.report(next, historyRef.current);
+      if (snapshot && own) {
+        saveSqlSnapshot(key, snapshot).catch(() => setStatus("Datubāzi neizdevās saglabāt šajā pārlūkā."));
+        if (changesDb.current) cloud.remember(snapshot, slot);
+        // Skolotājs redz tikai galveno datubāzi.
+        if (next && slot === "main") classStatus.report(next, historyRef.current);
       }
     },
     [classStatus, cloud, owner, setPending],
@@ -146,7 +174,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
   );
 
   const run = useCallback(() => {
-    if (!language.ready) return;
+    if (!language.ready || preparingRef.current) return;
     setTrusted(true);
     if (lang === "html") {
       runner.clear();
@@ -166,20 +194,24 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
 
   // SQL: smilškaste saņem saglabāto datubāzi katru reizi, jo pēc apturēšanas darbinieks sāk no jauna.
   // own: lietotāja paša datubāze. remember: izdevies vaicājums nonāk vēsturē. dump: "Eksportēt .sql".
-  function runSql(sql: string, { own = true, remember = false, dump = false } = {}) {
+  async function runSql(sql: string, { own = true, remember = false, dump = false } = {}) {
     pendingQuery.current = own && remember ? sql : null;
     changesDb.current = own && sql.trim() !== "";
+    const slot = slotRef.current;
     if (!own) {
       if (!foreignSql.current) runner.resetSql();
       foreignSql.current = true;
+      runCtx.current = { slot, own: false };
       runner.run("sql", sql, "", null, dump);
       return;
     }
     if (foreignSql.current) runner.resetSql();
     foreignSql.current = false;
-    loadSqlSnapshot(owner)
-      .catch(() => null)
-      .then((snapshot) => runner.run("sql", sql, "", snapshot, dump));
+    const snapshot = await loadSqlSnapshot(slotKey(owner, slot)).catch(() => null);
+    // Kamēr lasīja IndexedDB, sākās cita palaišana vai pārslēgšana: šo vairs nesūta.
+    if (foreignSql.current || slotRef.current !== slot) return;
+    runCtx.current = { slot, own: true };
+    runner.run("sql", sql, "", snapshot, dump);
   }
 
   function exportSql() {
@@ -205,22 +237,61 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
   useEffect(() => {
     if (lang !== "sql" || schemaLoaded.current) return;
     schemaLoaded.current = true;
-    historyRef.current = loadHistory(owner);
-    setHistory(historyRef.current);
-    void cloud.prepare().then(() => runSql("", { own: !snippet || snippet.isMine }));
+    void (async () => {
+      // Citā datorā mākonī var būt datubāzes 2 un 3, tās parādās sarakstā.
+      const state = mergeRemoteSlots(loadDbState(owner), await cloud.remoteFiles());
+      setDbState(state);
+      await openDb(state.active, !snippet || snippet.isMine);
+    })();
     // Tikai pirmo reizi, kad atver SQL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  async function resetSql() {
-    if (!window.confirm("Izdzēst visas tabulas un datus šajā SQL datubāzē?")) return;
+  // Ielādē datubāzes vēsturi, salīdzina ar mākoni un parāda tabulas.
+  async function openDb(slot: SqlSlot, own = true) {
+    historyRef.current = loadHistory(slotKey(owner, slot));
+    setHistory(historyRef.current);
+    setPreparing(true);
+    try {
+      await cloud.prepare(slot);
+      await runSql("", { own });
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  function switchDb(next: SqlDbState) {
+    if (next.active === slotRef.current && next.slots.length === dbState.slots.length) return;
     runner.resetSql();
     runner.clear();
-    await deleteSqlSnapshot(owner).catch(() => undefined);
+    setSchema(null);
+    setPending(null);
+    setDbState(next);
+    setStatus(`Atvērta „${slotLabel(next.active)}”.`);
+    void openDb(next.active, !snippet || snippet.isMine);
+  }
+
+  async function resetSql() {
+    if (!window.confirm("Izdzēst visas tabulas un datus šajā SQL datubāzē?")) return;
+    const slot = slotRef.current;
+    runner.resetSql();
+    runner.clear();
+    await deleteSqlSnapshot(slotKey(owner, slot)).catch(() => undefined);
     setSchema(null);
     setStatus("Datubāze atiestatīta.");
-    await Promise.all([cloud.reset(), classStatus.clear()]);
+    await Promise.all([cloud.reset(slot), slot === "main" ? classStatus.clear() : Promise.resolve()]);
     runSql("");
+  }
+
+  // Papildu datubāzi izdzēš pilnībā: pārlūkā, mākonī un vēsturē. Galveno var tikai atiestatīt.
+  async function removeDb(slot: SqlSlot) {
+    if (slot === "main" || !window.confirm(`Izdzēst „${slotLabel(slot)}” ar visām tabulām un vaicājumu vēsturi? Atjaunot nevarēs.`)) return;
+    const key = slotKey(owner, slot);
+    await deleteSqlSnapshot(key).catch(() => undefined);
+    saveHistory(key, []);
+    await cloud.reset(slot);
+    switchDb(removeSlot(dbState, slot));
+    setStatus(`„${slotLabel(slot)}” izdzēsta.`);
   }
 
   // HTML priekšskatījums atjaunojas pats, kad raksti.
@@ -288,7 +359,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
     }
   }
 
-  const busy = runner.state === "loading" || runner.state === "running";
+  const busy = preparing || runner.state === "loading" || runner.state === "running";
   // Neizdevies imports: kļūda ir izvadē, statuss to pasaka.
   const pendingFailed = pending && runner.state === "finished" && runner.failed;
   const shownStatus = pendingFailed ? `${pending.kind === "import" ? "Imports" : "Eksports"} neizdevās. Kļūda ir izvadē.` : status;
@@ -321,7 +392,7 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
                 <Stop weight="fill" size={18} /> Apturēt
               </Button>
             ) : (
-              <Button size="sm" onClick={run} disabled={!language.ready} title="Cmd vai Ctrl + Enter">
+              <Button size="sm" onClick={run} disabled={!language.ready || preparing} title="Cmd vai Ctrl + Enter">
                 <Play weight="fill" size={18} /> Palaist
               </Button>
             )}
@@ -334,8 +405,11 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
         )}
         {lang === "sql" && signedIn && inClass && (
           <p className="border-b border-line/50 px-3 py-2 text-sm text-muted" data-testid="sql-class-notice">
-            Klases skolotāji redz tavu tabulu sarakstu un pēdējos 10 vaicājumus.
+            Klases skolotāji redz tavas tabulas un pēdējos 10 vaicājumus datubāzē „Galvenā”.
           </p>
+        )}
+        {lang === "sql" && (
+          <SqlDatabases state={dbState} disabled={busy} onPick={(slot) => switchDb({ ...dbState, active: slot })} onAdd={() => switchDb(addSlot(dbState))} onRemove={removeDb} />
         )}
         {language.ready ? (
           <CodeEditor value={code} onChange={updateCode} onRun={run} label={`Kods, ${language.name}`} />
@@ -378,7 +452,12 @@ export function Compilo({ signedIn, owner, initial, initialLanguage, inClass = f
         preview={preview}
         clearIcon={<Trash weight="fill" size={16} />}
         schema={lang === "sql" ? schema : null}
-        sqlTools={<SqlHistory items={history} onPick={updateCode} />}
+        sqlTools={
+          <>
+            <SqlTipCard tip={nextSqlTip(schema)} onUse={updateCode} />
+            <SqlHistory items={history} onPick={updateCode} />
+          </>
+        }
       />
       {/* Smilškaste: tukša izcelsme, bez sīkdatnēm un bez piekļuves šai lapai. */}
       <iframe ref={frameRef} src="/compilo-runner" sandbox="allow-scripts" title="Compilo smilškaste" className="hidden" onLoad={runner.onFrameLoad} />

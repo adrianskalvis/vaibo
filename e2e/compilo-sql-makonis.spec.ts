@@ -11,9 +11,9 @@ test.afterAll(async () => {
   await cleanupTestUsers();
 });
 
-async function signIn(page: Page): Promise<void> {
+async function signIn(page: Page, user = USER): Promise<void> {
   await page.goto("/dev-login");
-  await page.getByLabel("Segvārds").fill(USER);
+  await page.getByLabel("Segvārds").fill(user);
   await page.getByRole("button", { name: "Ienākt" }).click();
   await page.getByRole("button", { name: "Web" }).click();
   await page.getByRole("button", { name: "Tālāk" }).click();
@@ -30,11 +30,12 @@ async function runSql(page: Page, sql: string) {
 }
 
 // Mākoņa stāvoklis localStorage: { dirty, etag }. Augšupielāde ir pabeigta, kad dirty ir false un etag ir.
-function cloudState(page: Page): Promise<{ dirty: boolean; etag: string | null } | null> {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.startsWith("compilo:sql:cloud:"));
+// suffix: "" galvenajai datubāzei, ":db2" otrajai (lib/compilo/sql-databases.ts slotKey).
+function cloudState(page: Page, suffix = ""): Promise<{ dirty: boolean; etag: string | null } | null> {
+  return page.evaluate((end) => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("compilo:sql:cloud:") && (end ? k.endsWith(end) : !k.includes(":db")));
     return key ? JSON.parse(localStorage.getItem(key) ?? "null") : null;
-  });
+  }, suffix);
 }
 
 test("SQL datubāze no mākoņa citā pārlūkā un atiestatīšana", async ({ browser }) => {
@@ -70,6 +71,39 @@ test("SQL datubāze no mākoņa citā pārlūkā un atiestatīšana", async ({ b
   await expect(a.getByRole("status")).toContainText("Datubāze atiestatīta citā pārlūkā.", { timeout: 60_000 });
   await expect(a.getByTestId("sql-schema")).toContainText("Tabulas (0)", { timeout: 60_000 });
   await a.screenshot({ path: `${SHOTS}/makonis-1440.png` });
+
+  await second.close();
+  await first.close();
+});
+
+// "Jauna datubāze" (migrācija v41): otrā datubāze ir savā mākoņa failā <id>/db2.tar.gz un parādās citā pārlūkā.
+test("otrā SQL datubāze no mākoņa citā pārlūkā un dzēšana", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const first = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const a = await first.newPage();
+  await signIn(a, `${USER}b`);
+  await a.goto("/compilo?valoda=sql");
+  await expect(a.getByTestId("sql-schema")).toContainText("Tabulas (0)", { timeout: 60_000 });
+  await a.getByRole("button", { name: "Jauna datubāze" }).click();
+  await expect(a.getByRole("button", { name: "Datubāze 2", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await runSql(a, "create table otra (id int primary key);");
+  await expect(a.getByTestId("sql-schema")).toContainText("otra");
+  await expect.poll(async () => (await cloudState(a, ":db2"))?.dirty, { timeout: 60_000 }).toBe(false);
+
+  const { cookies } = await first.storageState();
+  const second = await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: { cookies, origins: [] } });
+  const b = await second.newPage();
+  await b.goto("/compilo?valoda=sql");
+  const other = b.getByRole("button", { name: "Datubāze 2", exact: true });
+  await expect(other).toBeVisible({ timeout: 60_000 });
+  await expect(b.getByTestId("sql-schema")).not.toContainText("otra");
+  await other.click();
+  await expect(b.getByTestId("sql-schema")).toContainText("otra", { timeout: 60_000 });
+
+  b.once("dialog", (dialog) => void dialog.accept());
+  await b.getByRole("button", { name: "Dzēst datubāzi" }).click();
+  await expect(other).toHaveCount(0);
+  await expect.poll(async () => (await cloudState(b, ":db2"))?.etag, { timeout: 60_000 }).toBeNull();
 
   await second.close();
   await first.close();

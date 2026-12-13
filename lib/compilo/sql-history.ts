@@ -6,7 +6,8 @@ export const GUEST_OWNER = "viesis";
 
 // Viesa vēsture ir tikai šajā cilnē (sessionStorage): skolas datoru dala daudzi viesi.
 function storage(owner: string): Storage {
-  return owner === GUEST_OWNER ? sessionStorage : localStorage;
+  // Atslēga ir īpašnieks vai "<īpašnieks>:db2" (lib/compilo/sql-databases.ts).
+  return owner === GUEST_OWNER || owner.startsWith(`${GUEST_OWNER}:`) ? sessionStorage : localStorage;
 }
 
 // Jaunākais pirmais, bez dublikātiem, ne vairāk par 20. Garu vaicājumu vēsturē neliek.
