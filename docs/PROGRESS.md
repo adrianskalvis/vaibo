@@ -505,6 +505,14 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Nākamais: punkts 31 C un C++. Nākamais K cikls: v32b teksti, 5 audita piezīmes.
 - Adrianam nekas jauns nav jādara.
 
+#### Cikls 14 (08:11 līdz 08:20): punkts 31 C un C++, tikai izpēte
+- Cikls sākās 08:11, līdz 08:30 palika 19 minūtes. C un C++ būvei ar `npm run build`, e2e un ekrānuzņēmumiem ar to nepietiek, tāpēc kods netika mainīts.
+- Pārbaudīts CDN ceļš Clang ielādei (lēmums: `public/` mapē 104 MB nelikt). `@yowasp/clang` 22.0.0-git20695-13, ISC licence. Lielākie faili: `gen/llvm.core.wasm` 74,5 MB, `gen/llvm-resources.tar` 29,6 MB, `gen/bundle.js` 0,25 MB.
+- jsDelivr un unpkg abi atdod `llvm.core.wasm` ar HTTP 200 un `access-control-allow-origin: *`. Tātad Web Worker var ielādēt kompilatoru no jsDelivr ar fiksētu versiju un turēt to Cache Storage.
+- Nākamajam ciklam: Compilo CSP `connect-src` un `script-src` jāatļauj tikai `https://cdn.jsdelivr.net/npm/@yowasp/clang@<versija>/`, tikai kompilatora ielādes workerim. Lietotāja programma (WASI izpilde) paliek workerī bez tīkla. Ielādes joslai vajag 104 MB kopējo izmēru un gaitu.
+- Šis ir C un C++ 2. cikls no 2 pēc BACKLOG noteikuma, bet būve vēl nav mēģināta, tāpēc Piston ceļš vēl netiek sākts. Lēmums: nākamais cikls mēģina pārlūka ceļu, Piston tikai pēc tā neveiksmes.
+- Adrianam nekas jauns nav jādara.
+
 ## Adrianam jāizdara
 - Nomaini Supabase datubāzes paroli (Dashboard, Project Settings, Database, Reset password) un ieliec jauno `.env.local` laukā `SUPABASE_DB_PASSWORD` un `SUPABASE_DB_URL`. Iemesls: drošības audita aģents nejauši izdrukāja paroles pirmās 8 zīmes sesijas žurnālā.
 - `.env.local`: `STRIPE_SECRET_KEY=sk_test_...` no Stripe Dashboard (Developers, API keys, testa režīms). Bez tās Vaibo+ pogas ir izslēgtas. `STRIPE_PRICE_VAIBO_PLUS` jau ir ierakstīts.
