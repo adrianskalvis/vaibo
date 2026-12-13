@@ -513,7 +513,7 @@ Darbs pēc `docs/NAKTS_CIKLS.md`. Cikli numurēti no jauna.
 - Šis ir C un C++ 2. cikls no 2 pēc BACKLOG noteikuma, bet būve vēl nav mēģināta, tāpēc Piston ceļš vēl netiek sākts. Lēmums: nākamais cikls mēģina pārlūka ceļu, Piston tikai pēc tā neveiksmes.
 - Adrianam nekas jauns nav jādara.
 
-#### Cikls 15 (08:22 līdz 08:26): K cikls, tikai ātrās pārbaudes
+#### Cikls 15 (08:22 līdz 08:24): K cikls, tikai ātrās pārbaudes
 - Cikls sākās 08:22, līdz 08:30 palika 8 minūtes. Ar to nepietiek kodam ar `npm run build` un e2e, tāpēc kods netika mainīts.
 - `npm audit` 0 ievainojamību. Atslēgu paraugi (`sk_test_`, `sk_live_`, `whsec_`, `ghp_`, JWT) visā git vēsturē 0. Repozitorijā no `.env*` ir tikai `.env.example`.
 - `lib/security-headers.ts` dod 6 galvenes (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy), `next.config.ts` tās lieto.
